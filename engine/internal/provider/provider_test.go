@@ -69,7 +69,8 @@ func newSource(t *testing.T) (*Source, *settings.Store, string) {
 	codexHome := filepath.Join(home, "codex")
 	// No real detection: it would start a login shell, and whether this
 	// machine has Claude Code installed is not what any test here is about.
-	src := NewSource(st, codexHome).WithCLIDetector(func(context.Context) string { return "" })
+	src := NewSource(st, codexHome).WithCLIDetector(func(context.Context) string { return "" }).
+		WithAntigravityDetector(func(context.Context) string { return "" })
 	return src, st, codexHome
 }
 

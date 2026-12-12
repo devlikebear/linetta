@@ -58,6 +58,8 @@ func Classify(id string, err error) error {
 			reason = rpc.ReasonProviderCLIOutdated
 		case strings.Contains(msg, "/login"),
 			strings.Contains(msg, "not logged in"),
+			strings.Contains(msg, "authentication required"),
+			strings.Contains(msg, "auth required"),
 			strings.Contains(msg, "failed to authenticate"),
 			strings.Contains(msg, "oauth token"),
 			strings.Contains(msg, "api key is required"),
@@ -158,7 +160,8 @@ func isTimeout(err error) bool {
 	msg := strings.ToLower(err.Error())
 	return strings.Contains(msg, "client.timeout exceeded") ||
 		strings.Contains(msg, "deadline exceeded") ||
-		strings.Contains(msg, "timed out") // the CLI: "cli timed out: no output for 15m0s"
+		strings.Contains(msg, "timed out") || // the CLI: "cli timed out: no output for 15m0s"
+		strings.Contains(msg, "agent sent nothing for") // agy over ACP
 }
 
 func firstLine(err error) string {

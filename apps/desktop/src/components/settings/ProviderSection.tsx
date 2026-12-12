@@ -8,7 +8,7 @@ import {
   settings as settingsApi,
 } from "../../lib/rpc";
 import { reasonOf, rpcErrorMessage } from "../../lib/rpcMessage";
-import { isTrial, nameKeyFor, offeredProviders, takesApiKey } from "../../lib/providers";
+import { isCliProvider, isTrial, nameKeyFor, offeredProviders, takesApiKey } from "../../lib/providers";
 import { TrialSetup } from "../trial/TrialSetup";
 import type { CodexStatus, ProviderID, ProviderStatus } from "../../lib/types";
 import { UpdateCliButton } from "./UpdateCliButton";
@@ -698,7 +698,10 @@ export function ProviderSection() {
         ? // Claude Code is the program, not the destination: what it sends
           // goes to Anthropic, and the sentence the writer agrees to says so.
           t("settings.providers.consent.claudeCode")
-        : t(nameKeyFor(active));
+        : active === "antigravity"
+          ? // Likewise: Antigravity sends it to Google.
+            t("settings.providers.consent.antigravity")
+          : t(nameKeyFor(active));
 
   // providers.test goes through Source.Client(), which requires Configured()
   // AND Consented() on the engine side — this is a server contract, not a UX
@@ -841,18 +844,22 @@ export function ProviderSection() {
         </div>
       ) : null}
 
-      {active === "claude-code" ? (
+      {isCliProvider(active) ? (
         <div className="modal-field" data-testid="provider-cli">
           {current?.cli_path ? (
             <p className="sd" data-testid="provider-cli-found">
-              {t("settings.providers.cli.found", { path: current.cli_path })}
+              {active === "antigravity"
+                ? t("settings.providers.agy.found", { path: current.cli_path })
+                : t("settings.providers.cli.found", { path: current.cli_path })}
             </p>
           ) : (
             <p className="sd" data-testid="provider-cli-missing">
-              {t("settings.providers.cli.missing")}
+              {active === "antigravity" ? t("settings.providers.agy.missing") : t("settings.providers.cli.missing")}
             </p>
           )}
-          <p className="sd">{t("settings.providers.cli.hint")}</p>
+          <p className="sd">
+            {active === "antigravity" ? t("settings.providers.agy.hint") : t("settings.providers.cli.hint")}
+          </p>
           <button
             type="button"
             className="btn ghost sm"
@@ -862,7 +869,7 @@ export function ProviderSection() {
           >
             {t("settings.providers.cli.recheck")}
           </button>
-          {current?.cli_path ? (
+          {active === "claude-code" && current?.cli_path ? (
             <UpdateCliButton
               label={t("settings.providers.cli.update")}
               updatedLabel={(version) => t("settings.providers.cli.updated", { version })}
@@ -1037,8 +1044,10 @@ export function ProviderSection() {
             <span className="provider-test-error" role="alert" data-testid="provider-test-error">
               {/* The shared sentence says to re-enter an API key, and this
                   provider has no key field: its login lives in the terminal. */}
-              {active === "claude-code" && reasonOf(shownTest.error) === "provider_auth_failed"
-                ? t("settings.providers.cli.signedOut")
+              {isCliProvider(active) && reasonOf(shownTest.error) === "provider_auth_failed"
+                ? active === "antigravity"
+                  ? t("settings.providers.agy.signedOut")
+                  : t("settings.providers.cli.signedOut")
                 : rpcErrorMessage(shownTest.error, t)}
             </span>
           ) : null}

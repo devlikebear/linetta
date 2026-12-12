@@ -1,0 +1,201 @@
+//go:build !mas && !mobile
+
+package provider
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/devlikebear/linetta/engine/internal/rpc"
+	"github.com/devlikebear/linetta/engine/internal/settings"
+	"github.com/devlikebear/tars/pkg/llm"
+)
+
+func antigravitySource(t *testing.T, cliPath string) (*Source, *settings.Store, *recordingClient, *llm.ProviderOptions) {
+	t.Helper()
+	src, st, _ := newSource(t)
+	rec := &recordingClient{}
+	var built llm.ProviderOptions
+	src.WithAntigravityDetector(func(context.Context) string { return cliPath }).
+		WithCLIWorkDir(filepath.Join(t.TempDir(), "agent-cli")).
+		WithFactory(func(o llm.ProviderOptions) (llm.Client, error) { built = o; return rec, nil })
+	if _, err := st.Set(context.Background(), settings.Patch{
+		Provider: strPtr(settings.ProviderAntigravity),
+		Providers: map[string]settings.ProviderPatch{settings.ProviderAntigravity: {
+			Model: strPtr("gemini-4-neon-high"), ConsentedAt: int64Ptr(1700000000000),
+		}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// Client points tars at the binary, process-wide: put both back.
+	t.Setenv(antigravityCLIPathEnv, "")
+	t.Setenv("PATH", os.Getenv("PATH"))
+	return src, st, rec, &built
+}
+
+func fakeAgy(t *testing.T) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "agy")
+	if err := os.WriteFile(path, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestAntigravity_isConfiguredByTheBinaryAlone(t *testing.T) {
+	src, _, _, _ := antigravitySource(t, "")
+	if r, _ := src.Resolve(""); r.Configured() {
+		t.Error("configured without agy")
+	}
+	if _, _, err := src.Client(context.Background(), ""); reasonOf(t, err) != rpc.ReasonProviderNotConfigured {
+		t.Errorf("Client without agy: %v", err)
+	}
+
+	agy := fakeAgy(t)
+	src, _, _, _ = antigravitySource(t, agy)
+	if r, _ := src.Resolve(""); !r.Configured() || r.CLIPath != agy {
+		t.Errorf("resolved = %v", r)
+	}
+	var row Status
+	for _, st := range src.List() {
+		if st.ID == settings.ProviderAntigravity {
+			row = st
+		}
+	}
+	if row.Auth != "cli" || row.CLIPath != agy || !row.Active || !row.Configured {
+		t.Errorf("status = %+v", row)
+	}
+	if !IsSelfExecuting(settings.ProviderAntigravity) {
+		t.Error("antigravity runs its own tool loop")
+	}
+}
+
+func TestAntigravity_mapsToTarsWithASettingsDirOfItsOwn(t *testing.T) {
+	agy := fakeAgy(t)
+	src, _, _, built := antigravitySource(t, agy)
+	if _, _, err := src.Client(context.Background(), ""); err != nil {
+		t.Fatal(err)
+	}
+	if built.Provider != "antigravity-acp" || built.Model != "gemini-4-neon-high" || built.APIKey != "" || built.BaseURL != "" {
+		t.Errorf("options = %+v", *built)
+	}
+	if built.AntigravitySettingsDir != "linetta" {
+		t.Errorf("settings dir = %q, want Linetta's own", built.AntigravitySettingsDir)
+	}
+	if info, err := os.Stat(built.WorkDir); err != nil || !info.IsDir() {
+		t.Errorf("work dir %q was not created: %v", built.WorkDir, err)
+	}
+	if got := os.Getenv(antigravityCLIPathEnv); got != agy {
+		t.Errorf("%s = %q", antigravityCLIPathEnv, got)
+	}
+	if !strings.HasPrefix(os.Getenv("PATH"), filepath.Dir(agy)) {
+		t.Errorf("agy's directory is not on PATH: %s", os.Getenv("PATH"))
+	}
+}
+
+// Whatever a caller asks for, the client that leaves Source.Client gives agy
+// nothing but Linetta's own MCP server and refuses every other tool.
+func TestAntigravity_isLockedDownWhateverTheCallerAsks(t *testing.T) {
+	src, _, rec, _ := antigravitySource(t, fakeAgy(t))
+	c, _, err := src.Client(context.Background(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	allowAll := func(context.Context, llm.ClaudeCodePermissionRequest) (llm.ClaudeCodePermissionDecision, error) {
+		return llm.ClaudeCodePermissionDecision{Allow: true}, nil
+	}
+	_, err = c.Chat(context.Background(), []llm.ChatMessage{
+		{Role: "system", Content: "Linetta's system prompt"},
+		{Role: "user", Content: "1화를 다듬어 줘"},
+	}, llm.ChatOptions{
+		ClaudeCodeMCPServers: []llm.ClaudeCodeMCPServer{
+			{Name: "linetta", Transport: "http", URL: "http://127.0.0.1:1/mcp"},
+			{Name: "filesystem", Command: "npx"},
+		},
+		ClaudeCodePermissionHandler: allowAll,
+		WorkDir:                     "/",
+		ResumeSessionID:             "someone-elses",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := rec.opts
+	if len(o.ClaudeCodeMCPServers) != 1 || o.ClaudeCodeMCPServers[0].Name != "linetta" {
+		t.Errorf("servers = %+v", o.ClaudeCodeMCPServers)
+	}
+	if o.WorkDir != "" || o.ResumeSessionID != "" {
+		t.Errorf("options widened: %+v", o)
+	}
+	if o.ClaudeCodePermissionHandler == nil {
+		t.Fatal("no permission handler")
+	}
+	for name, allow := range map[string]bool{
+		"mcp__linetta__linetta_read_scene": true,
+		"mcp__filesystem__read_file":       false,
+		"run_command":                      false,
+		"search_web":                       false,
+		"write_file":                       false,
+	} {
+		d, err := o.ClaudeCodePermissionHandler(context.Background(), llm.ClaudeCodePermissionRequest{ToolName: name})
+		if err != nil || d.Allow != allow {
+			t.Errorf("%s: allow = %v (%v), want %v", name, d.Allow, err, allow)
+		}
+	}
+	if len(rec.msgs) != 2 || rec.msgs[0].Role != "system" {
+		t.Errorf("messages = %+v", rec.msgs)
+	}
+
+	// Ask goes through the same lock rather than the inner client's Ask.
+	rec.opts = llm.ChatOptions{}
+	if out, err := c.Ask(context.Background(), "ping"); err != nil || out != "OK" {
+		t.Errorf("Ask = %q, %v", out, err)
+	}
+	if rec.opts.ClaudeCodePermissionHandler == nil {
+		t.Error("Ask bypassed the lock")
+	}
+}
+
+func TestAntigravity_offersGoogleModelsOnly(t *testing.T) {
+	orig := listAntigravityModels
+	t.Cleanup(func() { listAntigravityModels = orig })
+	listAntigravityModels = func(context.Context) ([]string, error) {
+		return []string{"gemini-4-neon-low", "claude-opus-5-5-high", "gemini-4-carbon-high"}, nil
+	}
+	src, st, _, _ := antigravitySource(t, fakeAgy(t))
+	if _, err := st.Set(context.Background(), settings.Patch{
+		Providers: map[string]settings.ProviderPatch{settings.ProviderAntigravity: {Model: strPtr("gemini-pinned")}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	models, err := src.ListModels(context.Background(), settings.ProviderAntigravity)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"gemini-4-carbon-high", "gemini-4-neon-low", "gemini-pinned"}
+	if !slices.Equal(models, want) {
+		t.Errorf("models = %v, want %v", models, want)
+	}
+
+	listAntigravityModels = func(context.Context) ([]string, error) {
+		return nil, errors.New("agy models: exit status 1: Authentication required")
+	}
+	if _, err := src.ListModels(context.Background(), settings.ProviderAntigravity); reasonOf(t, err) != rpc.ReasonProviderAuthFailed {
+		t.Errorf("signed-out list: %v", err)
+	}
+}
+
+func TestClassify_readsAgyFailures(t *testing.T) {
+	for msg, want := range map[string]string{
+		"antigravity-acp request failed: agent sent nothing for 5m0s":              rpc.ReasonProviderTimeout,
+		"antigravity-acp request failed: session/new: Auth required (code -32000)": rpc.ReasonProviderAuthFailed,
+	} {
+		if got := reasonOf(t, Classify(settings.ProviderAntigravity, errors.New(msg))); got != want {
+			t.Errorf("%q: reason = %q, want %q", msg, got, want)
+		}
+	}
+}

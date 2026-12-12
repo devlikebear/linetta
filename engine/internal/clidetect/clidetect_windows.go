@@ -16,7 +16,7 @@ const defaultPathExt = ".COM;.EXE;.BAT;.CMD"
 // contributes PATH entries the GUI process would otherwise miss, and
 // exec.LookPath already resolves PATHEXT extensions, so the PATH probe covers
 // everything a shell lookup could find.
-func shellLookup(context.Context) string { return "" }
+func shellLookup(context.Context, string) string { return "" }
 
 // knownPaths lists the default Claude Code install locations on Windows.
 // Unlike the Unix list these must carry an extension, because a bare `claude`
@@ -42,6 +42,17 @@ func knownPaths(home string) []string {
 		)
 	}
 	return known
+}
+
+// antigravityKnownPaths lists where the Antigravity CLI installs on Windows.
+func antigravityKnownPaths(home string) []string {
+	if home == "" {
+		return nil
+	}
+	return []string{
+		filepath.Join(home, ".local", "bin", "agy.exe"),
+		filepath.Join(home, ".local", "bin", "agy.cmd"),
+	}
 }
 
 // isExecutable reports whether path is a runnable program.

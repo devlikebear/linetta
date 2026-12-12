@@ -37,8 +37,8 @@ type Resolved struct {
 	APIKey      string
 	BaseURL     string
 	CodexHome   string // openai-codex only: the directory holding auth.json
-	CLIPath     string // claude-code only: the detected `claude` binary, or ""
-	WorkDir     string // claude-code only: the empty directory the CLI runs in
+	CLIPath     string // claude-code and antigravity: the detected binary, or ""
+	WorkDir     string // claude-code and antigravity: the empty directory the CLI runs in
 	ConsentedAt int64
 }
 
@@ -62,7 +62,7 @@ func (r Resolved) Configured() bool {
 		// count on its own.
 		return strings.TrimSpace(r.BaseURL) != "" && strings.TrimSpace(r.APIKey) != ""
 	}
-	if r.ID == settings.ProviderClaudeCode {
+	if r.ID == settings.ProviderClaudeCode || r.ID == settings.ProviderAntigravity {
 		// The binary is all Linetta can see. Whether the writer is signed
 		// in to it is something only the CLI knows, and providers.test is
 		// how the pane finds out.
@@ -103,6 +103,13 @@ func Options(r Resolved) llm.ProviderOptions {
 		opts.Provider = tarsClaudeCodeProvider
 		opts.BaseURL = ""
 		opts.WorkDir = r.WorkDir
+	case settings.ProviderAntigravity:
+		// Same as above, signed in with Google, and with a settings
+		// directory of Linetta's own: see antigravity.go.
+		opts.Provider = tarsAntigravityProvider
+		opts.BaseURL = ""
+		opts.WorkDir = r.WorkDir
+		opts.AntigravitySettingsDir = antigravitySettingsDir
 	case settings.ProviderLinettaTrial:
 		// The site's trial proxy speaks the Anthropic Messages shape and
 		// passes it through to Anthropic, so the trial rides tars' Anthropic
@@ -194,6 +201,7 @@ type Source struct {
 	factory   ClientFactory
 	fetcher   llm.ModelFetcher
 	cli       *cliDetector
+	agy       *cliDetector
 	// codexCache is the Codex model list a turn picks its default from.
 	codexCache codexModelCache
 	// cliWorkDir is where the Claude Code CLI runs: an empty directory of
@@ -213,6 +221,7 @@ func NewSource(st *settings.Store, codexHome string) *Source {
 		factory:   llm.NewProvider,
 		fetcher:   llm.NewModelFetcher(),
 		cli:       newCLIDetector(),
+		agy:       newAntigravityDetector(),
 	}
 }
 
@@ -228,9 +237,12 @@ func (s *Source) WithCLIDetector(detect func(context.Context) string) *Source {
 	return s
 }
 
-// RedetectCLI forgets where the Claude Code CLI was (or that it was not
-// found), so the next resolve looks again.
-func (s *Source) RedetectCLI() { s.cli.Forget() }
+// RedetectCLI forgets where the Claude Code and Antigravity CLIs were (or that
+// they were not found), so the next resolve looks again.
+func (s *Source) RedetectCLI() {
+	s.cli.Forget()
+	s.agy.Forget()
+}
 
 // WithFactory replaces the client factory (tests).
 func (s *Source) WithFactory(f ClientFactory) *Source {
@@ -277,6 +289,10 @@ func (s *Source) Resolve(id string) (Resolved, error) {
 	}
 	if id == settings.ProviderClaudeCode {
 		r.CLIPath = s.cli.Path()
+		r.WorkDir = s.cliWorkDir
+	}
+	if id == settings.ProviderAntigravity {
+		r.CLIPath = s.agy.Path()
 		r.WorkDir = s.cliWorkDir
 	}
 	return r, nil
@@ -343,8 +359,13 @@ func (s *Source) client(ctx context.Context, id string, pass bool) (llm.Client, 
 	if r.ID == settings.ProviderOpenAICodex {
 		r.Model = s.codexModel(ctx, r)
 	}
-	if r.ID == settings.ProviderClaudeCode {
-		pointTarsAtCLI(r.CLIPath)
+	switch r.ID {
+	case settings.ProviderClaudeCode:
+		pointTarsAt(claudeCodeCLIPathEnv, r.CLIPath)
+	case settings.ProviderAntigravity:
+		pointTarsAt(antigravityCLIPathEnv, r.CLIPath)
+	}
+	if IsSelfExecuting(r.ID) {
 		if r.WorkDir != "" {
 			if err := os.MkdirAll(r.WorkDir, 0o700); err != nil {
 				return nil, r, Classify(r.ID, err)
@@ -355,9 +376,13 @@ func (s *Source) client(ctx context.Context, id string, pass bool) (llm.Client, 
 	if err != nil {
 		return nil, r, Classify(r.ID, err)
 	}
-	if r.ID == settings.ProviderClaudeCode {
+	switch r.ID {
+	case settings.ProviderClaudeCode:
 		// The only way a claude-code client leaves this package.
 		c = lockedClaudeCode{inner: c}
+	case settings.ProviderAntigravity:
+		// Likewise for antigravity.
+		c = lockedAntigravity{inner: c}
 	}
 	return c, r, nil
 }

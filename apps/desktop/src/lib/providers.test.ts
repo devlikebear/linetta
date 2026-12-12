@@ -18,6 +18,7 @@ describe("offeredProviders", () => {
 
   it("holds the CLI back until the engine has said whether this build has it", () => {
     expect(offeredProviders([]).map((p) => p.id)).not.toContain("claude-code");
+    expect(offeredProviders([]).map((p) => p.id)).not.toContain("antigravity");
   });
 });
 
@@ -25,6 +26,7 @@ describe("takesApiKey", () => {
   it("is false for the providers that sign in some other way", () => {
     expect(takesApiKey("openai-codex")).toBe(false);
     expect(takesApiKey("claude-code")).toBe(false);
+    expect(takesApiKey("antigravity")).toBe(false);
     expect(takesApiKey("anthropic")).toBe(true);
     expect(takesApiKey("openai")).toBe(true);
   });

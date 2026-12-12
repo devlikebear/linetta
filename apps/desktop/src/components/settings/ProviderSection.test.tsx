@@ -1953,6 +1953,68 @@ describe("ProviderSection — Claude Code CLI", () => {
   });
 });
 
+describe("ProviderSection — Antigravity CLI", () => {
+  const agyRow = (extras: Record<string, unknown> = {}) => ({
+    id: "antigravity",
+    auth: "cli",
+    active: true,
+    configured: Boolean(extras.cli_path),
+    consented: false,
+    ...extras,
+  });
+  const base = () =>
+    PROVIDER_IDS.map((id) => ({
+      id,
+      auth: id === "openai-codex" ? "oauth" : "api_key",
+      active: false,
+      configured: false,
+      consented: false,
+    }));
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    rpc.providersListModels.mockImplementation(() => Promise.resolve({ models: [] }));
+    rpc.settingsGet.mockImplementation(() => Promise.resolve({}));
+    rpc.settingsSet.mockImplementation(() => Promise.resolve({}));
+    rpc.codexLoginStatus.mockResolvedValue({ logged_in: false });
+  });
+
+  it("shows where agy was found, names Google, and offers no Claude Code update", async () => {
+    rpc.providersList.mockImplementation(() =>
+      Promise.resolve([...base(), agyRow({ cli_path: "/Users/me/.local/bin/agy" })]),
+    );
+    render(<ProviderSection />);
+
+    expect(await screen.findByTestId("provider-choice-antigravity")).toHaveAttribute("aria-pressed", "true");
+    expect(await screen.findByTestId("provider-cli-found")).toHaveTextContent(
+      "settings.providers.agy.found:path=/Users/me/.local/bin/agy",
+    );
+    expect(
+      await screen.findByText("settings.providers.consent:provider=settings.providers.consent.antigravity"),
+    ).toBeTruthy();
+    expect(screen.queryByTestId("provider-key")).toBeNull();
+    expect(screen.queryByText("settings.providers.cli.update")).toBeNull();
+  });
+
+  it("says so when agy is missing", async () => {
+    rpc.providersList.mockImplementation(() => Promise.resolve([...base(), agyRow()]));
+    render(<ProviderSection />);
+    expect(await screen.findByTestId("provider-cli-missing")).toHaveTextContent("settings.providers.agy.missing");
+  });
+
+  it("sends a signed-out writer to agy in the terminal", async () => {
+    rpc.providersList.mockImplementation(() =>
+      Promise.resolve([...base(), agyRow({ cli_path: "/usr/local/bin/agy", consented: true })]),
+    );
+    rpc.providersTest.mockImplementationOnce(() =>
+      Promise.reject(Object.assign(new Error("x"), { data: { reason: "provider_auth_failed" } })),
+    );
+    render(<ProviderSection />);
+    await userEvent.click(await screen.findByTestId("provider-test"));
+    expect(await screen.findByTestId("provider-test-error")).toHaveTextContent("settings.providers.agy.signedOut");
+  });
+});
+
 describe("ProviderSection on the Linetta trial", () => {
   beforeEach(() => {
     vi.clearAllMocks();

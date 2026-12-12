@@ -12,16 +12,16 @@ import (
 )
 
 // shellLookup runs the user's login shell so brew/npm PATH entries from their
-// profile are visible, then asks where `claude` resolves. Bounded by a timeout
-// so a misconfigured profile cannot hang the engine.
-func shellLookup(ctx context.Context) string {
+// profile are visible, then asks where the named program resolves. Bounded by
+// a timeout so a misconfigured profile cannot hang the engine.
+func shellLookup(ctx context.Context, name string) string {
 	shell := strings.TrimSpace(os.Getenv("SHELL"))
 	if shell == "" {
 		shell = "/bin/zsh"
 	}
 	cctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(cctx, shell, "-l", "-c", "command -v claude").Output()
+	out, err := exec.CommandContext(cctx, shell, "-l", "-c", "command -v "+name).Output()
 	if err != nil {
 		return ""
 	}
@@ -45,6 +45,16 @@ func knownPaths(home string) []string {
 			filepath.Join(home, ".claude", "local", "claude"),   // Claude Code native install
 			filepath.Join(home, ".npm-global", "bin", "claude"), // npm prefix override
 		)
+	}
+	return known
+}
+
+// antigravityKnownPaths lists where the Antigravity CLI installs: its own
+// installer puts `agy` in ~/.local/bin.
+func antigravityKnownPaths(home string) []string {
+	known := []string{"/opt/homebrew/bin/agy", "/usr/local/bin/agy"}
+	if home != "" {
+		known = append(known, filepath.Join(home, ".local", "bin", "agy"))
 	}
 	return known
 }

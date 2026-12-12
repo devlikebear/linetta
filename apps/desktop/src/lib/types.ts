@@ -574,7 +574,8 @@ export type ProviderID =
   | "anthropic"
   | "gemini-native"
   | "openai"
-  | "claude-code";
+  | "claude-code"
+  | "antigravity";
 export type WebSearchProvider = "brave" | "perplexity";
 
 export type AppLanguage = "ko" | "en" | "ja";

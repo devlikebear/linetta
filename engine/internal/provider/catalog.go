@@ -23,7 +23,7 @@ type Status struct {
 	// same as Model.
 	PassModel string `json:"pass_model,omitempty"`
 	BaseURL   string `json:"base_url,omitempty"`
-	// CLIPath is where the Claude Code CLI was found, for the pane to show;
+	// CLIPath is where the Claude Code or Antigravity CLI was found, for the pane to show;
 	// empty when it was not. Set only for "cli" providers.
 	CLIPath string `json:"cli_path,omitempty"`
 }
@@ -39,7 +39,7 @@ func authKind(id string) string {
 	switch id {
 	case settings.ProviderOpenAICodex:
 		return "oauth"
-	case settings.ProviderClaudeCode:
+	case settings.ProviderClaudeCode, settings.ProviderAntigravity:
 		return "cli"
 	case settings.ProviderLinettaTrial:
 		return "works"
@@ -95,6 +95,9 @@ func (s *Source) ListModels(ctx context.Context, id string) ([]string, error) {
 	}
 	if r.ID == settings.ProviderClaudeCode {
 		return s.claudeCodeModels(ctx, r.Model), nil
+	}
+	if r.ID == settings.ProviderAntigravity {
+		return s.antigravityModels(ctx, r)
 	}
 	if r.ID == settings.ProviderLinettaTrial {
 		// The site picks the model. Asking it would be one more request

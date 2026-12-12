@@ -76,10 +76,14 @@ func TestClaudeCode_isConfiguredByTheBinaryAlone(t *testing.T) {
 	if !r.Configured() || r.CLIPath != cli {
 		t.Errorf("resolved = %v", r)
 	}
-	statuses := src.List()
-	last := statuses[len(statuses)-1]
-	if last.ID != settings.ProviderClaudeCode || last.Auth != "cli" || last.CLIPath != cli || !last.Active {
-		t.Errorf("status = %+v", last)
+	var row Status
+	for _, st := range src.List() {
+		if st.ID == settings.ProviderClaudeCode {
+			row = st
+		}
+	}
+	if row.Auth != "cli" || row.CLIPath != cli || !row.Active {
+		t.Errorf("status = %+v", row)
 	}
 }
 
