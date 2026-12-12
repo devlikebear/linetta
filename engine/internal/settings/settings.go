@@ -32,12 +32,18 @@ import (
 // a CLI the writer never chose in this version. tars knows it as
 // "claude-code-cli"; provider.Options does the mapping. It exists only in
 // builds that may spawn a subprocess — see ValidProviders.
+//
+// "antigravity" drives the writer's own Antigravity CLI (`agy`) under their
+// own Google login, over the Agent Client Protocol; tars knows it as
+// "antigravity-acp". Like claude-code it holds no credential and exists only
+// where a subprocess may run.
 const (
 	ProviderOpenAICodex  = "openai-codex"
 	ProviderAnthropic    = "anthropic"
 	ProviderGeminiNative = "gemini-native"
 	ProviderOpenAI       = "openai"
 	ProviderClaudeCode   = "claude-code"
+	ProviderAntigravity  = "antigravity"
 	// ProviderLinettaTrial is Linetta Works calling a model with the
 	// operator's key on the writer's behalf, for a fixed number of tokens per
 	// Works account (docs/plans/trial). It borrows the publish connection for
@@ -1013,8 +1019,8 @@ func (s *Store) Set(ctx context.Context, p Patch) (Config, error) {
 				// it mattered; consent is the one thing the writer gives.
 				return Config{}, fmt.Errorf("settings: provider %q takes only consent", id)
 			}
-			if pp.APIKey != nil && strings.TrimSpace(*pp.APIKey) != "" && id == ProviderClaudeCode {
-				// The CLI signs in with the writer's own Claude login. A key
+			if pp.APIKey != nil && strings.TrimSpace(*pp.APIKey) != "" && (id == ProviderClaudeCode || id == ProviderAntigravity) {
+				// The CLI signs in with the writer's own Claude or Google login. A key
 				// stored here would never be read, and a pane that accepted
 				// one would be telling the writer it mattered.
 				return Config{}, fmt.Errorf("settings: provider %q takes no api_key", id)

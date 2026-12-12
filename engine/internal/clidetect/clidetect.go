@@ -1,9 +1,9 @@
 //go:build !mas && !mobile
 
-// Package clidetect locates the Claude Code CLI executable when it is not on
-// the process PATH. macOS GUI apps inherit a minimal PATH (not the user's login
-// shell PATH), so a plain `claude` lookup fails even when it is installed via
-// Homebrew or npm. Detection therefore consults the login shell and known
+// Package clidetect locates a coding-agent CLI (Claude Code's `claude`, or
+// Antigravity's `agy`) when it is not on the process PATH. macOS GUI apps
+// inherit a minimal PATH (not the user's login shell PATH), so a plain lookup
+// fails even when the CLI is installed via Homebrew, npm or its own installer. Detection therefore consults the login shell and known
 // install locations as well.
 //
 // The three probes that depend on the operating system — the login-shell
@@ -24,6 +24,8 @@ import (
 // Detector resolves the Claude Code CLI path from several sources, in order.
 // Fields are injectable so the selection logic can be tested without a shell.
 type Detector struct {
+	// Name is the program looked for; "" means claude.
+	Name string
 	// LookPath resolves an executable on the current PATH (exec.LookPath).
 	LookPath func(string) (string, error)
 	// ShellLookup asks the user's login shell for `command -v claude`.
@@ -68,7 +70,7 @@ func (d Detector) Detect(ctx context.Context) string {
 func (d Detector) candidates(ctx context.Context) []string {
 	var named []string
 	if d.LookPath != nil {
-		if p, err := d.LookPath("claude"); err == nil {
+		if p, err := d.LookPath(d.program()); err == nil {
 			named = append(named, p)
 		}
 	}
@@ -96,6 +98,13 @@ func (d Detector) candidates(ctx context.Context) []string {
 		out = append(out, p)
 	}
 	return out
+}
+
+func (d Detector) program() string {
+	if d.Name == "" {
+		return "claude"
+	}
+	return d.Name
 }
 
 // parseVersion reads the leading "2.1.330" of "2.1.330 (Claude Code)". Nil
@@ -158,7 +167,7 @@ func DefaultDetector() Detector {
 	home, _ := os.UserHomeDir()
 	return Detector{
 		LookPath:    exec.LookPath,
-		ShellLookup: shellLookup,
+		ShellLookup: func(ctx context.Context) string { return shellLookup(ctx, "claude") },
 		KnownPaths:  knownPaths(home),
 		IsExec:      isExecutable,
 		Version:     cliVersion,
@@ -167,3 +176,20 @@ func DefaultDetector() Detector {
 
 // Detect runs the default detector.
 func Detect(ctx context.Context) string { return DefaultDetector().Detect(ctx) }
+
+// AntigravityDetector finds the Antigravity CLI (`agy`) the same way: PATH,
+// the login shell, then where its installer puts it.
+func AntigravityDetector() Detector {
+	home, _ := os.UserHomeDir()
+	return Detector{
+		Name:        "agy",
+		LookPath:    exec.LookPath,
+		ShellLookup: func(ctx context.Context) string { return shellLookup(ctx, "agy") },
+		KnownPaths:  antigravityKnownPaths(home),
+		IsExec:      isExecutable,
+		Version:     cliVersion,
+	}
+}
+
+// DetectAntigravity runs AntigravityDetector.
+func DetectAntigravity(ctx context.Context) string { return AntigravityDetector().Detect(ctx) }

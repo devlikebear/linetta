@@ -53,6 +53,9 @@ func TestProvidersListIsRegisteredAndDescribesAFreshInstall(t *testing.T) {
 	if slices.Contains(settings.ValidProviders(), settings.ProviderClaudeCode) {
 		want = append(want, providerStatus{ID: "claude-code", Auth: "cli"})
 	}
+	if slices.Contains(settings.ValidProviders(), settings.ProviderAntigravity) {
+		want = append(want, providerStatus{ID: "antigravity", Auth: "cli"})
+	}
 	if len(got) != len(want) {
 		t.Fatalf("providers.list returned %d entries, want %d: %s", len(got), len(want), result)
 	}

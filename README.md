@@ -81,12 +81,14 @@ Intel Mac users can [build from source](#build-from-source).
 ## Writing with the built-in agent (BYOK)
 
 Linetta has a built-in writing agent, but it has nothing to call until you
-bring your own connection to a model. Five providers are supported: ChatGPT
+bring your own connection to a model. Six providers are supported: ChatGPT
 (Codex) by signing in with your ChatGPT account; Claude Code, which runs the
 `claude` CLI you already have installed under your own Claude sign-in, with no
-API key (Homebrew and direct-download builds only, not the Mac App Store
-build); and Anthropic, Google Gemini, or an OpenAI-compatible endpoint —
-OpenRouter, or a model running on your own machine — by API key.
+API key; Antigravity, which runs Google's `agy` CLI the same way under your own
+Google sign-in and offers only Google's Gemini models (both CLIs: Homebrew and
+direct-download builds only, not the Mac App Store build); and Anthropic,
+Google Gemini, or an OpenAI-compatible endpoint — OpenRouter, or a model
+running on your own machine — by API key.
 
 No provider yet? The **Linetta trial** lets you try the agent without a key.
 Connect this device to your Linetta Works account (the same connection
@@ -111,8 +113,8 @@ own data directory, in a file only your account can read.
 Linux has no secure credential store backend, so Anthropic, Google Gemini,
 and the OpenAI-compatible endpoint cannot be configured there. Signing in
 with a ChatGPT account still works, since that path stores tokens in
-Linetta's data directory instead, and so does the Claude Code provider, which
-needs no credential from Linetta at all.
+Linetta's data directory instead, and so do the Claude Code and Antigravity
+providers, which need no credential from Linetta at all.
 
 Open the agent with the toolbar **Agent** button or `Cmd/Ctrl+J`; connect a
 provider first, or the panel prompts you to set one up. Two chips under the

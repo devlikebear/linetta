@@ -67,7 +67,9 @@ func (s *Source) claudeCodeModels(ctx context.Context, current string) []string 
 
 // IsSelfExecuting reports whether a provider runs its own tool loop, so the
 // agent must hand it tools over MCP rather than execute ToolCalls itself.
-func IsSelfExecuting(id string) bool { return id == settings.ProviderClaudeCode }
+func IsSelfExecuting(id string) bool {
+	return id == settings.ProviderClaudeCode || id == settings.ProviderAntigravity
+}
 
 // cliDetector caches where the binary is. providers.list resolves every
 // provider on every call, and a detection can start a login shell — so a
@@ -117,14 +119,15 @@ func isFile(path string) bool {
 	return err == nil && !info.IsDir()
 }
 
-// pointTarsAtCLI makes the detected binary the one tars runs. Process-wide,
-// because tars reads it from the environment; there is only ever one CLI.
+// pointTarsAt makes the detected binary the one tars runs, through the
+// environment variable tars reads for it (env). Process-wide, because tars
+// reads it from the environment; there is only ever one of each CLI.
 //
 // The binary's own directory also goes on PATH. An npm install is a script
 // whose first line asks env for `node`, which lives next to it — in
 // /opt/homebrew/bin, say — and is not on the PATH a Finder-launched app gets.
-func pointTarsAtCLI(path string) {
-	_ = os.Setenv(claudeCodeCLIPathEnv, path)
+func pointTarsAt(env, path string) {
+	_ = os.Setenv(env, path)
 	dir := filepath.Dir(path)
 	current := os.Getenv("PATH")
 	if slices.Contains(filepath.SplitList(current), dir) {
@@ -254,7 +257,7 @@ func (s *Source) UpdateCLI(ctx context.Context) (string, error) {
 	if path == "" {
 		return "", &rpc.ReasonError{Reason: rpc.ReasonProviderNotConfigured, Err: errors.New("claude-code: the Claude Code CLI was not found")}
 	}
-	pointTarsAtCLI(path) // its directory on PATH: an npm install asks env for node.
+	pointTarsAt(claudeCodeCLIPathEnv, path) // its directory on PATH: an npm install asks env for node.
 	defer s.cli.Forget()
 	uctx, cancel := context.WithTimeout(ctx, cliUpdateTimeout)
 	defer cancel()

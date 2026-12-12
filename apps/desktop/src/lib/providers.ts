@@ -14,23 +14,28 @@ export const PROVIDER_ORDER: { id: ProviderID; labelKey: MessageKey }[] = [
   { id: "gemini-native", labelKey: "settings.providers.name.gemini-native" },
   { id: "openai", labelKey: "settings.providers.name.openai" },
   { id: "claude-code", labelKey: "settings.providers.name.claude-code" },
+  { id: "antigravity", labelKey: "settings.providers.name.antigravity" },
 ];
 
+/** Providers that run the writer's own CLI (Claude Code's `claude`,
+ *  Antigravity's `agy`) rather than an API. */
+export const isCliProvider = (id: ProviderID | undefined) => id === "claude-code" || id === "antigravity";
+
 /** The providers this build actually offers, in PROVIDER_ORDER. The App Store
- *  and mobile builds cannot spawn the Claude Code CLI and leave it out of
+ *  and mobile builds cannot spawn a CLI and leave the CLI providers out of
  *  providers.list, so a control listing providers follows the rows rather
- *  than the full list. Before any rows have arrived, the CLI is held back
+ *  than the full list. Before any rows have arrived, the CLIs are held back
  *  rather than shown and then taken away. */
 export const offeredProviders = (rows: ProviderStatus[]) =>
   rows.length > 0
     ? PROVIDER_ORDER.filter((p) => rows.some((r) => r.id === p.id))
-    : PROVIDER_ORDER.filter((p) => p.id !== "claude-code");
+    : PROVIDER_ORDER.filter((p) => !isCliProvider(p.id));
 
 /** Whether a provider takes an API key typed into the settings pane. Codex
- *  signs in through the browser, Claude Code through its own CLI, and the
- *  trial through the Linetta Works connection. */
+ *  signs in through the browser, Claude Code and Antigravity through their own
+ *  CLIs, and the trial through the Linetta Works connection. */
 export const takesApiKey = (id: ProviderID) =>
-  id !== "openai-codex" && id !== "claude-code" && id !== "linetta-trial";
+  id !== "openai-codex" && !isCliProvider(id) && id !== "linetta-trial";
 
 /** The Linetta trial: the site picks the model and every request spends the
  *  writer's trial tokens, so it has no model choice and no connection test. */

@@ -1,6 +1,10 @@
 github.com/coreos/go-systemd/v22 v22.5.0/go.mod h1:Y58oyj3AT4RCenI/lSvhwexgC+NSVTIJ3seZv2GcEnc=
 github.com/devlikebear/tars v0.68.1-0.20261115025247-11edc85d8307 h1:o6CjT7A4FBEljbbsiw8Rh3VFy8V43wVDkGx9LJKP7u4=
 github.com/devlikebear/tars v0.68.1-0.20261115025247-11edc85d8307/go.mod h1:qO53Vfx4h0fP6mG9pSonbX0pvrJS5wQGpXdUxlKAamY=
+github.com/devlikebear/tars v0.75.1-0.20261212102346-9ab040650f62 h1:hBgNiDqdNERAQbJnAzfYd7zIs5CyKf8BmiD7q7o8Zvw=
+github.com/devlikebear/tars v0.75.1-0.20261212102346-9ab040650f62/go.mod h1:qO53Vfx4h0fP6mG9pSonbX0pvrJS5wQGpXdUxlKAamY=
+github.com/devlikebear/tars v0.76.0 h1:i+ViZwdvz7oRkwvknYyQW0/GDZ7HNTxTwZKf3Ys4BoI=
+github.com/devlikebear/tars v0.76.0/go.mod h1:qO53Vfx4h0fP6mG9pSonbX0pvrJS5wQGpXdUxlKAamY=
 github.com/dustin/go-humanize v1.0.1 h1:GzkhY7T5VNhEkwH0PVJgjz+fX1rhBrR7pRT3mDkpeCY=
 github.com/dustin/go-humanize v1.0.1/go.mod h1:Mu1zIs6XwVuF/gI1OepvI0qD18qycQx+mFykh5fBlto=
 github.com/eliben/go-sentencepiece v0.7.0 h1:QpP9HpLXF7/TAZoskolXm7heEWkh9vpHVUgGR1AbY3o=
