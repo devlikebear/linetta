@@ -5,7 +5,7 @@ go 1.27.0
 toolchain go1.27.4
 
 require (
-	github.com/devlikebear/tars v0.75.1-0.20261212102346-9ab040650f62
+	github.com/devlikebear/tars v0.76.0
 	github.com/google/uuid v1.6.0
 	github.com/modelcontextprotocol/go-sdk v1.7.0
 	golang.org/x/sys v0.50.0
