@@ -1,5 +1,19 @@
 # Changelog
 
+## v1.29.0 - 2026-12-12
+
+- Added: Antigravity as an AI provider. It runs Google's `agy` CLI you
+  already have installed under your own Google sign-in, with no API key, and
+  lists only Google's Gemini models. Like Claude Code, it can use only
+  Linetta's tools: Linetta refuses every request from Antigravity's own file,
+  shell and web tools, and runs it with settings of its own rather than yours
+  or your other MCP servers. Homebrew and direct-download builds only, not
+  the Mac App Store build or mobile.
+- Security: the engine is built with Go 1.27.5 (GO-2026-7049,
+  GO-2026-7038); React Router is 7.18.7, and the Rust `cookie` and
+  `serde_json` crates are 0.18.4 and 1.0.157 (RUSTSEC-2026-0594,
+  RUSTSEC-2026-0649, RUSTSEC-2026-0650, RUSTSEC-2026-0659).
+
 ## v1.28.0 - 2026-11-22
 
 - Added: the agent can take back what it put on Linetta Works. Ask it to
