@@ -138,6 +138,11 @@ func TestAntigravity_isLockedDownWhateverTheCallerAsks(t *testing.T) {
 	if server == "" || server == "linetta" {
 		t.Errorf("expected a turn-specific server name, got %q", server)
 	}
+	// agy drops a tool whose "mcp_<server>_<tool>" name is over 64
+	// characters, and may add "_<8 hex digits>" to the server's name.
+	if got := len("mcp_" + server + "_12345678_" + strings.Repeat("x", AntigravityMaxToolNameLen)); got != 64 {
+		t.Errorf("longest tool name under %q is %d characters, want 64", server, got)
+	}
 	prefix := "mcp__" + server
 	for name, allow := range map[string]bool{
 		prefix + "__linetta_read_scene":             true,

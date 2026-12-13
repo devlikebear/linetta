@@ -6,6 +6,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/devlikebear/linetta/engine/internal/provider"
 	"github.com/devlikebear/linetta/engine/internal/settings"
 )
 
@@ -137,5 +138,15 @@ func TestReadOnlyServesReadSkillAndNotEditSkill(t *testing.T) {
 	}
 	if served["linetta_edit_skill"] {
 		t.Error("a read_only server must not serve linetta_edit_skill — it would hand out a way to rewrite the writer's skills")
+	}
+}
+
+// agy (the antigravity provider) silently drops a tool whose name, under the
+// turn's server alias, is over 64 characters.
+func TestEveryToolNameFitsAntigravity(t *testing.T) {
+	for _, n := range registeredToolNames(t, settings.MCPModeFull) {
+		if len(n) > provider.AntigravityMaxToolNameLen {
+			t.Errorf("%q is %d characters; agy serves at most %d", n, len(n), provider.AntigravityMaxToolNameLen)
+		}
 	}
 }
