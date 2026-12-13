@@ -2,6 +2,8 @@ package provider
 
 import (
 	"context"
+	"crypto/rand"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -17,7 +19,7 @@ import (
 //
 //   - agy's built-in tools (files, shell, web search, subagents) cannot be
 //     switched off, only refused. lockedAntigravity hands tars a permission
-//     handler that refuses every call but one to Linetta's own tools, and no
+//     handler that allows only this turn's Linetta tools, and no
 //     MCP server but the agent's.
 //   - The writer's own agy settings may say "always proceed", which would skip
 //     the permission prompt altogether, and may load their MCP servers. So agy
@@ -92,12 +94,29 @@ func (c lockedAntigravity) Ask(ctx context.Context, prompt string) (string, erro
 }
 
 func (c lockedAntigravity) Chat(ctx context.Context, messages []llm.ChatMessage, opts llm.ChatOptions) (llm.ChatResponse, error) {
+	servers := linettaServersOnly(opts.ClaudeCodeMCPServers)
+	// agy may append "_<8 hex digits>" to the ACP server name. Give the
+	// bridge a fresh name so an existing "linetta" server or a previous
+	// turn's alias cannot match the permission rule.
+	var allowed *regexp.Regexp
+	if len(servers) == 1 {
+		servers[0].Name = "linetta_" + strings.ToLower(rand.Text())
+		allowed = regexp.MustCompile("^mcp__" + servers[0].Name + "(_[0-9a-f]{8})?__linetta_[a-zA-Z0-9_]+$")
+	} else {
+		servers = nil
+	}
+	permission := func(_ context.Context, req llm.ClaudeCodePermissionRequest) (llm.ClaudeCodePermissionDecision, error) {
+		if allowed != nil && allowed.MatchString(req.ToolName) {
+			return llm.ClaudeCodePermissionDecision{Allow: true}, nil
+		}
+		return llm.ClaudeCodePermissionDecision{Message: "Only this turn's Linetta tools are available here."}, nil
+	}
 	// tars sends the system message to agy over stdin, inside the prompt, so
 	// it needs no moving the way claude-code's command line does.
 	return c.inner.Chat(ctx, messages, llm.ChatOptions{
 		OnDelta:                     opts.OnDelta,
 		OnProviderTool:              opts.OnProviderTool,
-		ClaudeCodeMCPServers:        linettaServersOnly(opts.ClaudeCodeMCPServers),
-		ClaudeCodePermissionHandler: onlyLinettaTools,
+		ClaudeCodeMCPServers:        servers,
+		ClaudeCodePermissionHandler: permission,
 	})
 }

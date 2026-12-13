@@ -125,8 +125,8 @@ func TestAntigravity_isLockedDownWhateverTheCallerAsks(t *testing.T) {
 		t.Fatal(err)
 	}
 	o := rec.opts
-	if len(o.ClaudeCodeMCPServers) != 1 || o.ClaudeCodeMCPServers[0].Name != "linetta" {
-		t.Errorf("servers = %+v", o.ClaudeCodeMCPServers)
+	if len(o.ClaudeCodeMCPServers) != 1 || o.ClaudeCodeMCPServers[0].URL != "http://127.0.0.1:1/mcp" {
+		t.Fatalf("servers = %+v", o.ClaudeCodeMCPServers)
 	}
 	if o.WorkDir != "" || o.ResumeSessionID != "" {
 		t.Errorf("options widened: %+v", o)
@@ -134,12 +134,27 @@ func TestAntigravity_isLockedDownWhateverTheCallerAsks(t *testing.T) {
 	if o.ClaudeCodePermissionHandler == nil {
 		t.Fatal("no permission handler")
 	}
+	server := o.ClaudeCodeMCPServers[0].Name
+	if server == "" || server == "linetta" {
+		t.Errorf("expected a turn-specific server name, got %q", server)
+	}
+	prefix := "mcp__" + server
 	for name, allow := range map[string]bool{
-		"mcp__linetta__linetta_read_scene": true,
-		"mcp__filesystem__read_file":       false,
-		"run_command":                      false,
-		"search_web":                       false,
-		"write_file":                       false,
+		prefix + "__linetta_read_scene":             true,
+		prefix + "_447b8764__linetta_read_scene":    true,
+		prefix + "_05c21c00__linetta_read_scene":    true,
+		prefix + "_05c21c0z__linetta_read_scene":    false,
+		prefix + "_05c21c000__linetta_read_scene":   false,
+		prefix + "_05c21c0__linetta_read_scene":     false,
+		prefix + "_other__linetta_read_scene":       false,
+		prefix + "__read_file":                      false,
+		prefix + "__":                               false,
+		"mcp__linetta__linetta_read_scene":          false,
+		"mcp__linetta_447b8764__linetta_read_scene": false,
+		"mcp__filesystem__read_file":                false,
+		"run_command":                               false,
+		"search_web":                                false,
+		"write_file":                                false,
 	} {
 		d, err := o.ClaudeCodePermissionHandler(context.Background(), llm.ClaudeCodePermissionRequest{ToolName: name})
 		if err != nil || d.Allow != allow {
@@ -150,13 +165,27 @@ func TestAntigravity_isLockedDownWhateverTheCallerAsks(t *testing.T) {
 		t.Errorf("messages = %+v", rec.msgs)
 	}
 
+	_, err = c.Chat(context.Background(), rec.msgs, llm.ChatOptions{
+		ClaudeCodeMCPServers: []llm.ClaudeCodeMCPServer{{Name: "linetta", URL: "http://127.0.0.1:1/mcp"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	previous := llm.ClaudeCodePermissionRequest{ToolName: prefix + "_447b8764__linetta_read_scene"}
+	if d, err := rec.opts.ClaudeCodePermissionHandler(context.Background(), previous); err != nil || d.Allow {
+		t.Errorf("previous turn's server: %+v, %v", d, err)
+	}
+
 	// Ask goes through the same lock rather than the inner client's Ask.
 	rec.opts = llm.ChatOptions{}
 	if out, err := c.Ask(context.Background(), "ping"); err != nil || out != "OK" {
 		t.Errorf("Ask = %q, %v", out, err)
 	}
 	if rec.opts.ClaudeCodePermissionHandler == nil {
-		t.Error("Ask bypassed the lock")
+		t.Fatal("Ask bypassed the lock")
+	}
+	if d, err := rec.opts.ClaudeCodePermissionHandler(context.Background(), llm.ClaudeCodePermissionRequest{ToolName: "mcp__linetta__linetta_read_scene"}); err != nil || d.Allow {
+		t.Errorf("Ask without a bridge: %+v, %v", d, err)
 	}
 }
 
