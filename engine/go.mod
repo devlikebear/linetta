@@ -5,8 +5,9 @@ go 1.27.0
 toolchain go1.27.5
 
 require (
-	github.com/devlikebear/tars v0.76.0
+	github.com/devlikebear/tars v0.77.1
 	github.com/google/uuid v1.6.0
+	github.com/knights-analytics/hugot v0.8.6
 	github.com/modelcontextprotocol/go-sdk v1.7.0
 	golang.org/x/sys v0.50.0
 	golang.org/x/text v0.44.0
@@ -27,7 +28,6 @@ require (
 	github.com/gomlx/gomlx v0.28.34 // indirect
 	github.com/gomlx/onnx-gomlx v0.5.31 // indirect
 	github.com/google/jsonschema-go v0.4.3 // indirect
-	github.com/knights-analytics/hugot v0.8.6 // indirect
 	github.com/knights-analytics/ortgenai v0.3.5 // indirect
 	github.com/mattn/go-colorable v0.1.13 // indirect
 	github.com/mattn/go-isatty v0.0.22 // indirect
