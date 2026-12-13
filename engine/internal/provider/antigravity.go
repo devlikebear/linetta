@@ -45,6 +45,26 @@ const antigravitySettingsDir = "linetta"
 // serves Anthropic's, but the consent sentence names Google alone.
 const antigravityModelPrefix = "gemini-"
 
+// agy serves an MCP tool to its model as "mcp_<server>_<tool>" and drops any
+// whose name is longer than 64 characters (^[a-zA-Z0-9_-]{1,64}$), and it may
+// append "_<8 hex digits>" to the server's name. antigravityServerAlias is the
+// turn's server name: "lt" and 8 random characters.
+const (
+	antigravityServerAliasPrefix = "lt"
+	antigravityServerAliasRandom = 8
+	antigravityToolNameLimit     = 64
+)
+
+// AntigravityMaxToolNameLen is the longest Linetta tool name agy still serves
+// under the turn's server alias.
+const AntigravityMaxToolNameLen = antigravityToolNameLimit - len("mcp_") -
+	len(antigravityServerAliasPrefix) - antigravityServerAliasRandom - len("_12345678") - len("_")
+
+// antigravityServerAlias is a fresh server name for one turn.
+func antigravityServerAlias() string {
+	return antigravityServerAliasPrefix + strings.ToLower(rand.Text()[:antigravityServerAliasRandom])
+}
+
 // listAntigravityModels asks agy for its models. A seam for tests.
 var listAntigravityModels = llm.ListAntigravityModels
 
@@ -96,11 +116,12 @@ func (c lockedAntigravity) Ask(ctx context.Context, prompt string) (string, erro
 func (c lockedAntigravity) Chat(ctx context.Context, messages []llm.ChatMessage, opts llm.ChatOptions) (llm.ChatResponse, error) {
 	servers := linettaServersOnly(opts.ClaudeCodeMCPServers)
 	// agy may append "_<8 hex digits>" to the ACP server name. Give the
-	// bridge a fresh name so an existing "linetta" server or a previous
-	// turn's alias cannot match the permission rule.
+	// bridge a fresh, short name so an existing "linetta" server or a
+	// previous turn's alias cannot match the permission rule, and every
+	// tool name stays within agy's limit.
 	var allowed *regexp.Regexp
 	if len(servers) == 1 {
-		servers[0].Name = "linetta_" + strings.ToLower(rand.Text())
+		servers[0].Name = antigravityServerAlias()
 		allowed = regexp.MustCompile("^mcp__" + servers[0].Name + "(_[0-9a-f]{8})?__linetta_[a-zA-Z0-9_]+$")
 	} else {
 		servers = nil
