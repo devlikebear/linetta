@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/devlikebear/linetta/engine/internal/mcphost"
+
 	"github.com/devlikebear/linetta/engine/internal/rpc"
 	"github.com/devlikebear/linetta/engine/internal/settings"
 	"github.com/devlikebear/tars/pkg/llm"
@@ -230,6 +232,17 @@ func TestClassify_readsAgyFailures(t *testing.T) {
 	} {
 		if got := reasonOf(t, Classify(settings.ProviderAntigravity, errors.New(msg))); got != want {
 			t.Errorf("%q: reason = %q, want %q", msg, got, want)
+		}
+	}
+}
+
+// agy silently drops a tool whose name, under the turn's server alias, is
+// over 64 characters. mcphost's own tests hold that these lists are exactly
+// what it serves.
+func TestAntigravity_servesEveryLinettaTool(t *testing.T) {
+	for _, n := range append(append([]string{}, mcphost.ReadToolNames...), mcphost.WriteToolNames...) {
+		if len(n) > AntigravityMaxToolNameLen {
+			t.Errorf("%q is %d characters; agy serves at most %d", n, len(n), AntigravityMaxToolNameLen)
 		}
 	}
 }
