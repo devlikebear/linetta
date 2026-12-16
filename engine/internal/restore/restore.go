@@ -523,6 +523,21 @@ func MergeProject(ctx context.Context, live *store.Store, backupPath, tempDir, p
 	}); err != nil {
 		return MergeResult{}, fmt.Errorf("copy scene_settlements: %w", err)
 	}
+	// style_corrections: approved before/after examples. The text was copied
+	// when it was proposed, so the copy keeps it; the source scene is only a
+	// label and becomes '' when it was not copied.
+	if err := copyRows(ctx, sdb, tx, "style_corrections", "project_id = ?", []any{projectID}, func(row map[string]any) (map[string]any, bool) {
+		row["id"] = uuid.NewString()
+		row["project_id"] = newProjectID
+		if n, ok := nodeMap[asString(row["node_id"])]; ok {
+			row["node_id"] = n
+		} else {
+			row["node_id"] = ""
+		}
+		return row, true
+	}); err != nil {
+		return MergeResult{}, fmt.Errorf("copy style_corrections: %w", err)
+	}
 
 	if err := copyRows(ctx, sdb, tx, "node_snapshots",
 		"node_id IN (SELECT id FROM nodes WHERE project_id = ?)", []any{projectID},

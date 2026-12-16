@@ -11,6 +11,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/devlikebear/linetta/engine/internal/style"
+	"github.com/devlikebear/linetta/engine/internal/stylecorrection"
 )
 
 // ---------- linetta_analyze_style ----------
@@ -193,6 +194,66 @@ func (d ToolDeps) registerStyleWriteTools(s *mcp.Server) {
 			"notes: say it is waiting, not their preference. Replaces an earlier draft. Scope writer: their " +
 			"default style for every work, drawn from more than one.",
 	}, record(d, "linetta_propose_style_profile", d.proposeStyleProfile))
+	mcp.AddTool(s, &mcp.Tool{
+		Name: "linetta_propose_correction",
+		Description: "Save a fix the writer liked as a before/after example. before must be exact text now in the " +
+			"scene. The writer approves each example; say it is waiting. Not from skills or past chats.",
+	}, record(d, "linetta_propose_correction", d.proposeCorrection))
+}
+
+type proposeCorrectionInput struct {
+	ProjectID string `json:"project_id,omitempty" jsonschema:"id of the work"`
+	NodeID    string `json:"node_id" jsonschema:"the scene the text is from"`
+	Before    string `json:"before" jsonschema:"exact text now in the scene"`
+	After     string `json:"after" jsonschema:"the fixed text"`
+	Reason    string `json:"reason" jsonschema:"why, in one sentence"`
+	SceneType string `json:"scene_type,omitempty" jsonschema:"kind of scene, e.g. 대화"`
+}
+
+func (in proposeCorrectionInput) scope() (string, string) { return in.ProjectID, in.NodeID }
+
+type proposeCorrectionOutput struct {
+	ID     string `json:"id"`
+	Status string `json:"status"`
+}
+
+func (d ToolDeps) proposeCorrection(ctx context.Context, _ *mcp.CallToolRequest, in proposeCorrectionInput) (*mcp.CallToolResult, proposeCorrectionOutput, error) {
+	if d.Corrections == nil {
+		return toolErr("correction examples are not available in this build"), proposeCorrectionOutput{}, nil
+	}
+	n, errResult := d.requireNodeInProject(ctx, in.NodeID, in.ProjectID)
+	if errResult != nil {
+		return errResult, proposeCorrectionOutput{}, nil
+	}
+	if _, errResult := d.requireProject(ctx, n.ProjectID); errResult != nil {
+		return errResult, proposeCorrectionOutput{}, nil
+	}
+	before := strings.TrimSpace(in.Before)
+	text := ""
+	if n.ContentDoc != nil {
+		text = strings.Join(style.Paragraphs(*n.ContentDoc), "\n")
+	}
+	if before == "" || !strings.Contains(text, before) {
+		return toolErr("before is not text in this scene as it is now (version %d); copy it from linetta_read_scene", n.ContentVersion),
+			proposeCorrectionOutput{}, nil
+	}
+	c, err := d.Corrections.Propose(ctx, d.now(), stylecorrection.Input{
+		ProjectID: n.ProjectID, NodeID: n.ID, SourceVersion: n.ContentVersion,
+		Before: before, After: in.After, Reason: in.Reason, SceneType: in.SceneType,
+	}, d.sourceOrExternal())
+	switch {
+	case errors.Is(err, stylecorrection.ErrEmpty):
+		return toolErr("before, after and reason are all required"), proposeCorrectionOutput{}, nil
+	case errors.Is(err, stylecorrection.ErrTooLong):
+		return toolErr("too long: before and after at most %d characters, reason %d, scene_type %d",
+			stylecorrection.MaxTextRunes, stylecorrection.MaxReasonRunes, stylecorrection.MaxSceneTypeRunes), proposeCorrectionOutput{}, nil
+	case errors.Is(err, stylecorrection.ErrFull):
+		return toolErr("%v", err), proposeCorrectionOutput{}, nil
+	case err != nil:
+		return nil, proposeCorrectionOutput{}, err
+	}
+	d.notifyChanged(n.ProjectID, "linetta_propose_correction", nil, "")
+	return nil, proposeCorrectionOutput{ID: c.ID, Status: styleProfilePending}, nil
 }
 
 func (d ToolDeps) proposeStyleProfile(ctx context.Context, _ *mcp.CallToolRequest, in proposeStyleProfileInput) (*mcp.CallToolResult, proposeStyleProfileOutput, error) {

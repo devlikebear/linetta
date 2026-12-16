@@ -319,6 +319,7 @@ func buildUser(c Context) string {
 		}
 	}
 	b.WriteString(renderStyleAnchor(c, lang))
+	b.WriteString(renderStyleCorrections(c, lang))
 	b.WriteString(renderLedger(c.Ledger, lang))
 
 	if len(c.Hierarchical.NearbyLeafSummaries) > 0 {
@@ -1092,5 +1093,26 @@ func renderStyleAnchor(c Context, lang string) string {
 	}
 	b.WriteString(stylePrecedence(lang))
 	b.WriteString("\n")
+	return b.String()
+}
+
+// renderStyleCorrections shows the writer's approved before/after examples.
+// The reason leads: it is what carries over to a new scene; the wording is
+// only an illustration and is not to be reused. A case that disagrees with the
+// style notes is surfaced to the writer, never settled silently.
+func renderStyleCorrections(c Context, lang string) string {
+	if len(c.StyleCorrections) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString(langPick(lang, "## 작가가 승인한 교정 사례\n", "## Corrections the Writer Approved\n", "## 作家が承認した修正例\n"))
+	for _, x := range c.StyleCorrections {
+		b.WriteString(fmt.Sprintf(langPick(lang, "- 이유: %s\n", "- Why: %s\n", "- 理由: %s\n"), strings.TrimSpace(x.Reason)))
+		b.WriteString(fmt.Sprintf("  > %s → %s\n", strings.TrimSpace(x.Before), strings.TrimSpace(x.After)))
+	}
+	b.WriteString(langPick(lang,
+		"이유를 적용하고 표현은 그대로 가져오지 마십시오. 사례가 문체 메모와 어긋나면 어느 쪽이든 임의로 고르지 말고, 두 출처를 작가에게 보여 주고 linetta_propose_style_profile로 변경안을 제안하십시오.\n\n",
+		"Apply the reason; do not copy the wording. If a case conflicts with the style notes, do not choose silently: show the writer both sources and propose a change with linetta_propose_style_profile.\n\n",
+		"理由を適用し、表現はそのまま使わないでください。事例が文体メモと食い違う場合は、どちらかを黙って選ばず、両方の出典を作家に示して linetta_propose_style_profile で変更案を提案してください。\n\n"))
 	return b.String()
 }

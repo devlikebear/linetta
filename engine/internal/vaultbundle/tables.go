@@ -103,6 +103,7 @@ var dependents = []Table{
 	{"part_arcs", byProject, ""},
 	{"scene_settlements", byProject, ""},
 	{"scene_organize", byProject, ""},
+	{"style_corrections", byProject, ""},
 }
 
 // excluded names every table that stays behind, and why. A table in neither

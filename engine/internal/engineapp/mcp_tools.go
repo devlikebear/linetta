@@ -28,6 +28,7 @@ import (
 	"github.com/devlikebear/linetta/engine/internal/storycontext"
 	"github.com/devlikebear/linetta/engine/internal/storyops"
 	"github.com/devlikebear/linetta/engine/internal/style"
+	"github.com/devlikebear/linetta/engine/internal/stylecorrection"
 	"github.com/devlikebear/linetta/engine/internal/thread"
 	"github.com/devlikebear/linetta/engine/internal/visual"
 )
@@ -48,11 +49,13 @@ type mcpToolRepos struct {
 	// requests are the pictures agents asked for (illustration Phase 4).
 	requests *illustration.RequestService
 	style    *style.Repo
-	projects *project.Repo
-	nodes    *node.Repo
-	entities *entity.Repo
-	mentions *mention.Repo
-	facts    *fact.Repo
+	// corrections holds the writer's approved before/after examples.
+	corrections *stylecorrection.Repo
+	projects    *project.Repo
+	nodes       *node.Repo
+	entities    *entity.Repo
+	mentions    *mention.Repo
+	facts       *fact.Repo
 	// beats and threads back linetta_report_continuity's beat refs: a beat
 	// carries only a thread_id, so checking one belongs to this work means
 	// resolving its thread (story-assist Phase 2).
@@ -119,6 +122,7 @@ func buildToolDeps(deps mcpDeps, activity *mcphost.ActivityRepo) mcphost.ToolDep
 		Gallery:              deps.repos.illustrations,
 		IllustrationRequests: deps.repos.requests,
 		Style:                deps.repos.style,
+		Corrections:          deps.repos.corrections,
 		Projects:             deps.repos.projects,
 		Nodes:                deps.repos.nodes,
 		Entities:             deps.repos.entities,

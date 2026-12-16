@@ -76,6 +76,7 @@ func seedWork(t *testing.T, db *sql.DB, id string) {
 		`INSERT INTO part_arcs (node_id, project_id, role, goal, tension, updated_at) VALUES ('P-n2', 'P', '승', '목표', 5, 1)`,
 		`INSERT INTO scene_settlements (node_id, project_id, content_version, outcome, settled_at) VALUES ('P-n2', 'P', 3, 'done', 1)`,
 		`INSERT INTO scene_organize (node_id, project_id, content_version, text_hash, outcome, organized_at) VALUES ('P-n2', 'P', 3, 'h', 'done', 1)`,
+		`INSERT INTO style_corrections (id, project_id, node_id, source_version, before_text, after_text, reason, scene_type, status, author, created_at, decided_at) VALUES ('P-x1', 'P', 'P-n2', 3, '전', '후', '이유', '대화', 'approved', 'writer', 1, 2)`,
 		`INSERT INTO project_focus (project_id, body, anchor_node_id, set_at) VALUES ('P', '집중', 'P-n2', 1)`,
 		`INSERT INTO illustrations (id, project_id, source_node_id, prompt, provider, model, mime, byte_size, data, created_at)
 		 VALUES ('P-i1', 'P', 'P-n2', '그림', 'p', 'm', 'image/png', 4, x'89504e47', 1)`,

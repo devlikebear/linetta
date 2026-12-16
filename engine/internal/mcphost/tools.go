@@ -34,6 +34,7 @@ import (
 	"github.com/devlikebear/linetta/engine/internal/storycontext"
 	"github.com/devlikebear/linetta/engine/internal/storyops"
 	"github.com/devlikebear/linetta/engine/internal/style"
+	"github.com/devlikebear/linetta/engine/internal/stylecorrection"
 	"github.com/devlikebear/linetta/engine/internal/thread"
 	"github.com/devlikebear/linetta/engine/internal/visual"
 )
@@ -60,12 +61,15 @@ type ToolDeps struct {
 	Illustrations illustref.Index
 	// Style holds each work's checkable style rules (#162). Nil in a build
 	// with no database open; the tool refuses rather than panicking.
-	Style    *style.Repo
-	Projects *project.Repo
-	Nodes    *node.Repo
-	Entities *entity.Repo
-	Mentions *mention.Repo
-	Facts    *fact.Repo
+	Style *style.Repo
+	// Corrections holds the writer's before/after examples; an agent can only
+	// propose into it. Nil in a build without a database: the tool refuses.
+	Corrections *stylecorrection.Repo
+	Projects    *project.Repo
+	Nodes       *node.Repo
+	Entities    *entity.Repo
+	Mentions    *mention.Repo
+	Facts       *fact.Repo
 	// Beats and Threads back linetta_report_continuity's beat refs: a beat
 	// carries no project_id of its own, only a thread_id, so checking a beat
 	// ref belongs to this work means resolving its thread (story-assist

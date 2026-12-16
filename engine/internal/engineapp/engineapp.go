@@ -54,6 +54,7 @@ import (
 	"github.com/devlikebear/linetta/engine/internal/storycontext"
 	"github.com/devlikebear/linetta/engine/internal/storyops"
 	"github.com/devlikebear/linetta/engine/internal/style"
+	"github.com/devlikebear/linetta/engine/internal/stylecorrection"
 	"github.com/devlikebear/linetta/engine/internal/summarizer"
 	"github.com/devlikebear/linetta/engine/internal/thread"
 	"github.com/devlikebear/linetta/engine/internal/visual"
@@ -143,6 +144,7 @@ func (a *App) register(ctx context.Context, home string, st *store.Store, secret
 	visuals := visual.NewRepo(st)
 	illustrations := illustration.NewRepo(st)
 	styles := style.NewRepo(st)
+	corrections := stylecorrection.NewRepo(st)
 	mentions := mention.NewRepo(st)
 	threads := thread.NewRepo(st)
 	beats := beat.NewRepo(st)
@@ -354,7 +356,8 @@ func (a *App) register(ctx context.Context, home string, st *store.Store, secret
 		WithDirectionSource(directionBriefSource{repo: directionRepo, forecast: forecastSvc}).
 		WithLedgerSource(ledgerRepo).
 		WithStyleAnchorSource(styleAnchorSource{styles: styles, nodes: nodes}).
-		WithWriterStyleSource(styles)
+		WithWriterStyleSource(styles).
+		WithCorrectionSource(correctionBriefSource{repo: corrections, nodes: nodes, enabled: settingsStore.AgentStyleCorrectionsEnabled})
 
 	// Linetta Works publishing (Phase 3). Registered here, before the MCP
 	// host, because the publish tools publish through the same service.
@@ -432,6 +435,7 @@ func (a *App) register(ctx context.Context, home string, st *store.Store, secret
 			illustrations: illustrations,
 			requests:      illustrationRequests,
 			style:         styles,
+			corrections:   corrections,
 			projects:      projects,
 			nodes:         nodes,
 			entities:      entities,
@@ -620,6 +624,10 @@ func (a *App) register(ctx context.Context, home string, st *store.Store, secret
 	s.Handle("style.get_draft", handlers.GetStyleDraft(styles))
 	s.Handle("style.approve_draft", handlers.ApproveStyleDraft(styles, clock))
 	s.Handle("style.discard_draft", handlers.DiscardStyleDraft(styles))
+	s.Handle("style.corrections.list", handlers.StyleCorrectionsList(corrections))
+	s.Handle("style.corrections.add", handlers.StyleCorrectionsAdd(corrections, clock, notify))
+	s.Handle("style.corrections.decide", handlers.StyleCorrectionsDecide(corrections, clock, notify))
+	s.Handle("style.corrections.delete", handlers.StyleCorrectionsDelete(corrections, notify))
 	s.Handle("direction.get_focus", handlers.GetFocus(directionRepo))
 	s.Handle("direction.set_focus", handlers.SetFocus(directionRepo, clock))
 	s.Handle("direction.get_scene_intent", handlers.GetSceneIntent(directionRepo))

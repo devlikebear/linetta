@@ -84,6 +84,7 @@ type ContextBuilder struct {
 	ledgerSource        LedgerSource
 	styleAnchorSource   StyleAnchorSource
 	writerStyleSource   WriterStyleSource
+	correctionSource    CorrectionSource
 	projects            *project.Repo
 	nodes               *node.Repo
 	mentions            *mention.Repo
@@ -265,6 +266,18 @@ func (b *ContextBuilder) WithWriterStyleSource(s WriterStyleSource) *ContextBuil
 	return b
 }
 
+// CorrectionSource gives the writer's approved correction examples nearest a
+// scene, already limited to what the brief may show. Optional.
+type CorrectionSource interface {
+	StyleCorrectionsFor(ctx context.Context, projectID, nodeID string) ([]StyleCorrection, error)
+}
+
+// WithCorrectionSource wires the optional correction examples.
+func (b *ContextBuilder) WithCorrectionSource(s CorrectionSource) *ContextBuilder {
+	b.correctionSource = s
+	return b
+}
+
 // WithStyleAnchorSource wires the optional style anchor line.
 func (b *ContextBuilder) WithStyleAnchorSource(s StyleAnchorSource) *ContextBuilder {
 	b.styleAnchorSource = s
@@ -421,6 +434,12 @@ func (b *ContextBuilder) BuildFull(ctx context.Context, nodeID, prompt, selectio
 			}
 		}
 	}
+	var corrections []StyleCorrection
+	if b.correctionSource != nil && opts.Context.Enabled(ContextKeyStyleCorrections) {
+		if got, err := b.correctionSource.StyleCorrectionsFor(ctx, n.ProjectID, nodeID); err == nil {
+			corrections = got
+		}
+	}
 	var direction DirectionBrief
 	if b.directionSource != nil {
 		if focus, present, err := b.directionSource.FocusFor(ctx, n.ProjectID); err == nil && present {
@@ -452,7 +471,7 @@ func (b *ContextBuilder) BuildFull(ctx context.Context, nodeID, prompt, selectio
 		SceneText:   sceneText,
 		ScenePlan:   scenePlan,
 		Ledger:      ledgerBrief,
-		StyleAnchor: styleAnchor, StyleAnchorDetail: styleAnchorDetail, StyleAnchorUnset: styleAnchorUnset,
+		StyleAnchor: styleAnchor, StyleAnchorDetail: styleAnchorDetail, StyleAnchorUnset: styleAnchorUnset, StyleCorrections: corrections,
 		PrevSummary: prevSummary,
 		Project: ProjectMeta{
 			Genres:       proj.Genres,
@@ -739,6 +758,9 @@ func ApplyContextSelection(c Context) Context {
 		c.StyleAnchor = ""
 		c.StyleAnchorDetail = nil
 		c.StyleAnchorUnset = false
+	}
+	if !s.Enabled(ContextKeyStyleCorrections) {
+		c.StyleCorrections = nil
 	}
 	if !s.Enabled(ContextKeyFacts) {
 		c.Facts = nil

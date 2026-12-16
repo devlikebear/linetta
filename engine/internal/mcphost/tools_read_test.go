@@ -14,6 +14,7 @@ import (
 	"github.com/devlikebear/linetta/engine/internal/project"
 	"github.com/devlikebear/linetta/engine/internal/relationship"
 	"github.com/devlikebear/linetta/engine/internal/settings"
+	"github.com/devlikebear/linetta/engine/internal/store"
 	"github.com/devlikebear/linetta/engine/internal/store/storetest"
 	"github.com/devlikebear/linetta/engine/internal/storycontext"
 	"github.com/devlikebear/linetta/engine/internal/thread"
@@ -31,6 +32,12 @@ func (f fakeCurated) CuratedMemory(_ context.Context, _ string) (string, string)
 // engineapp does, and hands back the scene the brief will be built for.
 // recall may be nil to leave the experiences.jsonl section unwired.
 func newStoryContextDeps(t *testing.T, curated storycontext.CuratedMemorySource) (context.Context, ToolDeps, string) {
+	t.Helper()
+	ctx, d, id, _ := newStoryContextDepsStore(t, curated)
+	return ctx, d, id
+}
+
+func newStoryContextDepsStore(t *testing.T, curated storycontext.CuratedMemorySource) (context.Context, ToolDeps, string, *store.Store) {
 	t.Helper()
 	ctx := context.Background()
 	st, err := storetest.Open(ctx, filepath.Join(t.TempDir(), "test.db"))
@@ -74,7 +81,7 @@ func newStoryContextDeps(t *testing.T, curated storycontext.CuratedMemorySource)
 		// path.
 		Source: SourceExternal,
 		Clock:  func() int64 { return 42 },
-	}, *p.LastOpenedNodeID
+	}, *p.LastOpenedNodeID, st
 }
 
 // languageSettings is a store with no keychain behind it, set to one language.
