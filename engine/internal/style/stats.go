@@ -34,6 +34,9 @@ type Stats struct {
 	// Endings are the most common ways a sentence closes — its last two
 	// letters — with the share of sentences that close that way.
 	Endings []Ending `json:"endings"`
+	// Rhythm paces the dialogue paragraphs: how long they run and where
+	// several come in a row. See MeasureRhythm.
+	Rhythm Rhythm `json:"dialogue_rhythm"`
 }
 
 // Ending is one sentence ending and how often it occurs.
@@ -66,6 +69,7 @@ func Measure(scenes []Scene) Stats {
 			}
 		}
 	}
+	st.Rhythm = MeasureRhythm(scenes)
 	st.Sentences = len(lengths)
 	if st.Sentences == 0 {
 		return st

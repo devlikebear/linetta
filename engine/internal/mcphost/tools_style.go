@@ -3,6 +3,7 @@ package mcphost
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"unicode/utf8"
 
@@ -43,8 +44,12 @@ type styleRulesOut struct {
 }
 
 type analyzeStyleOutput struct {
+	// Coverage leads on purpose: the agent's tool chip shows the head of the
+	// result text, and coverage.summary is what the writer should see there.
+	// Typed as any like Stats, to keep the tool schema small.
+	Coverage  any           `json:"coverage"`
 	ProjectID string        `json:"project_id"`
-	Rules     styleRulesOut `json:"rules" jsonschema:"the writer's checkable rules; empty means nothing was checked"`
+	Rules     styleRulesOut `json:"rules" jsonschema:"rules checked; empty means none"`
 	// The report's own counts, so a capped list is never mistaken for all of it.
 	ScenesChecked int               `json:"scenes_checked"`
 	Total         int               `json:"total" jsonschema:"every violation found, listed or not"`
@@ -55,7 +60,59 @@ type analyzeStyleOutput struct {
 	// a typed field would put a twelve-property schema — about 900B — into
 	// every request of every turn, to describe keys that already say what
 	// they are (sentence_mean, dialogue_share, endings).
-	Stats any `json:"stats" jsonschema:"lengths in characters, shares 0-1"`
+	Stats any `json:"stats"`
+}
+
+// styleCoverage says what an analyze_style run covered, so a result of zero
+// findings is never read as a style pass. Summary is generated here, never by
+// the model.
+type styleCoverage struct {
+	Summary                     string `json:"summary"`
+	BuiltInPatterns             bool   `json:"built_in_patterns"`
+	BuiltInPatternsSkipDialogue bool   `json:"built_in_patterns_skip_dialogue"`
+	UserRules                   bool   `json:"user_rules"`
+	SemanticReview              string `json:"semantic_review"`
+}
+
+func newStyleCoverage(lang string, rules style.Rules, total int, rh style.Rhythm) styleCoverage {
+	userRules := len(rules.AvoidPhrases) > 0 || rules.MaxSentenceChars > 0
+	var parts []string
+	switch lang {
+	case "en":
+		parts = []string{
+			fmt.Sprintf("Auto patterns: %d", total),
+			fmt.Sprintf("%d runs of %d+ dialogue lines", rh.LongRuns, style.RhythmRunMin),
+			"context not reviewed",
+		}
+		if !userRules {
+			parts = append(parts, "no writer rules")
+		}
+	case "ja":
+		parts = []string{
+			fmt.Sprintf("自動パターン %d件", total),
+			fmt.Sprintf("セリフ%d行以上の連続 %d箇所", style.RhythmRunMin, rh.LongRuns),
+			"文脈は未確認",
+		}
+		if !userRules {
+			parts = append(parts, "作家ルールなし")
+		}
+	default:
+		parts = []string{
+			fmt.Sprintf("자동 패턴 %d건", total),
+			fmt.Sprintf("대사 %d개 이상 연속 %d곳", style.RhythmRunMin, rh.LongRuns),
+			"문맥 미검수",
+		}
+		if !userRules {
+			parts = append(parts, "작가 규칙 없음")
+		}
+	}
+	return styleCoverage{
+		Summary:                     strings.Join(parts, " · "),
+		BuiltInPatterns:             true,
+		BuiltInPatternsSkipDialogue: true,
+		UserRules:                   userRules,
+		SemanticReview:              "not_run",
+	}
 }
 
 // ---------- linetta_propose_style_profile ----------
@@ -208,7 +265,13 @@ func (d ToolDeps) analyzeStyle(ctx context.Context, _ *mcp.CallToolRequest, in a
 		rep.Violations = rep.Violations[:limit]
 		rep.Truncated = true
 	}
+	stats := style.Measure(scenes)
+	lang := ""
+	if d.Settings != nil {
+		lang = d.Settings.Language()
+	}
 	return nil, analyzeStyleOutput{
+		Coverage:  newStyleCoverage(lang, rules, rep.Total, stats.Rhythm),
 		ProjectID: p.ID,
 		Rules: styleRulesOut{
 			AvoidPhrases: rules.AvoidPhrases, MaxSentenceChars: rules.MaxSentenceChars,
@@ -218,6 +281,6 @@ func (d ToolDeps) analyzeStyle(ctx context.Context, _ *mcp.CallToolRequest, in a
 		Total:         rep.Total,
 		Violations:    rep.Violations,
 		Truncated:     rep.Truncated,
-		Stats:         style.Measure(scenes),
+		Stats:         stats,
 	}, nil
 }
