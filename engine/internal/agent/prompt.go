@@ -94,6 +94,10 @@ type toolGroups struct {
 	// a question. Set after the session is chosen, so it is not part of what
 	// the session is cached under.
 	reviewScenes bool
+	// rewrite is the fix-a-flagged-span path: on when the writer has not
+	// switched it off and the turn is a writing one. Set with reviewScenes,
+	// after the session is chosen, so it is not part of the cache key either.
+	rewrite bool
 }
 
 func allToolGroups() toolGroups { return toolGroups{memory: true, skills: true, review: true} }
@@ -199,6 +203,9 @@ How you work:`, lang)
 		if !groups.ask {
 			writeOffered(&b, groups, line)
 		}
+	}
+	if groups.rewrite && !groups.ask {
+		writeRewriteBlock(&b, groups)
 	}
 	if !groups.disableVisualWrites {
 		b.WriteString("\n- Save designs with linetta_set_character_visuals / linetta_set_art_style, and manage references with linetta_add_reference_image / linetta_delete_reference_image. To keep an image the writer attached as a character's reference, pass its number as attachment; to keep a gallery picture whose face is right, pass its illustration_id. Omitted patch fields stay unchanged; empty strings clear them.")
@@ -655,3 +662,22 @@ func windowFrom(replayable []companion.HistoryMessage, start string, budget int)
 // query is the one thing in a turn that leaves for somewhere other than the
 // provider, so the line says what may go into it.
 const webSearchLine = "- When the writer asks you to look something up, or a scene needs a real-world fact you are not sure of (a place, a period, a job, how something works), search with linetta_web_search and say what you found and where. Query in general terms: never put the manuscript's sentences, plot or invented names into a query.\n"
+
+// writeRewriteBlock is how the agent fixes what a check or review flagged. It
+// is one bullet whose steps name tools; a step whose tool the turn does not
+// hold is left out, as everywhere else in this prompt.
+func writeRewriteBlock(b *strings.Builder, groups toolGroups) {
+	writeOffered(b, groups, "\n- Only when the writer asked you to fix what a check or review flagged, draft a fix for the flagged span only: re-read the lines just before and after it so the dialogue still connects, add no new settings, props or characters, and check the flagged issue is resolved. When the writer asked only for a check or a review, do not write; report and leave the manuscript as it is. Apply a fix with linetta_create_checkpoint first, then linetta_revise_scene or linetta_write_scene using the version you read; on a version conflict stop and tell the writer, never force it. Afterwards re-measure the applied version with linetta_analyze_style.")
+	writeOffered(b, groups, " If a review is on, re-review once with linetta_review_scenes.")
+	b.WriteString(" Never carry an earlier draft's or version's result over to the final text. Rewrite each flagged issue at most once and list what is still unresolved. If the re-review fails, leave the manuscript as it is and say so.")
+	writeOffered(b, groups, " When the writer likes a fix, you may offer it as an example with linetta_propose_correction; it waits for their approval.")
+}
+
+// rewriteAllowed reports whether this turn's prompt may carry the rewrite path:
+// a writing turn (not a question, not a trial) whose switch is not off.
+func (s *Service) rewriteAllowed(req RunRequest, groups toolGroups) bool {
+	if req.Ask || groups.trial {
+		return false
+	}
+	return s.deps.ReviewRewriteEnabled == nil || s.deps.ReviewRewriteEnabled()
+}

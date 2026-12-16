@@ -236,6 +236,7 @@ func setupAgent(deps agentDeps) (*agentController, func() error) {
 		// Settings has to take effect on the writer's very next message.
 		SelfReviewEnabled:    deps.settings.AgentSelfReviewEnabled,
 		EpisodeReviewEnabled: deps.settings.AgentEpisodeReviewEnabled,
+		ReviewRewriteEnabled: deps.settings.AgentReviewRewriteEnabled,
 		SettlementEnabled:    deps.settings.AgentSettlementEnabled,
 		ImpactReviewEnabled:  deps.settings.AgentImpactReviewEnabled,
 		MaxToolCalls:         deps.settings.AgentMaxToolCalls,

@@ -143,6 +143,7 @@ func (s *Service) Run(ctx context.Context, req RunRequest) (string, error) {
 		groups.reviewScenes = true
 		schemas = append(schemas, reviewScenesSchema())
 	}
+	groups.rewrite = s.rewriteAllowed(req, groups)
 	// A question turn is cut down after the session is chosen, not before:
 	// the session stays the one a writing turn uses (it is cached by these
 	// groups), and what the model is offered, the prompt it reads and the
