@@ -47,6 +47,7 @@ vi.mock("../lib/rpc", () => ({
     setRules: vi.fn(),
     check: vi.fn(),
     getDraft: vi.fn().mockResolvedValue({ pending: false, draft: { project_id: "p1", body: "", author: "", created_at: 0 }, limit: 2200 }),
+    listCorrections: vi.fn().mockResolvedValue([]),
   },
   projects: { get: vi.fn().mockResolvedValue({ id: "p1", style_notes: "" }) },
   // The continuity section mounts inside the panel and loads its checks on

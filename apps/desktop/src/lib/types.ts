@@ -1121,6 +1121,10 @@ export interface Settings {
   agent_self_review_enabled?: boolean;
   /** Off unless the writer turns it on: it sends finished scenes to the model again. */
   agent_episode_review_enabled?: boolean;
+  /** On unless the writer turns it off: approved correction examples in the story brief. */
+  agent_style_corrections_enabled?: boolean;
+  /** On unless the writer turns it off: the agent may fix a flagged span when asked to. */
+  agent_review_rewrite_enabled?: boolean;
   /** Off unless the writer turns it on (#135): long scenes go to the provider to be summarized. */
   summarizer_provider_enabled?: boolean;
   agent_settlement_enabled?: boolean;
@@ -1208,6 +1212,8 @@ export interface SettingsPatch {
   agent_self_review_enabled?: boolean;
   /** Off unless the writer turns it on: it sends finished scenes to the model again. */
   agent_episode_review_enabled?: boolean;
+  agent_style_corrections_enabled?: boolean;
+  agent_review_rewrite_enabled?: boolean;
   /** Off unless the writer turns it on (#135): long scenes go to the provider to be summarized. */
   summarizer_provider_enabled?: boolean;
   agent_settlement_enabled?: boolean;
@@ -2108,6 +2114,31 @@ export interface StyleDraftState {
   draft: { project_id: string; body: string; author: string; created_at: number };
   /** The size an approved profile may be, in characters. */
   limit: number;
+}
+/** One before/after example of a fix, and where it stands with the writer. */
+export type StyleCorrectionStatus = "proposed" | "approved" | "rejected" | "withdrawn";
+export interface StyleCorrection {
+  id: string;
+  project_id: string;
+  /** The scene it came from; informational, the scene may be gone. */
+  node_id: string;
+  source_version: number;
+  before: string;
+  after: string;
+  reason: string;
+  scene_type: string;
+  status: StyleCorrectionStatus;
+  author: "agent" | "writer";
+  created_at: number;
+  decided_at: number;
+}
+export interface StyleCorrectionInput {
+  project_id: string;
+  before: string;
+  after: string;
+  reason: string;
+  scene_type: string;
+  node_id?: string;
 }
 /** Whether an approved draft replaces the style notes or is added after them. */
 export type StyleApproveMode = "replace" | "append";

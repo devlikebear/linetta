@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../lib/i18n";
 import { StyleSection } from "./StyleSection";
@@ -15,6 +15,10 @@ const mocks = vi.hoisted(() => ({
   getDraft: vi.fn(),
   approveDraft: vi.fn(),
   discardDraft: vi.fn(),
+  listCorrections: vi.fn(),
+  addCorrection: vi.fn(),
+  decideCorrection: vi.fn(),
+  deleteCorrection: vi.fn(),
 }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: (name: string, cb: (e: { payload: unknown }) => void) => {
   mocks.listeners.set(name, cb); return Promise.resolve(() => mocks.listeners.delete(name));
@@ -27,6 +31,8 @@ vi.mock("../lib/rpc", () => ({
   style: {
     getRules: mocks.getRules, setRules: mocks.setRules, check: mocks.check, compare: mocks.compare,
     getDraft: mocks.getDraft, approveDraft: mocks.approveDraft, discardDraft: mocks.discardDraft,
+    listCorrections: mocks.listCorrections, addCorrection: mocks.addCorrection,
+    decideCorrection: mocks.decideCorrection, deleteCorrection: mocks.deleteCorrection,
   },
 }));
 
@@ -65,6 +71,10 @@ describe("StyleSection", () => {
     mocks.getDraft.mockReset().mockResolvedValue(noDraft);
     mocks.approveDraft.mockReset();
     mocks.discardDraft.mockReset();
+    mocks.listCorrections.mockReset().mockResolvedValue([]);
+    mocks.addCorrection.mockReset();
+    mocks.decideCorrection.mockReset();
+    mocks.deleteCorrection.mockReset();
   });
 
   it("shows the saved rules, one phrase per line", async () => {
@@ -386,6 +396,91 @@ describe("StyleSection", () => {
       });
       renderSection();
       expect(await screen.findByText(/at least 20 dialogue paragraphs/)).toBeInTheDocument();
+    });
+  });
+
+  describe("correction examples", () => {
+    const row = (id: string, status: string, extra: Record<string, unknown> = {}) => ({
+      id, project_id: "p", node_id: "a1", source_version: 7, before: `before ${id}`, after: `after ${id}`,
+      reason: `reason ${id}`, scene_type: "dialogue", status, author: "agent", created_at: 1, decided_at: 0, ...extra,
+    });
+
+    it("shows each status with the buttons that apply, reason first", async () => {
+      mocks.listTree.mockResolvedValue(leaves);
+      mocks.listCorrections.mockResolvedValue([
+        row("p1", "proposed"), row("a1x", "approved"), row("w1", "withdrawn"), row("r1", "rejected"),
+      ]);
+      renderSection();
+      const proposed = await screen.findByTestId("correction-p1");
+      expect(within(proposed).getByText("reason p1")).toBeInTheDocument();
+      expect(proposed).toHaveTextContent("before p1 → after p1");
+      expect(proposed).toHaveTextContent("Ep 1 v7");
+      expect(within(proposed).getByRole("button", { name: "Approve" })).toBeInTheDocument();
+      expect(within(proposed).getByRole("button", { name: "Reject" })).toBeInTheDocument();
+      expect(proposed.textContent!.indexOf("reason p1")).toBeLessThan(proposed.textContent!.indexOf("before p1"));
+      const approved = screen.getByTestId("correction-a1x");
+      expect(within(approved).getByRole("button", { name: "Withdraw" })).toBeInTheDocument();
+      expect(within(approved).queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+      const withdrawn = screen.getByTestId("correction-w1");
+      expect(within(withdrawn).getByRole("button", { name: "Approve again" })).toBeInTheDocument();
+      const rejected = screen.getByTestId("correction-r1");
+      expect(within(rejected).queryByRole("button", { name: "Approve again" })).not.toBeInTheDocument();
+      expect(within(rejected).getByRole("button", { name: "Delete" })).toBeInTheDocument();
+    });
+
+    it("sends one id and one decision per click, scoped to this work", async () => {
+      mocks.listCorrections.mockResolvedValue([row("p1", "proposed"), row("a1x", "approved")]);
+      mocks.decideCorrection.mockResolvedValue(row("p1", "approved"));
+      renderSection();
+      fireEvent.click(within(await screen.findByTestId("correction-p1")).getByRole("button", { name: "Approve" }));
+      await waitFor(() => expect(mocks.decideCorrection).toHaveBeenCalledWith("p", "p1", "approve"));
+      fireEvent.click(within(screen.getByTestId("correction-p1")).getByRole("button", { name: "Reject" }));
+      await waitFor(() => expect(mocks.decideCorrection).toHaveBeenCalledWith("p", "p1", "reject"));
+      fireEvent.click(within(screen.getByTestId("correction-a1x")).getByRole("button", { name: "Withdraw" }));
+      await waitFor(() => expect(mocks.decideCorrection).toHaveBeenCalledWith("p", "a1x", "withdraw"));
+      expect(mocks.decideCorrection).toHaveBeenCalledTimes(3);
+    });
+
+    it("deletes one example", async () => {
+      mocks.listCorrections.mockResolvedValue([row("r1", "rejected")]);
+      mocks.deleteCorrection.mockResolvedValue({ ok: true });
+      renderSection();
+      fireEvent.click(within(await screen.findByTestId("correction-r1")).getByRole("button", { name: "Delete" }));
+      await waitFor(() => expect(mocks.deleteCorrection).toHaveBeenCalledWith("p", "r1"));
+    });
+
+    it("adds an example only when before, after and reason are filled in", async () => {
+      mocks.addCorrection.mockResolvedValue(row("n1", "approved", { author: "writer" }));
+      renderSection();
+      const add = await screen.findByRole("button", { name: "Add example" });
+      expect(add).toBeDisabled();
+      fireEvent.change(screen.getByLabelText("Before"), { target: { value: "He was sad." } });
+      fireEvent.change(screen.getByLabelText("After"), { target: { value: "He looked out the window." } });
+      expect(add).toBeDisabled();
+      fireEvent.change(screen.getByLabelText("Why"), { target: { value: "  show it in action  " } });
+      fireEvent.change(screen.getByLabelText("Scene type"), { target: { value: "monologue" } });
+      expect(add).toBeEnabled();
+      fireEvent.click(add);
+      await waitFor(() => expect(mocks.addCorrection).toHaveBeenCalledWith({
+        project_id: "p", before: "He was sad.", after: "He looked out the window.", reason: "show it in action", scene_type: "monologue",
+      }));
+      await waitFor(() => expect(screen.getByLabelText("Before")).toHaveValue(""));
+    });
+
+    it("reloads when an agent proposes one, and on the engine's own change event", async () => {
+      renderSection();
+      await screen.findByRole("button", { name: "Add example" });
+      expect(mocks.listCorrections).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        mocks.listeners.get("mcp-changed")?.({ payload: { project_id: "p", tool: "linetta_propose_correction" } });
+      });
+      await waitFor(() => expect(mocks.listCorrections).toHaveBeenCalledTimes(2));
+      await act(async () => {
+        mocks.listeners.get("mcp-changed")?.({ payload: { project_id: "other", tool: "linetta_propose_correction" } });
+      });
+      expect(mocks.listCorrections).toHaveBeenCalledTimes(2);
+      await act(async () => { mocks.listeners.get("style-corrections-changed")?.({ payload: { project_id: "p" } }); });
+      await waitFor(() => expect(mocks.listCorrections).toHaveBeenCalledTimes(3));
     });
   });
 });

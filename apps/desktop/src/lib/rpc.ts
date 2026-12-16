@@ -1,4 +1,4 @@
-import type { CharacterVisualSheet, ReferenceImageMeta, ArtStyle, StyleAnchorComparison, StyleApproveMode, StyleCheckResult, StyleDraftState, StyleRules, StyleRulesState, WriterStyleRules, WriterStyleState } from "./types";
+import type { CharacterVisualSheet, ReferenceImageMeta, ArtStyle, StyleAnchorComparison, StyleApproveMode, StyleCheckResult, StyleCorrection, StyleCorrectionInput, StyleCorrectionStatus, StyleDraftState, StyleRules, StyleRulesState, WriterStyleRules, WriterStyleState } from "./types";
 import type { ArchivedNote } from "./types";
 import type { TrialStatus } from "./types";
 import type { AgentReviewStatus, AgentUsageSummary } from "./types";
@@ -861,6 +861,17 @@ export const style = {
   approveDraft: (projectId: string, body: string, mode: StyleApproveMode) =>
     rpcCall<{ style_notes: string }>("style.approve_draft", { project_id: projectId, body, mode }),
   discardDraft: (projectId: string) => rpcCall<{ ok: boolean }>("style.discard_draft", { project_id: projectId }),
+  /** The work's before/after correction examples, optionally of one status. */
+  listCorrections: (projectId: string, status?: StyleCorrectionStatus) =>
+    rpcCall<{ corrections: StyleCorrection[] }>("style.corrections.list", { project_id: projectId, status: status ?? "" })
+      .then((r) => r.corrections),
+  /** An example the writer wrote: approved at once. */
+  addCorrection: (input: StyleCorrectionInput) => rpcCall<StyleCorrection>("style.corrections.add", input),
+  /** The writer's decision on one example; there is no bulk form. */
+  decideCorrection: (projectId: string, id: string, decision: "approve" | "reject" | "withdraw") =>
+    rpcCall<StyleCorrection>("style.corrections.decide", { project_id: projectId, id, decision }),
+  deleteCorrection: (projectId: string, id: string) =>
+    rpcCall<{ ok: boolean }>("style.corrections.delete", { project_id: projectId, id }),
 };
 
 /** The writer's own direction (story-assist Phase 1): no MCP tool can write either. */

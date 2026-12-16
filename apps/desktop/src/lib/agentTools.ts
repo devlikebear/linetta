@@ -74,6 +74,7 @@ export const WRITE_TOOL_NAMES = [
   "linetta_edit_memory",
   "linetta_edit_skill",
   "linetta_propose_style_profile",
+  "linetta_propose_correction",
   "linetta_register_work",
   "linetta_publish_episode",
   "linetta_publish_cover",

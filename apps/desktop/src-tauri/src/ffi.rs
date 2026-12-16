@@ -250,6 +250,9 @@ fn notification_event(method: &str) -> Option<&'static str> {
         // showing an observation the writer just resolved or dismissed
         // until something unrelated happened to remount the panel.
         "continuity.changed" => Some("continuity-changed"),
+        // A correction example was added, decided or deleted: the style
+        // section's list is fetched once and would not hear it otherwise.
+        "style.corrections_changed" => Some("style-corrections-changed"),
         // The proposals inbox changed — an agent submitted a batch
         // (linetta_propose_story_ops), or the writer accepted/rejected an
         // item (story-assist Phase 3). This is NOT mcp.changed: that name
@@ -496,6 +499,14 @@ mod tests {
         // stale count until an unrelated remount refreshed it.
         assert_eq!(notification_event("continuity.changed"), Some("continuity-changed"));
         assert_eq!(notification_event("continuity.unmapped"), None);
+    }
+
+    #[test]
+    fn style_corrections_changed_is_forwarded_to_the_renderer() {
+        assert_eq!(
+            notification_event("style.corrections_changed"),
+            Some("style-corrections-changed")
+        );
     }
 
     #[test]

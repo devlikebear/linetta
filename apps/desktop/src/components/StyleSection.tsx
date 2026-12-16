@@ -2,7 +2,7 @@ import { Fragment, useEffect, useState } from "react";
 import { useEngineEvent } from "../hooks/useEngineEvent";
 import type { McpChangedPayload } from "../hooks/useMcpChanges";
 import { nodes as nodesApi, projects as projectsApi, style as styleApi } from "../lib/rpc";
-import type { NodeRow, StyleAnchorComparison, StyleApproveMode, StyleCheckResult, StyleRhythm, StyleDraftState, StyleViolation, WriterStyleRules } from "../lib/types";
+import type { NodeRow, StyleAnchorComparison, StyleCorrection, StyleApproveMode, StyleCheckResult, StyleRhythm, StyleDraftState, StyleViolation, WriterStyleRules } from "../lib/types";
 import { useI18n } from "../lib/i18n";
 import { rpcErrorMessage } from "../lib/rpcMessage";
 import "./StyleSection.css";
@@ -61,6 +61,8 @@ export function StyleSection({ projectId, nodeId, onOpenNode, onBeforeCheck, onO
   const [draft, setDraft] = useState<StyleDraftState | null>(null);
   const [draftBody, setDraftBody] = useState("");
   const [draftRevision, setDraftRevision] = useState(0);
+  // Bumped when an agent proposes a correction example.
+  const [correctionRevision, setCorrectionRevision] = useState(0);
   const [busy, setBusy] = useState<"notes" | "rules" | "check" | "draft" | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [report, setReport] = useState<StyleCheckResult | null>(null);
@@ -101,6 +103,7 @@ export function StyleSection({ projectId, nodeId, onOpenNode, onBeforeCheck, onO
   useEngineEvent<McpChangedPayload>("mcp-changed", (event) => {
     if (event.project_id && event.project_id !== projectId) return;
     if (event.tool === "linetta_propose_style_profile") setDraftRevision((n) => n + 1);
+    if (event.tool === "linetta_propose_correction") setCorrectionRevision((n) => n + 1);
   });
   useEffect(() => {
     let cancelled = false;
@@ -331,6 +334,7 @@ export function StyleSection({ projectId, nodeId, onOpenNode, onBeforeCheck, onO
           </button>
         </div>
       </>}
+      <CorrectionExamples projectId={projectId} scenes={scenes} proposedRevision={correctionRevision} />
       {busy === "check" && <p className="style-hint">{t("style.checking")}</p>}
       {report && busy !== "check" && <StyleReport report={report} onOpenNode={onOpenNode} />}
     </details>
@@ -489,5 +493,121 @@ function ViolationRow({ v, onOpenNode, showSource }: Readonly<{ v: StyleViolatio
       <span className="style-rule">{what}</span>
       <span className="style-excerpt">{v.excerpt}</span>
     </>
+  );
+}
+
+/** The work's before/after correction examples (#style-consistency 4).
+ *
+ *  An example is one fix in the writer's own prose, with the reason. Nothing
+ *  here is used until the writer approves that one example: an agent only
+ *  proposes. Approving an example is separate from approving a style profile,
+ *  and there is no bulk action. Only approved examples reach the brief. */
+function CorrectionExamples({ projectId, scenes, proposedRevision }: Readonly<{ projectId: string; scenes: NodeRow[]; proposedRevision: number }>) {
+  const { t } = useI18n();
+  const [items, setItems] = useState<StyleCorrection[] | null>(null);
+  const [revision, setRevision] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const [before, setBefore] = useState("");
+  const [after, setAfter] = useState("");
+  const [reason, setReason] = useState("");
+  const [sceneType, setSceneType] = useState("");
+
+  const reload = () => setRevision((n) => n + 1);
+  // An agent's proposal arrives as proposedRevision (the section hears the
+  // tool call); the engine's own change event covers the rest.
+  useEngineEvent<{ project_id?: string }>("style-corrections-changed", (event) => {
+    if (event?.project_id && event.project_id !== projectId) return;
+    reload();
+  });
+  useEffect(() => {
+    let cancelled = false;
+    styleApi.listCorrections(projectId).then((list) => {
+      if (!cancelled) setItems(list);
+    }).catch((e) => { if (!cancelled) setError(e); });
+    return () => { cancelled = true; };
+  }, [projectId, revision, proposedRevision]);
+
+  const act = async (work: () => Promise<unknown>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await work();
+      reload();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const decide = (id: string, decision: "approve" | "reject" | "withdraw") =>
+    act(() => styleApi.decideCorrection(projectId, id, decision));
+
+  const complete = before.trim() !== "" && after.trim() !== "" && reason.trim() !== "";
+  const add = () => act(async () => {
+    await styleApi.addCorrection({
+      project_id: projectId, before: before.trim(), after: after.trim(), reason: reason.trim(), scene_type: sceneType.trim(),
+    });
+    setBefore(""); setAfter(""); setReason(""); setSceneType("");
+  });
+
+  return (
+    <div className="style-corrections" data-testid="style-corrections">
+      <p className="style-draft-title">{t("style.corrections.title")}</p>
+      <p className="style-hint">{t("style.corrections.hint")}</p>
+      {error != null && <p role="alert">{rpcErrorMessage(error, t)}</p>}
+      {items != null && items.length === 0 && <p className="style-hint">{t("style.corrections.empty")}</p>}
+      {items != null && items.length > 0 && (
+        <ul className="style-correction-list">
+          {items.map((c) => {
+            const label = scenes.find((s) => s.id === c.node_id)?.label;
+            const source = label
+              ? t("style.corrections.source", { label, version: c.source_version })
+              : t("style.corrections.sourceGone", { version: c.source_version });
+            return (
+              <li key={c.id} data-testid={`correction-${c.id}`} className={`style-correction style-correction-${c.status}`}>
+                <p className="style-correction-reason">{c.reason}</p>
+                <p className="style-correction-change">{c.before} → {c.after}</p>
+                <p className="style-hint">
+                  {t(`style.corrections.${c.status}`)} · {c.author === "agent" ? t("style.corrections.byAgent") : t("style.corrections.byWriter")}
+                  {c.scene_type !== "" && ` · ${c.scene_type}`} · {source}
+                </p>
+                <div className="style-actions">
+                  {c.status === "proposed" && (
+                    <>
+                      <button type="button" className="btn accent sm" disabled={busy} onClick={() => void decide(c.id, "approve")}>{t("style.corrections.approve")}</button>
+                      <button type="button" className="btn sm" disabled={busy} onClick={() => void decide(c.id, "reject")}>{t("style.corrections.reject")}</button>
+                    </>
+                  )}
+                  {c.status === "approved" && (
+                    <button type="button" className="btn sm" disabled={busy} onClick={() => void decide(c.id, "withdraw")}>{t("style.corrections.withdraw")}</button>
+                  )}
+                  {c.status === "withdrawn" && (
+                    <button type="button" className="btn sm" disabled={busy} onClick={() => void decide(c.id, "approve")}>{t("style.corrections.approveAgain")}</button>
+                  )}
+                  <button type="button" className="btn ghost sm" disabled={busy} onClick={() => void act(() => styleApi.deleteCorrection(projectId, c.id))}>{t("style.corrections.delete")}</button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <p className="style-hint">{t("style.corrections.addTitle")}</p>
+      <label>{t("style.corrections.before")}
+        <textarea rows={2} maxLength={600} value={before} disabled={busy} onChange={(e) => setBefore(e.target.value)} />
+      </label>
+      <label>{t("style.corrections.after")}
+        <textarea rows={2} maxLength={600} value={after} disabled={busy} onChange={(e) => setAfter(e.target.value)} />
+      </label>
+      <label>{t("style.corrections.reason")}
+        <input type="text" maxLength={300} value={reason} disabled={busy} onChange={(e) => setReason(e.target.value)} />
+      </label>
+      <label>{t("style.corrections.sceneType")}
+        <input type="text" maxLength={20} value={sceneType} disabled={busy} onChange={(e) => setSceneType(e.target.value)} />
+      </label>
+      <div className="style-actions">
+        <button type="button" className="btn accent sm" disabled={busy || !complete} onClick={() => void add()}>{t("style.corrections.add")}</button>
+      </div>
+    </div>
   );
 }

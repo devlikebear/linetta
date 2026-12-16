@@ -170,3 +170,37 @@ button.style-where {
 .style-compare-review {
   color: var(--ink);
 }
+
+.style-corrections {
+  margin-top: 20px;
+  display: grid;
+  gap: 8px;
+}
+
+.style-correction-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 16px;
+}
+
+.style-correction p {
+  margin: 0 0 4px;
+}
+
+.style-correction-reason {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.style-correction-change {
+  color: var(--ink-soft);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.style-correction-rejected,
+.style-correction-withdrawn {
+  opacity: 0.7;
+}

@@ -883,6 +883,36 @@ export function Settings() {
                 className="set-row set-row-btn"
                 onClick={() =>
                   !saving &&
+                  apply({ agent_style_corrections_enabled: current.agent_style_corrections_enabled === false })
+                }
+                disabled={saving}
+              >
+                <span className="sk-wrap">
+                  <span className="sk">{t("settings.skills.styleCorrections.enabled")}</span>
+                  <span className="sd">{t("settings.skills.styleCorrections.description")}</span>
+                </span>
+                <span className={`switch${current.agent_style_corrections_enabled !== false ? " on" : ""}`} />
+              </button>
+              <button
+                type="button"
+                className="set-row set-row-btn"
+                onClick={() =>
+                  !saving &&
+                  apply({ agent_review_rewrite_enabled: current.agent_review_rewrite_enabled === false })
+                }
+                disabled={saving}
+              >
+                <span className="sk-wrap">
+                  <span className="sk">{t("settings.skills.reviewRewrite.enabled")}</span>
+                  <span className="sd">{t("settings.skills.reviewRewrite.description")}</span>
+                </span>
+                <span className={`switch${current.agent_review_rewrite_enabled !== false ? " on" : ""}`} />
+              </button>
+              <button
+                type="button"
+                className="set-row set-row-btn"
+                onClick={() =>
+                  !saving &&
                   apply({ agent_settlement_enabled: current.agent_settlement_enabled !== true })
                 }
                 disabled={saving}
