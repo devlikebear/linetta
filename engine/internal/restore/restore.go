@@ -188,9 +188,10 @@ type MergeResult struct {
 // history (companion transcripts, AI runs, MCP activity, the global
 // writer_profile memory) stays with the library it belongs to. Deliberately
 // NOT copied: story_proposals and story_proposal_items (story-assist
-// Phase 3), nor forecasts (story-assist Phase 4) — see the comment where
+// Phase 3), episode_reviews (local review status, re-derived by the next
+// review), nor forecasts (story-assist Phase 4) — see the comment where
 // continuity's own copy sits below for why that one is included and these
-// two are not.
+// those are not.
 func MergeProject(ctx context.Context, live *store.Store, backupPath, tempDir, projectID, titleSuffix string, now time.Time) (MergeResult, error) {
 	src, done, err := openBackupCopy(ctx, backupPath, tempDir)
 	if err != nil {

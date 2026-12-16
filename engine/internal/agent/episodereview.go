@@ -44,11 +44,13 @@ For each scene you are given:
    - timeline, fact: numbers, dates or sequences that contradict the text or the ledger. Work the arithmetic. Hold each "how long since" in the prose against the brief's ## 작중 시간: time since one event never shrinks, and grows only by what has passed. Report one that does not fit as timeline.
    - character: who knows what, and speech that does not sound like them.
    - motive: a choice no sensible person would make here; a villain who gives way with no resistance, pressure or calculation shown.
-   - readability: a line compressed past understanding, or a number or term the reader cannot place.
+   - readability: a line compressed past understanding, or a number or term the reader cannot place. Also a line of dialogue that leaves out information the reader needs (who, what or why), so the exchange cannot be followed.
    - plot: a promise in the ledger this scene breaks, or a setup with no reason to exist.
-   - pacing: an opening with no hook, no turn in the scene, or an ending that is merely cut off.
+   - pacing: an opening with no hook, no turn in the scene, or an ending that is merely cut off. Also an emotion already shown that narration then concludes again; a joke that pushes out an emotional beat or an open question; a long explanation during which the threat stops affecting what the characters choose.
 3. Call linetta_report_continuity once per scene, source quotes copied exactly. An empty list is a good result.
 
+Do not report: a character's deliberate evasion, a running gag, rule exposition the reader needs, concrete sensory detail, or plain short lines that work.
+For each observation, quote the exact words with paragraph_from and paragraph_to, say in summary what the reader would miss, and in suggestion the direction of a fix, not rewritten prose. Use kind question or gap for readability and pacing findings. The same problem in two or more places is one observation: quote the first place and name the other paragraph numbers in the summary (or cite them as scene refs to this same scene).
 Report only what you can point at in the text. Taste is not a finding. Do not suggest prose longer than a sentence.` + passLanguage
 
 // passLanguage ends every pass prompt. The prompts are in English and the
@@ -69,6 +71,20 @@ func noteWrittenScene(written *[]string, name, args string) {
 	}
 	if !slices.Contains(*written, in.NodeID) {
 		*written = append(*written, in.NodeID)
+	}
+}
+
+// noteRevisedScene remembers the scenes a linetta_revise_scene call changed.
+// nodeIDs is what the tool reported as changed, so a dry run or a call that
+// found nothing adds none.
+func noteRevisedScene(revised *[]string, name string, nodeIDs []string) {
+	if revised == nil || name != "linetta_revise_scene" {
+		return
+	}
+	for _, id := range nodeIDs {
+		if id = strings.TrimSpace(id); id != "" && !slices.Contains(*revised, id) {
+			*revised = append(*revised, id)
+		}
 	}
 }
 
@@ -109,32 +125,47 @@ func (s *Service) maybeEpisodeReview(ctx context.Context, st loopState) {
 		// stays in the trial for the turn's own use, so it is stopped here.
 		return
 	}
-	var scenes, entries []string
+	var written, revised, entries []string
 	if st.written != nil {
-		scenes = *st.written
+		written = *st.written
+	}
+	if st.revised != nil {
+		revised = *st.revised
 	}
 	if st.changed != nil {
 		entries = *st.changed
 	}
 	enabled := func(f func() bool) bool { return f != nil && f() }
 	var passes []func(context.Context)
+	// Settlement is for what the turn wrote: a scene it only revised was settled
+	// when it was written, and the review of a revision is not a reason to
+	// settle it again.
+	scenes := slices.Clone(written)
 	if len(scenes) > episodeReviewMaxScenes {
 		scenes = scenes[len(scenes)-episodeReviewMaxScenes:]
 	}
-	scenes = slices.Clone(scenes)
 	// Settlement first, so the review reads a ledger that has this scene in it.
 	if len(scenes) > 0 && enabled(s.deps.SettlementEnabled) && offers(st.schemas, "linetta_edit_ledger") {
 		passes = append(passes, func(ctx context.Context) {
 			s.settle(ctx, st, "settlement", scenes)
 		})
 	}
-	if len(scenes) > 0 && enabled(s.deps.EpisodeReviewEnabled) && offers(st.schemas, "linetta_report_continuity") {
-		passes = append(passes, func(ctx context.Context) {
-			s.runPass(ctx, st, "episode review", []llm.ChatMessage{
-				{Role: "system", Content: episodeReviewSystemPrompt},
-				{Role: "user", Content: episodeReviewRequest(st.req.ProjectID, scenes)},
-			}, episodeReviewTools, episodeReviewCallsPerScene*len(scenes))
-		})
+	var review *reviewRun
+	if enabled(s.deps.EpisodeReviewEnabled) && offers(st.schemas, "linetta_report_continuity") {
+		reviewed, over := reviewScope(written, revised)
+		// The writer may have had these read already, by asking for it in the
+		// turn.
+		reviewed, over = s.dropCovered(ctx, st, reviewed), s.dropCovered(ctx, st, over)
+		s.markSkipped(ctx, st, over)
+		if len(reviewed) > 0 {
+			// Pending before settlement runs, so the panel shows the review as
+			// waiting rather than as never started.
+			review = s.beginReview(ctx, st, reviewed)
+			passes = append(passes, func(ctx context.Context) {
+				defer review.abandon()
+				review.execute(ctx)
+			})
+		}
 	}
 	if len(entries) > 0 && enabled(s.deps.ImpactReviewEnabled) && offers(st.schemas, "linetta_find_impact") {
 		if len(entries) > impactMaxEntries {
@@ -148,20 +179,21 @@ func (s *Service) maybeEpisodeReview(ctx context.Context, st loopState) {
 			}, impactTools, impactCallsPerEntry*len(entries))
 		})
 	}
-	if len(passes) > 0 {
-		s.startPasses(ctx, st, passes)
+	if len(passes) > 0 && !s.startPasses(ctx, st, passes) && review != nil {
+		review.abandon()
 	}
 }
 
 // startPasses runs passes in order in the background, holding the session.
-func (s *Service) startPasses(ctx context.Context, st loopState, passes []func(context.Context)) {
+// It reports whether they were started: a closing service starts none.
+func (s *Service) startPasses(ctx context.Context, st loopState, passes []func(context.Context)) bool {
 	passCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), episodeReviewTimeout)
 	id := newRunID()
 	s.runs.track(id, cancel)
 	if err := s.enter(); err != nil {
 		s.runs.untrack(id)
 		cancel()
-		return
+		return false
 	}
 	st.session.acquire()
 	go func() {
@@ -178,13 +210,35 @@ func (s *Service) startPasses(ctx context.Context, st loopState, passes []func(c
 			pass(passCtx)
 		}
 	}()
+	return true
 }
 
-func episodeReviewRequest(projectID string, scenes []string) string {
+// episodeReviewRequest names the scenes and, from the record alone, where to
+// look closely. Nothing here comes from the writer or from the agent that wrote
+// the scene: the hints are measurements of the text, not findings.
+func episodeReviewRequest(projectID string, targets []reviewTarget) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Work: %s\nReview these scenes, in order:\n", projectID)
-	for _, id := range scenes {
-		b.WriteString("- " + id + "\n")
+	for _, t := range targets {
+		b.WriteString("- " + t.id)
+		if t.scene.Version > 0 {
+			fmt.Fprintf(&b, " (content_version %d)", t.scene.Version)
+		}
+		b.WriteString("\n")
+		if len(t.scene.DialogueRuns) > 0 {
+			runs := make([]string, len(t.scene.DialogueRuns))
+			for i, r := range t.scene.DialogueRuns {
+				runs[i] = fmt.Sprintf("%d–%d", r.From, r.To)
+			}
+			fmt.Fprintf(&b, "  Dialogue runs (4+ lines in a row) at paragraphs %s. These are only places to read closely, not findings.\n", strings.Join(runs, ", "))
+		}
+		if t.scene.AnchorNodeID != "" {
+			fmt.Fprintf(&b, "  The writer's style anchor is scene %s", t.scene.AnchorNodeID)
+			if t.scene.AnchorLabel != "" {
+				fmt.Fprintf(&b, " (%s)", t.scene.AnchorLabel)
+			}
+			b.WriteString(". Read it with linetta_read_scene to compare how its dialogue is paced.\n")
+		}
 	}
 	return b.String()
 }

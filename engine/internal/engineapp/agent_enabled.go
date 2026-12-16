@@ -43,6 +43,8 @@ type agentDeps struct {
 	clock    func() int64
 	logPath  string
 	usage    *agentusage.Repo
+	// reviews keeps how each scene's independent review went.
+	reviews agent.EpisodeReviewLedger
 }
 
 // agentMemorySource adapts *agentmemory.Repo to agent.MemorySource. The two
@@ -272,9 +274,11 @@ func setupAgent(deps agentDeps) (*agentController, func() error) {
 		// The settlement record: a pass writes how it ended, a turn catches up
 		// on what is waiting before it starts.
 		Settlements: agentSettlements(tools.Settlements),
-		RecordGate:  gateRecorder(tools.Activity),
-		Clock:       deps.clock,
-		LogPath:     deps.logPath,
+		// The review's status line and what its reader is told of a scene.
+		EpisodeReviews: deps.reviews,
+		RecordGate:     gateRecorder(tools.Activity),
+		Clock:          deps.clock,
+		LogPath:        deps.logPath,
 	}
 	svc = agent.New(built)
 	return &agentController{svc: svc, tools: tools, deps: built, notify: deps.notify}, svc.Close

@@ -87,6 +87,9 @@ func (g toolGroups) offers(names ...string) bool {
 	}
 	held := mcphost.ToolNames(mode, g.hostGroups())
 	held = append(held, askWriterTool)
+	if g.reviewScenes {
+		held = append(held, reviewScenesTool)
+	}
 	for _, n := range names {
 		if !slices.Contains(held, n) {
 			return false

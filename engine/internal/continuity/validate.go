@@ -80,7 +80,7 @@ func validateOne(add func(idx int, format string, args ...any), num int, obs Obs
 
 	if !ValidCategory(obs.Category) {
 		add(idx, "observation %d: category %q is not valid; use one of character, place, item, "+
-			"relationship, timeline, fact, plot, direction, other", num, obs.Category)
+			"relationship, timeline, fact, plot, direction, motive, readability, pacing, other", num, obs.Category)
 	}
 	if !ValidKind(obs.Kind) {
 		add(idx, "observation %d: kind %q is not valid; use contradiction, gap, or question", num, obs.Kind)

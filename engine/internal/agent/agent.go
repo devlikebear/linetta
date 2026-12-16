@@ -88,6 +88,10 @@ type Deps struct {
 	// SettlementEnabled reports whether a turn that wrote a scene is followed by
 	// a pass that records what the scene changed. Nil means off.
 	SettlementEnabled func() bool
+	// EpisodeReviews keeps how each scene's independent review went and tells
+	// the reviewer where to look. Nil keeps no status and offers no
+	// linetta_review_scenes; the review itself still runs when it is on.
+	EpisodeReviews EpisodeReviewLedger
 	// Plans answers whether an empty scene has anything saying what it is for
 	// (plangate.go). Nil leaves the plan gate off.
 	Plans PlanLookup

@@ -22,6 +22,7 @@ import (
 	"github.com/devlikebear/linetta/engine/internal/continuity"
 	"github.com/devlikebear/linetta/engine/internal/direction"
 	"github.com/devlikebear/linetta/engine/internal/entity"
+	"github.com/devlikebear/linetta/engine/internal/episodereview"
 	"github.com/devlikebear/linetta/engine/internal/export"
 	"github.com/devlikebear/linetta/engine/internal/fact"
 	"github.com/devlikebear/linetta/engine/internal/forecast"
@@ -149,6 +150,7 @@ func (a *App) register(ctx context.Context, home string, st *store.Store, secret
 	relationships := relationship.NewRepo(st)
 	facts := fact.NewRepo(st)
 	continuityRepo := continuity.NewRepo(st)
+	episodeReviews := episodereview.NewRepo(st)
 	ledgerRepo := ledger.NewRepo(st, nodes).WithSubjects(entity.NewRepo(st))
 	manuscriptIndexer := manuscript.NewIndexer(st.DB())
 	manuscriptSearcher := manuscript.NewSearcher(st.DB(), nodes, manuscriptIndexer)
@@ -504,6 +506,7 @@ func (a *App) register(ctx context.Context, home string, st *store.Store, secret
 		clock:    clock,
 		logPath:  filepath.Join(home, "logs", "agent.log"),
 		usage:    agentUsage,
+		reviews:  episodeReviewLedger{reviews: episodeReviews, continuity: continuityRepo, nodes: nodes, styles: styles},
 	})
 	a.closers = append(a.closers, stopAgent)
 	a.agentCtrl = agentCtrl
@@ -763,6 +766,7 @@ func (a *App) register(ctx context.Context, home string, st *store.Store, secret
 	s.Handle("continuity.sample_check", handlers.SampleCheck(continuityRepo, ledgerRepo, agentCtrl, clock))
 	s.Handle("agent.undo", handlers.AgentUndo(agentCtrl))
 	s.Handle("agent.organize", handlers.AgentOrganize(agentCtrl, organize.NewRepo(st, nodes, projects), settingsStore.AgentOrganize, settingsLanguage, clock))
+	s.Handle("agent.review_status", handlers.AgentReviewStatus(episodeReviews))
 	s.Handle("agent.usage", handlers.AgentUsage(agentUsage, clock))
 	s.Handle("snapshots.list_for_node", handlers.ListSnapshotsForNode(snaps))
 	s.Handle("snapshots.compare", handlers.CompareSnapshots(snaps))

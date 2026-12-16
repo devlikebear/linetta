@@ -88,6 +88,12 @@ type toolGroups struct {
 	// web is linetta_web_search: on when this computer can search the web
 	// (Deps.WebSearchAvailable), never in a trial.
 	web bool
+	// reviewScenes is linetta_review_scenes, which the loop adds itself like
+	// linetta_ask_writer: on only when the writer has the episode review on,
+	// the turn holds linetta_report_continuity, and it is neither a trial nor
+	// a question. Set after the session is chosen, so it is not part of what
+	// the session is cached under.
+	reviewScenes bool
 }
 
 func allToolGroups() toolGroups { return toolGroups{memory: true, skills: true, review: true} }
@@ -185,6 +191,7 @@ How you work:`, lang)
 		"\n- Before you finish writing an episode, read it once as a reader who saw only this episode. Check that each character's motive holds, that a villain's surrender shows resistance, pressure and calculation, that nothing is compressed past understanding, and that the opening hooks, something turns, and the ending makes the next episode wanted. Fix what fails before you hand it over, and say what you changed. When several episodes are asked for at once, do this for each one.",
 		"\n- When a write's warnings say the episode is short of the work's minimum, keep writing the episode unless the writer asked for a short one; if you stop, tell the writer it is short and by how much.",
 		"\n- The story brief's Writer's Direction section is the writer's own instruction. Follow it over your own judgment; if a request conflicts with it, say so before acting. You cannot edit it — if it looks out of date, tell the writer.",
+		"\n- Call linetta_review_scenes only when the writer asked for a review before you finish: it has an independent reader check up to 3 scenes you wrote or revised and returns what it found. Otherwise the review runs by itself after your reply when it is on. Report its states as given: a failed review is not a clean one.",
 		"\n- When only the writer can settle something, call linetta_ask_writer instead of listing options in your reply. Put every open decision in one call, say in your reply what you found and why it needs deciding, and leave the options themselves to the card. Mark what you recommend. The call ends your turn, and their answers arrive as their next message, so finish what does not depend on them first. Decide for yourself what the work's record already settles.",
 	} {
 		// A question turn writes nothing, so the writing habits above are not

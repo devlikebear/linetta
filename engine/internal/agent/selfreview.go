@@ -264,6 +264,9 @@ func (s *Service) boundedPass(ctx context.Context, st loopState, name string, ms
 			// traceable.
 			result := st.session.call(ctx, "", call.Name, call.Arguments)
 			calls++
+			if st.passCalls != nil {
+				st.passCalls.Add(1)
+			}
 			msgs = append(msgs, llm.ChatMessage{
 				Role: "tool", ToolCallID: call.ID, Content: result.Text,
 			})

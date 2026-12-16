@@ -8,6 +8,7 @@ import (
 	"runtime/debug"
 	"slices"
 	"strings"
+	"sync/atomic"
 
 	"github.com/devlikebear/linetta/engine/internal/agentmemory"
 	"github.com/devlikebear/linetta/engine/internal/agentskills"
@@ -137,6 +138,11 @@ func (s *Service) Run(ctx context.Context, req RunRequest) (string, error) {
 		return "", err
 	}
 	schemas = append(schemas, askWriterSchema())
+	if !req.Ask && !groups.trial && s.deps.EpisodeReviews != nil && s.deps.EpisodeReviewEnabled != nil &&
+		s.deps.EpisodeReviewEnabled() && offers(schemas, "linetta_report_continuity") {
+		groups.reviewScenes = true
+		schemas = append(schemas, reviewScenesSchema())
+	}
 	// A question turn is cut down after the session is chosen, not before:
 	// the session stays the one a writing turn uses (it is cached by these
 	// groups), and what the model is offered, the prompt it reads and the
@@ -291,6 +297,13 @@ type loopState struct {
 	// written collects the scenes this turn wrote, for the review that may
 	// follow it. A pointer because the state is passed by value.
 	written *[]string
+	// revised collects the scenes this turn changed with linetta_revise_scene.
+	// The review reads them too; settlement does not.
+	revised *[]string
+	// reviews is what this turn has had reviewed inline.
+	reviews *turnReviews
+	// passCalls, when set, counts the tool calls a pass runs.
+	passCalls *atomic.Int32
 	// changed collects the ledger entries this turn changed in a way the prose
 	// may not agree with, for the same reason.
 	changed *[]string
@@ -475,6 +488,8 @@ func (s *Service) loop(ctx context.Context, st loopState) {
 	// carries none of their manuscript.
 	usedTools := make([]string, 0, st.maxToolCalls)
 	st.written = &[]string{}
+	st.revised = &[]string{}
+	st.reviews = newTurnReviews()
 	st.changed = &[]string{}
 	lastFailedTool := ""
 	repeats := 0
@@ -542,6 +557,7 @@ func (s *Service) loop(ctx context.Context, st loopState) {
 			usedTools = append(usedTools, call.Name)
 			if !result.IsError {
 				noteWrittenScene(st.written, call.Name, call.Arguments)
+				noteRevisedScene(st.revised, call.Name, result.NodeIDs)
 				noteChangedFact(st.changed, call.Name, call.Arguments, result.Text)
 			}
 			msgs = append(msgs, llm.ChatMessage{
@@ -786,6 +802,8 @@ func (s *Service) runTool(ctx context.Context, st loopState, call llm.ToolCall) 
 		result = toolResult{IsError: true, Text: askRefusal(call.Name)}
 	} else if call.Name == askWriterTool {
 		result = askWriter(call.Arguments)
+	} else if call.Name == reviewScenesTool {
+		result = s.reviewScenes(ctx, st, call.Arguments)
 	} else if refusal := st.brief.refusal(call.Name); refusal != "" {
 		result = toolResult{IsError: true, Text: refusal}
 	} else if refusal, nodeID := st.plan.refusal(ctx, call.Name, call.Arguments); refusal != "" {
