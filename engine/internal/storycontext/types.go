@@ -342,7 +342,12 @@ type Context struct {
 	Ledger LedgerBrief `json:"ledger,omitempty"`
 	// StyleAnchor names the scene the writer set as the style to match.
 	StyleAnchor string `json:"style_anchor,omitempty"`
-	PrevSummary string `json:"prev_summary"`
+	// StyleAnchorDetail is the anchor's version and a short example of its
+	// dialogue pacing. StyleAnchorUnset says the writer has chosen no anchor
+	// (the brief then tells the agent so, and never to pick one itself).
+	StyleAnchorDetail *StyleAnchorBrief `json:"style_anchor_detail,omitempty"`
+	StyleAnchorUnset  bool              `json:"style_anchor_unset,omitempty"`
+	PrevSummary       string            `json:"prev_summary"`
 	// Direction is the writer's own instruction: the work's current focus and
 	// this scene's intent. Only the app writes it (no MCP tool does), and it
 	// renders first in the user message because direction buried among the
@@ -474,4 +479,15 @@ type ReferenceBrief struct {
 	Title   string `json:"title"`
 	Purpose string `json:"purpose,omitempty"`
 	Body    string `json:"body"`
+}
+
+// StyleAnchorBrief is the writer's chosen style anchor as the brief shows it.
+type StyleAnchorBrief struct {
+	Label          string `json:"label"`
+	ContentVersion int    `json:"content_version"`
+	// Changed: the anchor was edited after the writer chose it.
+	Changed bool `json:"changed,omitempty"`
+	// Excerpt is a few whole paragraphs of the anchor with dialogue and the
+	// narration around it, to show the pacing to match, not words to reuse.
+	Excerpt string `json:"excerpt,omitempty"`
 }

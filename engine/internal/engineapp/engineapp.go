@@ -607,6 +607,7 @@ func (a *App) register(ctx context.Context, home string, st *store.Store, secret
 	s.Handle("style.get_rules", handlers.GetStyleRules(styles))
 	s.Handle("style.set_rules", handlers.SetStyleRules(styles, clock))
 	s.Handle("style.check", handlers.CheckStyle(styles, nodes))
+	s.Handle("style.compare", handlers.CompareStyleToAnchor(styles, nodes))
 	s.Handle("style.get_writer_rules", handlers.GetWriterStyleRules(styles))
 	s.Handle("style.set_writer_rules", handlers.SetWriterStyleRules(styles, clock))
 	s.Handle("style.set_writer_notes", handlers.SetWriterStyleNotes(styles, clock))

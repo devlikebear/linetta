@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { useEngineEvent } from "../hooks/useEngineEvent";
 import type { McpChangedPayload } from "../hooks/useMcpChanges";
 import { nodes as nodesApi, projects as projectsApi, style as styleApi } from "../lib/rpc";
-import type { NodeRow, StyleApproveMode, StyleCheckResult, StyleDraftState, StyleViolation, WriterStyleRules } from "../lib/types";
+import type { NodeRow, StyleAnchorComparison, StyleApproveMode, StyleCheckResult, StyleRhythm, StyleDraftState, StyleViolation, WriterStyleRules } from "../lib/types";
 import { useI18n } from "../lib/i18n";
 import { rpcErrorMessage } from "../lib/rpcMessage";
 import "./StyleSection.css";
@@ -45,6 +45,12 @@ export function StyleSection({ projectId, nodeId, onOpenNode, onBeforeCheck, onO
   const [phrases, setPhrases] = useState<string | null>(null);
   const [maxSentence, setMaxSentence] = useState("");
   const [anchor, setAnchor] = useState("");
+  // The anchor as saved, with the version it was set at; `anchor` above is the
+  // select's pending choice.
+  const [savedAnchor, setSavedAnchor] = useState("");
+  const [anchorVersion, setAnchorVersion] = useState(0);
+  const [comparison, setComparison] = useState<StyleAnchorComparison | null>(null);
+  const [compareRevision, setCompareRevision] = useState(0);
   // The writer's default style (#181): rules this work inherits unless it
   // opts out, shown read-only here and changed only in Settings.
   const [writer, setWriter] = useState<WriterStyleRules | null>(null);
@@ -68,6 +74,8 @@ export function StyleSection({ projectId, nodeId, onOpenNode, onBeforeCheck, onO
       setPhrases(rules.avoid_phrases.join("\n"));
       setMaxSentence(rules.max_sentence_chars > 0 ? String(rules.max_sentence_chars) : "");
       setAnchor(rules.anchor_node_id ?? "");
+      setSavedAnchor(rules.anchor_node_id ?? "");
+      setAnchorVersion(rules.anchor_version ?? 0);
       setWriter(rules.writer ?? null);
       setWriterNotes(rules.writer_notes ?? "");
       setFollowWriter(rules.ignore_writer_style !== true);
@@ -75,6 +83,18 @@ export function StyleSection({ projectId, nodeId, onOpenNode, onBeforeCheck, onO
     }).catch((e) => { if (!cancelled) setError(e); });
     return () => { cancelled = true; };
   }, [projectId]);
+
+  // This scene beside the anchor. Computed by the engine from the current
+  // text each time, so an anchor edited since it was set never leaves an old
+  // result on screen; it reloads when the scene or the saved anchor changes.
+  useEffect(() => {
+    if (!nodeId) { setComparison(null); return; }
+    let cancelled = false;
+    styleApi.compare(projectId, nodeId).then((result) => {
+      if (!cancelled) setComparison(result);
+    }).catch(() => { if (!cancelled) setComparison(null); });
+    return () => { cancelled = true; };
+  }, [projectId, nodeId, savedAnchor, anchorVersion, compareRevision]);
 
   // The draft arrives from outside this component — an agent's tool call — so
   // it reloads on the engine's change event rather than only on mount.
@@ -131,6 +151,10 @@ export function StyleSection({ projectId, nodeId, onOpenNode, onBeforeCheck, onO
     setMaxSentence(saved.max_sentence_chars > 0 ? String(saved.max_sentence_chars) : "");
     setFollowWriter(saved.ignore_writer_style !== true);
     setOwnLimit(saved.own_sentence_limit === true);
+    setAnchor(saved.anchor_node_id ?? "");
+    setSavedAnchor(saved.anchor_node_id ?? "");
+    setAnchorVersion(saved.anchor_version ?? 0);
+    setCompareRevision((n) => n + 1);
     // A report from the old rules would now be describing rules that are gone.
     setReport(null);
   });
@@ -286,6 +310,13 @@ export function StyleSection({ projectId, nodeId, onOpenNode, onBeforeCheck, onO
             {scenes.map((scene) => <option key={scene.id} value={scene.id}>{scene.label}</option>)}
           </select>
         </label>
+        <AnchorNote
+          anchorId={savedAnchor}
+          scenes={scenes}
+          setVersion={anchorVersion}
+          info={comparison?.anchor ?? null}
+        />
+        {nodeId && comparison && <AnchorComparisonBlock result={comparison} />}
         <div className="style-actions">
           <button type="button" className="btn accent sm" disabled={working} onClick={() => void saveRules()}>
             {busy === "rules" ? t("common.saving") : t("style.save")}
@@ -303,6 +334,90 @@ export function StyleSection({ projectId, nodeId, onOpenNode, onBeforeCheck, onO
       {busy === "check" && <p className="style-hint">{t("style.checking")}</p>}
       {report && busy !== "check" && <StyleReport report={report} onOpenNode={onOpenNode} />}
     </details>
+  );
+}
+
+/** Which scene is the anchor and at which version, or how to choose one. A
+ *  work with none is never given one: the writer picks. */
+function AnchorNote({ anchorId, scenes, setVersion, info }: Readonly<{
+  anchorId: string;
+  scenes: NodeRow[];
+  setVersion: number;
+  info: StyleAnchorComparison["anchor"];
+}>) {
+  const { t } = useI18n();
+  if (anchorId === "") return <p className="style-hint">{t("style.anchorHint")}</p>;
+  const scene = scenes.find((s) => s.id === anchorId);
+  const label = info?.label ?? scene?.label;
+  if (!label) return null;
+  const now = info?.content_version ?? scene?.content_version;
+  const changed = info ? info.changed : now !== undefined && setVersion > 0 && now !== setVersion;
+  return (
+    <>
+      <p className="style-hint" data-testid="style-anchor-current">{t("style.anchorCurrent", { label, version: setVersion })}</p>
+      {changed && now !== undefined && (
+        <p className="style-hint style-anchor-changed" role="status">{t("style.anchorChanged", { set: setVersion, now })}</p>
+      )}
+    </>
+  );
+}
+
+const COMPARE_MIN_DIALOGUE = 20;
+const COMPARE_REASON_KEYS = {
+  anchor_deleted: "style.compareReasonAnchorDeleted",
+  anchor_other_work: "style.compareReasonAnchorOtherWork",
+  same_scene: "style.compareReasonSameScene",
+  small_sample: "style.compareReasonSmallSample",
+} as const;
+
+function medianText(rhythm: StyleRhythm): string {
+  return rhythm.dialogue_median == null ? "–" : String(rhythm.dialogue_median);
+}
+
+/** The anchor's dialogue pacing beside this scene's. A suggestion to look,
+ *  never a verdict; with too little dialogue it says so instead of a number. */
+function AnchorComparisonBlock({ result }: Readonly<{ result: StyleAnchorComparison }>) {
+  const { t } = useI18n();
+  const { comparison } = result;
+  if (comparison.reason === "no_anchor") return null;
+  const showNumbers = comparison.status !== "unavailable" || comparison.reason === "small_sample";
+  const rows: Array<[string, string, string]> = [
+    [t("style.compareDialogue"), String(comparison.anchor.dialogue_paragraphs), String(comparison.target.dialogue_paragraphs)],
+    [t("style.compareMedian"), medianText(comparison.anchor), medianText(comparison.target)],
+    [t("style.comparePer1000"), String(comparison.anchor.dialogue_per_1000), String(comparison.target.dialogue_per_1000)],
+    [t("style.compareRuns", { min: 4 }), String(comparison.anchor.long_runs), String(comparison.target.long_runs)],
+  ];
+  let verdict: string;
+  if (comparison.status === "review") {
+    verdict = t("style.compareReview", {
+      median: Math.round((comparison.median_ratio ?? 0) * 100),
+      density: (comparison.density_ratio ?? 0).toFixed(1),
+    });
+  } else if (comparison.status === "ok") {
+    verdict = t("style.compareOk");
+  } else {
+    const key = comparison.reason ? COMPARE_REASON_KEYS[comparison.reason] : "style.compareReasonOther";
+    verdict = t(key, { min: COMPARE_MIN_DIALOGUE });
+  }
+  return (
+    <div className="style-compare" data-testid="style-compare">
+      <p className="style-compare-title">{t("style.compareTitle")}</p>
+      {showNumbers && (
+        <dl className="style-compare-grid">
+          <dt />
+          <dd>{t("style.compareAnchorCol")}</dd>
+          <dd>{t("style.compareThisCol")}</dd>
+          {rows.map(([name, a, b]) => (
+            <Fragment key={name}>
+              <dt>{name}</dt>
+              <dd>{a}</dd>
+              <dd>{b}</dd>
+            </Fragment>
+          ))}
+        </dl>
+      )}
+      <p className={`style-hint style-compare-${comparison.status}`} role="status">{verdict}</p>
+    </div>
   );
 }
 

@@ -136,3 +136,37 @@ button.style-where {
 .style-writer-notes {
   white-space: pre-wrap;
 }
+
+.style-compare {
+  margin: 14px 0 12px;
+}
+
+.style-compare-title {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.style-compare-grid {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 4px 16px;
+  margin: 0 0 6px;
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.style-compare-grid dt,
+.style-compare-grid dd {
+  margin: 0;
+}
+
+.style-compare-grid dd {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.style-compare-review {
+  color: var(--ink);
+}

@@ -29,6 +29,7 @@ const REASON_MESSAGE_KEYS: Record<string, MessageKey> = {
   style_too_many_phrases: "style.tooManyPhrases",
   style_phrase_too_long: "style.phraseTooLong",
   style_sentence_limit: "style.sentenceLimit",
+  style_anchor_invalid: "style.anchorInvalid",
   // Approving a proposed style profile (#163).
   style_no_draft: "style.noDraft",
   style_profile_empty: "style.profileEmpty",

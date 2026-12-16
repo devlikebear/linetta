@@ -240,10 +240,11 @@ type LedgerSource interface {
 	ContextLedger(ctx context.Context, projectID, nodeID string) (LedgerBrief, error)
 }
 
-// StyleAnchorSource names the scene the writer set as the style to match.
-// Optional.
+// StyleAnchorSource gives the scene the writer set as the style to match, with
+// its version and a short example. ok is false when there is no usable
+// anchor (none chosen, or the scene is gone). Optional.
 type StyleAnchorSource interface {
-	StyleAnchorLabel(ctx context.Context, projectID string) (string, error)
+	StyleAnchorFor(ctx context.Context, projectID string) (brief StyleAnchorBrief, ok bool, err error)
 }
 
 // WithLedgerSource wires the optional ledger section.
@@ -408,9 +409,16 @@ func (b *ContextBuilder) BuildFull(ctx context.Context, nodeID, prompt, selectio
 		}
 	}
 	styleAnchor := ""
+	var styleAnchorDetail *StyleAnchorBrief
+	styleAnchorUnset := false
 	if b.styleAnchorSource != nil {
-		if got, err := b.styleAnchorSource.StyleAnchorLabel(ctx, n.ProjectID); err == nil {
-			styleAnchor = got
+		if got, ok, err := b.styleAnchorSource.StyleAnchorFor(ctx, n.ProjectID); err == nil {
+			if ok {
+				styleAnchor = got.Label
+				styleAnchorDetail = &got
+			} else {
+				styleAnchorUnset = true
+			}
 		}
 	}
 	var direction DirectionBrief
@@ -444,7 +452,7 @@ func (b *ContextBuilder) BuildFull(ctx context.Context, nodeID, prompt, selectio
 		SceneText:   sceneText,
 		ScenePlan:   scenePlan,
 		Ledger:      ledgerBrief,
-		StyleAnchor: styleAnchor,
+		StyleAnchor: styleAnchor, StyleAnchorDetail: styleAnchorDetail, StyleAnchorUnset: styleAnchorUnset,
 		PrevSummary: prevSummary,
 		Project: ProjectMeta{
 			Genres:       proj.Genres,
@@ -729,6 +737,8 @@ func ApplyContextSelection(c Context) Context {
 		c.StyleNotes = ""
 		c.WriterStyleNotes = ""
 		c.StyleAnchor = ""
+		c.StyleAnchorDetail = nil
+		c.StyleAnchorUnset = false
 	}
 	if !s.Enabled(ContextKeyFacts) {
 		c.Facts = nil

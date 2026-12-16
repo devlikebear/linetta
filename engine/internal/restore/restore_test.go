@@ -369,7 +369,7 @@ func TestMergeProjectCopiesStyleRules(t *testing.T) {
 			}
 			if _, err := style.NewRepo(st).SetRules(ctx, 1, style.Rules{
 				ProjectID: p.ID, AvoidPhrases: []string{"그것은 마치", "수 있었다"}, MaxSentenceChars: 80,
-				IgnoreWriterStyle: true,
+				IgnoreWriterStyle: true, AnchorNodeID: *p.LastOpenedNodeID,
 			}); err != nil {
 				t.Fatal(err)
 			}
@@ -406,6 +406,14 @@ func TestMergeProjectCopiesStyleRules(t *testing.T) {
 			if len(got.AvoidPhrases) != 2 || got.AvoidPhrases[0] != "그것은 마치" || got.MaxSentenceChars != 80 ||
 				!got.OwnSentenceLimit || !got.IgnoreWriterStyle || merged.ProjectID == p.ID {
 				t.Fatalf("merged rules = %+v", got)
+			}
+			// The style anchor is remapped to the copy's own scene and keeps
+			// the version it was set at.
+			if got.AnchorNodeID == "" || got.AnchorNodeID == *p.LastOpenedNodeID {
+				t.Fatalf("style anchor not remapped: %+v", got)
+			}
+			if orig, _ := style.NewRepo(st).GetRules(ctx, p.ID); got.AnchorVersion != orig.AnchorVersion {
+				t.Fatalf("anchor version %d, want %d", got.AnchorVersion, orig.AnchorVersion)
 			}
 		})
 	}

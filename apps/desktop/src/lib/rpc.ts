@@ -1,4 +1,4 @@
-import type { CharacterVisualSheet, ReferenceImageMeta, ArtStyle, StyleApproveMode, StyleCheckResult, StyleDraftState, StyleRules, StyleRulesState, WriterStyleRules, WriterStyleState } from "./types";
+import type { CharacterVisualSheet, ReferenceImageMeta, ArtStyle, StyleAnchorComparison, StyleApproveMode, StyleCheckResult, StyleDraftState, StyleRules, StyleRulesState, WriterStyleRules, WriterStyleState } from "./types";
 import type { ArchivedNote } from "./types";
 import type { TrialStatus } from "./types";
 import type { AgentUsageSummary } from "./types";
@@ -833,8 +833,11 @@ export const visuals = {
 
 export const style = {
   getRules: (projectId: string) => rpcCall<StyleRulesState>("style.get_rules", { project_id: projectId }),
-  setRules: (rules: Omit<StyleRules, "updated_at" | "writer_phrases" | "sentence_limit_source">) =>
+  setRules: (rules: Omit<StyleRules, "updated_at" | "anchor_version" | "writer_phrases" | "sentence_limit_source">) =>
     rpcCall<StyleRules>("style.set_rules", rules),
+  /** This scene's dialogue pacing beside the style anchor's, computed live. */
+  compare: (projectId: string, nodeId: string) =>
+    rpcCall<StyleAnchorComparison>("style.compare", { project_id: projectId, node_id: nodeId }),
   /** The writer's default rules, under every work's own (#179). Only the app sets them. */
   getWriterRules: () => rpcCall<WriterStyleState>("style.get_writer_rules"),
   setWriterRules: (rules: Omit<WriterStyleRules, "updated_at">) =>

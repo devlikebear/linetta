@@ -43,6 +43,7 @@ vi.mock("../lib/rpc", () => ({
   // The style section mounts inside the panel and loads its rules on mount.
   style: {
     getRules: vi.fn().mockResolvedValue({ project_id: "p1", avoid_phrases: [], max_sentence_chars: 0, updated_at: 0 }),
+    compare: vi.fn().mockResolvedValue({ anchor: null, comparison: { status: "unavailable", reason: "no_anchor", median_ratio: null, density_ratio: null, anchor: {}, target: {} } }),
     setRules: vi.fn(),
     check: vi.fn(),
     getDraft: vi.fn().mockResolvedValue({ pending: false, draft: { project_id: "p1", body: "", author: "", created_at: 0 }, limit: 2200 }),

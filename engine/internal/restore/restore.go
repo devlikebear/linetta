@@ -326,6 +326,9 @@ func MergeProject(ctx context.Context, live *store.Store, backupPath, tempDir, p
 	if err := copyRows(ctx, sdb, tx, "project_style_rules", "project_id = ?", []any{projectID}, func(row map[string]any) (map[string]any, bool) {
 		row["project_id"] = newProjectID
 		row["anchor_node_id"] = nodeMap[asString(row["anchor_node_id"])]
+		if row["anchor_node_id"] == "" {
+			row["anchor_version"] = 0
+		}
 		return row, true
 	}); err != nil {
 		return MergeResult{}, fmt.Errorf("copy style rules: %w", err)

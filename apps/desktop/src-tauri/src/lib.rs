@@ -217,6 +217,7 @@ const RENDERER_ENGINE_METHODS: &[&str] = &[
     "style.approve_draft",
     "style.approve_writer_draft",
     "style.check",
+    "style.compare",
     "style.discard_draft",
     "style.discard_writer_draft",
     "style.get_draft",

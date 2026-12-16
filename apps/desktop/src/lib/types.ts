@@ -1862,6 +1862,9 @@ export interface StyleRules {
   ignore_writer_style?: boolean;
   /** The scene the writer set as the prose to match, or "". */
   anchor_node_id: string;
+  /** The anchor's content_version when the writer set it; the engine fills it,
+   *  never the client. Not the work-direction focus's anchor. */
+  anchor_version?: number;
   updated_at: number;
   /** Only on the rules a check ran against: the phrases from the writer's
    *  default style, and where the sentence limit came from. */
@@ -2044,6 +2047,36 @@ export interface StyleViolation {
   limit?: number;
   /** For avoid_phrase and sentence_too_long: whose rule it broke. */
   source?: StyleRuleSource;
+}
+/** How the dialogue paragraphs of a manuscript are paced (engine style.Rhythm). */
+export interface StyleRhythm {
+  dialogue_paragraphs: number;
+  dialogue_median: number | null;
+  body_chars: number;
+  dialogue_per_1000: number;
+  long_runs: number;
+}
+export type StyleCompareReason =
+  | "no_anchor" | "anchor_deleted" | "anchor_other_work" | "same_scene" | "small_sample";
+/** style.compare: this scene's dialogue pacing beside the style anchor's. */
+export interface StyleAnchorComparison {
+  anchor: {
+    node_id: string;
+    label: string;
+    title: string;
+    content_version: number;
+    set_version: number;
+    /** Edited after the writer set it. */
+    changed: boolean;
+  } | null;
+  comparison: {
+    status: "ok" | "review" | "unavailable";
+    reason?: StyleCompareReason;
+    median_ratio: number | null;
+    density_ratio: number | null;
+    anchor: StyleRhythm;
+    target: StyleRhythm;
+  };
 }
 /** style.check: the rules the check ran against, and what it found. */
 export interface StyleCheckResult {

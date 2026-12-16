@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"unicode/utf8"
 
@@ -74,7 +75,7 @@ type styleCoverage struct {
 	SemanticReview              string `json:"semantic_review"`
 }
 
-func newStyleCoverage(lang string, rules style.Rules, total int, rh style.Rhythm) styleCoverage {
+func newStyleCoverage(lang string, rules style.Rules, total int, rh style.Rhythm, cmp *style.AnchorComparison) styleCoverage {
 	userRules := len(rules.AvoidPhrases) > 0 || rules.MaxSentenceChars > 0
 	var parts []string
 	switch lang {
@@ -106,13 +107,43 @@ func newStyleCoverage(lang string, rules style.Rules, total int, rh style.Rhythm
 			parts = append(parts, "작가 규칙 없음")
 		}
 	}
+	summary := strings.Join(parts, " · ") + anchorReviewNote(lang, cmp)
 	return styleCoverage{
-		Summary:                     strings.Join(parts, " · "),
+		Summary:                     summary,
 		BuiltInPatterns:             true,
 		BuiltInPatternsSkipDialogue: true,
 		UserRules:                   userRules,
 		SemanticReview:              "not_run",
 	}
+}
+
+// anchorReviewNote is the coverage suffix for a comparison that asks for a
+// look. An ok or unavailable comparison adds nothing: silence is not a pass,
+// and the numbers stay in stats.anchor_comparison.
+func anchorReviewNote(lang string, cmp *style.AnchorComparison) string {
+	if cmp == nil || cmp.Anchor == nil || cmp.Comparison.Status != style.CompareReview ||
+		cmp.Comparison.MedianRatio == nil || cmp.Comparison.DensityRatio == nil {
+		return ""
+	}
+	median := math.Round(*cmp.Comparison.MedianRatio * 100)
+	density := *cmp.Comparison.DensityRatio
+	label := cmp.Anchor.Label
+	switch lang {
+	case "en":
+		return fmt.Sprintf(" · vs anchor (%s): dialogue median %.0f%%, density %.1f× → worth a look", label, median, density)
+	case "ja":
+		return fmt.Sprintf(" · 基準(%s)比 セリフ中央値 %.0f%% · 密度 %.1f倍 → 確認を推奨", label, median, density)
+	default:
+		return fmt.Sprintf(" · 기준(%s) 대비 대사 중앙값 %.0f%% · 밀도 %.1f배 → 검토 권장", label, median, density)
+	}
+}
+
+// styleStatsOut is Stats plus, for a single scene or episode with a style
+// anchor, how its dialogue pacing compares to the anchor's. It rides the
+// existing `any` stats field so the tool schema does not grow.
+type styleStatsOut struct {
+	style.Stats
+	AnchorComparison *style.AnchorComparison `json:"anchor_comparison,omitempty"`
 }
 
 // ---------- linetta_propose_style_profile ----------
@@ -270,8 +301,16 @@ func (d ToolDeps) analyzeStyle(ctx context.Context, _ *mcp.CallToolRequest, in a
 	if d.Settings != nil {
 		lang = d.Settings.Language()
 	}
+	// A comparison is per scene or episode against the anchor; the whole work
+	// is never compared against one scene.
+	var cmp *style.AnchorComparison
+	if in.NodeID != "" {
+		if got, err := d.Style.CompareToAnchor(ctx, d.Nodes, p.ID, in.NodeID); err == nil && got.Anchor != nil {
+			cmp = &got
+		}
+	}
 	return nil, analyzeStyleOutput{
-		Coverage:  newStyleCoverage(lang, rules, rep.Total, stats.Rhythm),
+		Coverage:  newStyleCoverage(lang, rules, rep.Total, stats.Rhythm, cmp),
 		ProjectID: p.ID,
 		Rules: styleRulesOut{
 			AvoidPhrases: rules.AvoidPhrases, MaxSentenceChars: rules.MaxSentenceChars,
@@ -281,6 +320,6 @@ func (d ToolDeps) analyzeStyle(ctx context.Context, _ *mcp.CallToolRequest, in a
 		Total:         rep.Total,
 		Violations:    rep.Violations,
 		Truncated:     rep.Truncated,
-		Stats:         stats,
+		Stats:         styleStatsOut{Stats: stats, AnchorComparison: cmp},
 	}, nil
 }

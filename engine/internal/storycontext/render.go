@@ -318,12 +318,7 @@ func buildUser(c Context) string {
 			b.WriteString("\n\n")
 		}
 	}
-	if anchor := strings.TrimSpace(c.StyleAnchor); anchor != "" {
-		b.WriteString(fmt.Sprintf(langPick(lang,
-			"## 문체 기준\n작가가 정한 기준 원고는 %s입니다. 새로 쓰거나 고치기 전에 읽고 나란히 맞추십시오.\n\n",
-			"## Style Anchor\nThe writer set %s as the style to match. Read it before you write or revise, and hold your prose against it.\n\n",
-			"## 文体の基準\n作家が基準に定めた原稿は %s です。書く前、直す前に読み、並べて合わせてください。\n\n"), anchor))
-	}
+	b.WriteString(renderStyleAnchor(c, lang))
 	b.WriteString(renderLedger(c.Ledger, lang))
 
 	if len(c.Hierarchical.NearbyLeafSummaries) > 0 {
@@ -1042,4 +1037,60 @@ func capPlotDescriptions(s *plot.Spine, maxChars int) {
 	trim(s.Prev)
 	trim(&s.Current)
 	trim(s.Next)
+}
+
+// stylePrecedence says which source wins for which thing. It carries no
+// numbers on purpose: the work's episode length is rendered once, from the
+// structured settings, and nothing here may restate or contradict it.
+func stylePrecedence(lang string) string {
+	return langPick(lang,
+		"우선순위: 분량은 작품의 회차 분량 설정을, 문체는 작가가 승인한 문체 지침과 기준 장면을 따릅니다. 이번 요청이 밝힌 예외는 이번 턴에만 적용합니다. 자유 서술 메모가 설정이나 서로와 어긋나면 위 순서를 따르고, 어긋난 출처를 밝혀 linetta_propose_style_profile로 정리안을 제안하되 원본 메모는 고치지 않습니다.\n",
+		"Precedence: length follows the work's episode-length setting; style follows the writer-approved style notes and the anchor scene. An exception stated in this request applies to this turn only. If free-form notes conflict with the settings or with each other, follow this order, name the conflicting source, and propose a cleanup with linetta_propose_style_profile; never edit the original notes.\n",
+		"優先順位: 分量は作品の各話分量設定に、文体は作家が承認した文体指針と基準シーンに従います。今回の依頼が示す例外はそのターンにのみ適用します。自由記述のメモが設定や互いに食い違う場合は上の順に従い、食い違う出典を示して linetta_propose_style_profile で整理案を提案し、元のメモは編集しません。\n")
+}
+
+// renderStyleAnchor is the "style anchor" section: which scene the writer
+// chose (with its version and a short pacing example), or that none is chosen.
+// Recent episodes are for story continuity only; they never replace the anchor.
+func renderStyleAnchor(c Context, lang string) string {
+	var b strings.Builder
+	d := c.StyleAnchorDetail
+	switch {
+	case d != nil && strings.TrimSpace(d.Label) != "":
+		b.WriteString(langPick(lang, "## 문체 기준\n", "## Style Anchor\n", "## 文体の基準\n"))
+		b.WriteString(fmt.Sprintf(langPick(lang,
+			"작가가 정한 기준 원고는 %s(v%d)입니다. 새로 쓰거나 고치기 전에 읽고 나란히 맞추십시오.\n",
+			"The writer set %s (v%d) as the style to match. Read it before you write or revise, and hold your prose against it.\n",
+			"作家が基準に定めた原稿は %s(v%d)です。書く前、直す前に読み、並べて合わせてください。\n"), strings.TrimSpace(d.Label), d.ContentVersion))
+		if d.Changed {
+			b.WriteString(langPick(lang,
+				"이 기준 원고는 지정된 뒤 수정되었습니다. 작가가 현재 내용을 기준으로 유지할지 확인하는 것이 좋습니다.\n",
+				"This anchor was edited after the writer set it; it may be worth asking whether the current text is still the one to match.\n",
+				"この基準原稿は指定後に編集されています。現在の内容を基準にしてよいか作家に確認するとよいでしょう。\n"))
+		}
+		b.WriteString(langPick(lang,
+			"최근 회차는 사건의 연결을 위한 것이며 문체의 기준이 아닙니다.\n",
+			"Recent episodes are for story continuity (events), not for style.\n",
+			"最近の話は出来事のつながりのためで、文体の基準ではありません。\n"))
+		if ex := strings.TrimSpace(d.Excerpt); ex != "" {
+			b.WriteString(langPick(lang,
+				"아래는 기준 원고의 한 대목입니다. 맞출 것은 대사의 호흡(대사 앞뒤에 행동·서술이 얼마나 오가는지, 대사가 얼마나 길게 이어지는지)입니다. 이 문장이나 표현을 다시 쓰지 마십시오.\n",
+				"Below is one passage of the anchor. Match its dialogue rhythm (how much action and narration surrounds the lines, how long the lines run), and do not reuse its sentences or wording.\n",
+				"以下は基準原稿の一節です。合わせるのはセリフのリズム(セリフの前後に動作・地の文がどれだけ入るか、セリフがどれだけ続くか)で、この文や表現は再利用しないでください。\n"))
+			for _, line := range strings.Split(ex, "\n") {
+				b.WriteString("> " + line + "\n")
+			}
+		}
+	case c.StyleAnchorUnset:
+		b.WriteString(langPick(lang, "## 문체 기준\n", "## Style Anchor\n", "## 文体の基準\n"))
+		b.WriteString(langPick(lang,
+			"작가가 정한 문체 기준 장면이 아직 없습니다. 작가는 문체 설정에서 고를 수 있습니다. 직접 정하지 말고 평소대로 쓰십시오. 최근 회차는 사건의 연결을 위한 것이며 문체의 기준이 아닙니다.\n",
+			"The writer has not set a style anchor scene yet; they can pick one in Style settings. Do not pick one yourself; write as usual. Recent episodes are for story continuity (events), not for style.\n",
+			"作家が定めた文体の基準シーンはまだありません。作家は文体設定で選べます。自分で決めず、通常どおり書いてください。最近の話は出来事のつながりのためで、文体の基準ではありません。\n"))
+	default:
+		return ""
+	}
+	b.WriteString(stylePrecedence(lang))
+	b.WriteString("\n")
+	return b.String()
 }

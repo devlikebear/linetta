@@ -114,21 +114,30 @@ func (s directionBriefSource) PlannedBranchFor(ctx context.Context, projectID st
 	}, true, nil
 }
 
-// styleAnchorSource resolves the writer's chosen style anchor to a scene label
-// for the brief. A scene deleted since it was chosen simply stops being named.
+// styleAnchorSource resolves the writer's chosen style anchor for the brief:
+// its label, the version it was set at, and a short example of its dialogue
+// pacing. A scene deleted since, or one of another work, is no anchor. This is
+// the style anchor, not the work-direction focus's anchor.
 type styleAnchorSource struct {
 	styles *style.Repo
 	nodes  *node.Repo
 }
 
-func (s styleAnchorSource) StyleAnchorLabel(ctx context.Context, projectID string) (string, error) {
+func (s styleAnchorSource) StyleAnchorFor(ctx context.Context, projectID string) (storycontext.StyleAnchorBrief, bool, error) {
 	rules, err := s.styles.GetRules(ctx, projectID)
 	if err != nil || rules.AnchorNodeID == "" {
-		return "", err
+		return storycontext.StyleAnchorBrief{}, false, err
 	}
 	n, err := s.nodes.Get(ctx, rules.AnchorNodeID)
-	if err != nil {
-		return "", nil
+	if err != nil || n.ProjectID != projectID {
+		return storycontext.StyleAnchorBrief{}, false, nil
 	}
-	return n.Label, nil
+	brief := storycontext.StyleAnchorBrief{
+		Label: n.Label, ContentVersion: n.ContentVersion,
+		Changed: n.ContentVersion != rules.AnchorVersion,
+	}
+	if n.ContentDoc != nil {
+		brief.Excerpt = style.AnchorExcerpt(style.Paragraphs(*n.ContentDoc))
+	}
+	return brief, true, nil
 }
