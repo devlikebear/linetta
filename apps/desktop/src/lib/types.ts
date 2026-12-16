@@ -515,6 +515,21 @@ export interface AgentUsageRow {
   cache_write: number;
 }
 
+/** How one scene's independent review stands (agent.review_status). `state`
+ *  is derived by the engine: a review of prose that has since changed reads
+ *  `stale` whatever it said. `reason` explains `failed`/`skipped`. */
+export type AgentReviewState = "not_run" | "pending" | "done" | "failed" | "stale" | "skipped";
+
+export interface AgentReviewStatus {
+  node_id: string;
+  label: string;
+  state: AgentReviewState;
+  reason: string;
+  findings: number;
+  content_version: number;
+  reviewed_version: number;
+}
+
 export interface AgentUsageSummary {
   since: number;
   rows: AgentUsageRow[];

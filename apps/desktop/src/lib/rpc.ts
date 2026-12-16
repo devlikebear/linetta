@@ -1,7 +1,7 @@
 import type { CharacterVisualSheet, ReferenceImageMeta, ArtStyle, StyleAnchorComparison, StyleApproveMode, StyleCheckResult, StyleDraftState, StyleRules, StyleRulesState, WriterStyleRules, WriterStyleState } from "./types";
 import type { ArchivedNote } from "./types";
 import type { TrialStatus } from "./types";
-import type { AgentUsageSummary } from "./types";
+import type { AgentReviewStatus, AgentUsageSummary } from "./types";
 import type { WorksGalleryPage } from "./types";
 import type { ManuscriptPages, SubmissionReport } from "./types";
 import type { FocusState, SceneIntent, SceneIntentState } from "./types";
@@ -655,6 +655,10 @@ export const agent = {
   /** The panel's chips: the engine's MCP prompts, in the app's language and
    *  only those whose tools the agent has (#133). */
   prompts: () => rpcCall<{ prompts: AgentPrompt[] | null }>("agent.prompts"),
+  /** How the independent review of each scene stands, against the prose it has
+   *  now. Scenes with no review read not_run. */
+  reviewStatus: (projectId: string, nodeIds: string[]) =>
+    rpcCall<AgentReviewStatus[]>("agent.review_status", { project_id: projectId, node_ids: nodeIds }),
   /** What the agent's requests cost over the last `days` days (30 unset). */
   usage: (days?: number) => rpcCall<AgentUsageSummary>("agent.usage", { days }),
   /** Starts the conversation over from here. Nothing is deleted. */

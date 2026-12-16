@@ -15,6 +15,7 @@ import { formatMillions, TRIAL_LOW_TOKENS, useTrialStatus } from "../../hooks/us
 import { AgentSetup } from "./AgentSetup";
 import { AskCard } from "./AskCard";
 import { Markdown } from "./Markdown";
+import { ReviewStatus } from "./ReviewStatus";
 import { SourceCards, sourcePlace, sourceTarget } from "./SourceCards";
 import { ProviderPicker } from "./ProviderPicker";
 import { IllustrationRequestCard } from "../illustration/IllustrationRequestCard";
@@ -89,6 +90,9 @@ type Line =
       /** The sources linetta_cite_sources checked, for the reply's source
        *  cards (#385). */
       citations?: AgentCitation[];
+      /** The scenes the call touched; a scene write or revise's are what the
+       *  reply's review status line names. */
+      nodeIds?: string[];
       undoing?: boolean;
       undone?: boolean;
       undoError?: string;
@@ -229,6 +233,7 @@ interface RestoredToolEvent {
   request_id?: string;
   ask?: AgentAsk;
   citations?: AgentCitation[];
+  node_ids?: string[];
 }
 
 /** Parses one tool row's `content`. Null for anything that is not a usable
@@ -244,7 +249,7 @@ export function parseToolEvent(content: string): RestoredToolEvent | null {
     return null;
   }
   if (!parsed || typeof parsed !== "object") return null;
-  const { name, ok, batch_id: batchId, snapshot_id: snapshotId, request_id: requestId, ask, citations } = parsed as Record<string, unknown>;
+  const { name, ok, batch_id: batchId, snapshot_id: snapshotId, request_id: requestId, ask, citations, node_ids: nodeIds } = parsed as Record<string, unknown>;
   if (typeof name !== "string" || typeof ok !== "boolean") return null;
   return {
     name,
@@ -254,6 +259,7 @@ export function parseToolEvent(content: string): RestoredToolEvent | null {
     request_id: typeof requestId === "string" ? requestId : undefined,
     ask: Array.isArray((ask as AgentAsk | undefined)?.questions) ? (ask as AgentAsk) : undefined,
     citations: readCitations(citations),
+    node_ids: Array.isArray(nodeIds) ? nodeIds.filter((n): n is string => typeof n === "string") : undefined,
   };
 }
 
@@ -351,6 +357,7 @@ function linesFromHistory(rows: AgentHistoryRow[], liveRunId?: string): Line[] {
           requestId: ev.request_id,
           ask: ev.ask,
           citations: ev.citations,
+          nodeIds: ev.node_ids,
         });
       }
       // An unparseable tool row still counts as a row of its run for the
@@ -535,6 +542,37 @@ export function turnSources(lines: readonly Line[]): Map<string, AgentCitation[]
     } else if (line.kind === "tool" && line.citations) {
       sources = line.citations;
       check = line.id;
+    }
+  }
+  close();
+  return out;
+}
+
+/** The scenes each turn wrote or revised, keyed by the reply they are named
+ *  under: the turn's last assistant line, like the sources. A turn is the lines
+ *  between two of the writer's messages, live or restored alike. A scene the
+ *  turn touched more than once is named once. */
+export function turnReviewScenes(lines: readonly Line[]): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  let reply: string | null = null;
+  let scenes: string[] = [];
+  const close = () => {
+    if (reply && scenes.length > 0) out.set(reply, scenes);
+    reply = null;
+    scenes = [];
+  };
+  for (const line of lines) {
+    if (line.kind === "user") {
+      close();
+    } else if (line.kind === "assistant") {
+      reply = line.id;
+    } else if (
+      line.kind === "tool" &&
+      line.state === "ok" &&
+      (line.name === "linetta_write_scene" || line.name === "linetta_revise_scene") &&
+      line.nodeIds
+    ) {
+      for (const id of line.nodeIds) if (!scenes.includes(id)) scenes.push(id);
     }
   }
   close();
@@ -1092,6 +1130,7 @@ export function AgentPanel({
               requestId: payload.request_id ?? l.requestId,
               ask: payload.ask ?? l.ask,
               citations: readCitations(payload.citations) ?? l.citations,
+              nodeIds: payload.node_ids ?? l.nodeIds,
             }
           : l,
       ),
@@ -1449,6 +1488,7 @@ export function AgentPanel({
   const longformPrompts = prompts.filter((p) => p.slots.includes("longform"));
   const askPrompts = prompts.filter((p) => p.slots.includes("ask"));
   const sourcesAt = turnSources(lines);
+  const reviewAt = turnReviewScenes(lines);
   const citeTitle = (c: AgentCitation) => `${sourcePlace(language, c)} — “${c.quote}”`;
   const revealSource = onRevealPassage ? (c: AgentCitation) => onRevealPassage(sourceTarget(c)) : undefined;
 
@@ -1785,12 +1825,14 @@ export function AgentPanel({
             if (line.kind === "assistant") {
               const text = line.id === activeAssistantId ? shownActiveText : line.text;
               const sources = sourcesAt.get(line.id);
+              const reviewScenes = reviewAt.get(line.id);
               return (
                 <div key={line.id} className="msg bot">
                   <div className="msg-bubble">
                     <Markdown text={text} citations={sources} onCite={revealSource} citeTitle={citeTitle} />
                   </div>
                   {sources ? <SourceCards citations={sources} onReveal={onRevealPassage} /> : null}
+                  {reviewScenes ? <ReviewStatus projectId={projectId} nodeIds={reviewScenes} /> : null}
                   {line.usage ? (
                     // No cost figure: prices differ per provider and change
                     // often, and a wrong number is worse than none.

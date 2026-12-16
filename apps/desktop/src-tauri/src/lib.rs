@@ -24,6 +24,7 @@ const RENDERER_ENGINE_METHODS: &[&str] = &[
     "agent.history",
     "agent.organize",
     "agent.prompts",
+    "agent.review_status",
     "agent.run",
     "agent.start_fresh",
     "agent.status",
@@ -1046,6 +1047,7 @@ mod security_boundary_tests {
             "agent.prompts",
             "agent.usage",
             "agent.organize",
+            "agent.review_status",
         ] {
             assert!(
                 is_renderer_engine_method(method),
