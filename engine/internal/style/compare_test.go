@@ -56,3 +56,15 @@ func TestCompareRhythmNeedsBothConditions(t *testing.T) {
 		t.Errorf("dense only: %+v", got)
 	}
 }
+
+// The threshold is checked on the exact ratio: 22.5/32 is 0.703, which
+// rounds to 0.70 for display but is above the 0.70 bar.
+func TestCompareRhythmChecksUnroundedRatios(t *testing.T) {
+	got := CompareRhythm(rh(40, 32, 4), rh(40, 22.5, 8))
+	if got.Status != "ok" {
+		t.Errorf("0.703 median ratio must not count as <= 0.70: %+v", got)
+	}
+	if got.MedianRatio == nil || *got.MedianRatio != 0.7 {
+		t.Errorf("reported ratio is rounded: %+v", got.MedianRatio)
+	}
+}

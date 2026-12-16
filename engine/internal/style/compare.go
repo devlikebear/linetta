@@ -24,12 +24,11 @@ const (
 	CompareReview      = "review"
 	CompareUnavailable = "unavailable"
 
-	ReasonNoAnchor         = "no_anchor"
-	ReasonAnchorDeleted    = "anchor_deleted"
-	ReasonAnchorOtherWork  = "anchor_other_work"
-	ReasonSameScene        = "same_scene"
-	ReasonSmallSample      = "small_sample"
-	ReasonNothingToCompare = "nothing_to_compare"
+	ReasonNoAnchor        = "no_anchor"
+	ReasonAnchorDeleted   = "anchor_deleted"
+	ReasonAnchorOtherWork = "anchor_other_work"
+	ReasonSameScene       = "same_scene"
+	ReasonSmallSample     = "small_sample"
 )
 
 // RhythmComparison holds the target's dialogue pacing beside the anchor's.
@@ -59,11 +58,15 @@ func CompareRhythm(anchor, target Rhythm) RhythmComparison {
 		out.Status, out.Reason = CompareUnavailable, ReasonSmallSample
 		return out
 	}
-	mr := math.Round(*target.DialogueMedian / *anchor.DialogueMedian * 100) / 100
-	dr := math.Round(target.DialoguePer1000/anchor.DialoguePer1000*100) / 100
+	// Thresholds are checked on the exact ratios; only the reported ones are
+	// rounded, so a 0.703 never passes as 0.70.
+	rawM := *target.DialogueMedian / *anchor.DialogueMedian
+	rawD := target.DialoguePer1000 / anchor.DialoguePer1000
+	mr := math.Round(rawM*100) / 100
+	dr := math.Round(rawD*100) / 100
 	out.MedianRatio, out.DensityRatio = &mr, &dr
 	out.Status = CompareOK
-	if mr <= CompareMedianRatio && dr >= CompareDensityRatio {
+	if rawM <= CompareMedianRatio && rawD >= CompareDensityRatio {
 		out.Status = CompareReview
 	}
 	return out
