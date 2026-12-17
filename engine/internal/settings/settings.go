@@ -183,6 +183,14 @@ type Config struct {
 	// default, because unlike the self-improvement pass it sends the manuscript
 	// again and its cost grows with every episode.
 	AgentEpisodeReviewEnabled bool `json:"agent_episode_review_enabled"`
+	// AgentStyleCorrectionsEnabled governs showing the writer's approved
+	// correction examples in the story brief. On by default; off means none is
+	// shown, whatever has been approved. Independent of the rewrite switch.
+	AgentStyleCorrectionsEnabled bool `json:"agent_style_corrections_enabled"`
+	// AgentReviewRewriteEnabled governs whether the agent may draft and apply a
+	// fix for a flagged span when the writer asked for fixes. On by default;
+	// off means it only reports findings.
+	AgentReviewRewriteEnabled bool `json:"agent_review_rewrite_enabled"`
 	// SummarizerProviderEnabled lets the background summarizer send a long
 	// scene to the writer's own provider after it is saved, and turns the
 	// synopsis rewrite button back on (#135). Off by default: it sends the
@@ -403,48 +411,50 @@ func (l *legacyPlaintextKeys) note(err error) {
 
 // Patch holds optional updates. Nil pointers mean "leave the field alone".
 type Patch struct {
-	Language                  *string                  `json:"language,omitempty"`
-	Provider                  *string                  `json:"provider,omitempty"`
-	Providers                 map[string]ProviderPatch `json:"providers,omitempty"`
-	TypewriterDefault         *bool                    `json:"typewriter_default,omitempty"`
-	FocusDefault              *bool                    `json:"focus_default,omitempty"`
-	Theme                     *string                  `json:"theme,omitempty"`
-	Palette                   *string                  `json:"palette,omitempty"`
-	EditorFontSize            *int                     `json:"editor_font_size,omitempty"`
-	EditorLineHeight          *float64                 `json:"editor_line_height,omitempty"`
-	CopyProfile               *string                  `json:"copy_profile,omitempty"`
-	GitSyncDir                *string                  `json:"git_sync_dir,omitempty"`
-	GitSyncCommitTemplate     *string                  `json:"git_sync_commit_template,omitempty"`
-	FolderSyncDir             *string                  `json:"folder_sync_dir,omitempty"`
-	FolderSyncEnabled         *bool                    `json:"folder_sync_enabled,omitempty"`
-	SyncAutoEnabled           *bool                    `json:"sync_auto_enabled,omitempty"`
-	SyncPrimaryTarget         *string                  `json:"sync_primary_target,omitempty"`
-	SyncMirrors               *[]string                `json:"sync_mirrors,omitempty"`
-	SafetyChecklistDismissed  *bool                    `json:"safety_checklist_dismissed,omitempty"`
-	OnboardingTourEnabled     *bool                    `json:"onboarding_tour_enabled,omitempty"`
-	OnboardingTourSeenVersion *string                  `json:"onboarding_tour_seen_version,omitempty"`
-	MCPMode                   *string                  `json:"mcp_mode,omitempty"`
-	MCPPort                   *int                     `json:"mcp_port,omitempty"`
-	MCPProjectID              *string                  `json:"mcp_project_id,omitempty"`
-	MCPConsentVersion         *int                     `json:"mcp_consent_version,omitempty"`
-	MCPConsentedAt            *int64                   `json:"mcp_consented_at,omitempty"`
-	AgentSelfReviewEnabled    *bool                    `json:"agent_self_review_enabled,omitempty"`
-	AgentEpisodeReviewEnabled *bool                    `json:"agent_episode_review_enabled,omitempty"`
-	SummarizerProviderEnabled *bool                    `json:"summarizer_provider_enabled,omitempty"`
-	AgentSettlementEnabled    *bool                    `json:"agent_settlement_enabled,omitempty"`
-	AgentImpactReviewEnabled  *bool                    `json:"agent_impact_review_enabled,omitempty"`
-	AgentOrganizeEnabled      *bool                    `json:"agent_organize_enabled,omitempty"`
-	AgentOrganizeTrigger      *string                  `json:"agent_organize_trigger,omitempty"`
-	SemanticSearchEnabled     *bool                    `json:"semantic_search_enabled,omitempty"`
-	StyleAvoidPhrases         *[]string                `json:"style_avoid_phrases,omitempty"`
-	CharCountPresets          *[]CharCountPreset       `json:"char_count_presets,omitempty"`
-	AgentMaxToolCalls         *int                     `json:"agent_max_tool_calls,omitempty"`
-	AgentHistoryBudget        *int                     `json:"agent_history_budget,omitempty"`
-	AgentReasoningEffort      *string                  `json:"agent_reasoning_effort,omitempty"`
-	VisualWriteToolsDisabled  *bool                    `json:"visual_write_tools_disabled,omitempty"`
-	MemoryToolsEnabled        *bool                    `json:"memory_tools_enabled,omitempty"`
-	SkillToolsEnabled         *bool                    `json:"skill_tools_enabled,omitempty"`
-	ReviewToolsEnabled        *bool                    `json:"review_tools_enabled,omitempty"`
+	Language                     *string                  `json:"language,omitempty"`
+	Provider                     *string                  `json:"provider,omitempty"`
+	Providers                    map[string]ProviderPatch `json:"providers,omitempty"`
+	TypewriterDefault            *bool                    `json:"typewriter_default,omitempty"`
+	FocusDefault                 *bool                    `json:"focus_default,omitempty"`
+	Theme                        *string                  `json:"theme,omitempty"`
+	Palette                      *string                  `json:"palette,omitempty"`
+	EditorFontSize               *int                     `json:"editor_font_size,omitempty"`
+	EditorLineHeight             *float64                 `json:"editor_line_height,omitempty"`
+	CopyProfile                  *string                  `json:"copy_profile,omitempty"`
+	GitSyncDir                   *string                  `json:"git_sync_dir,omitempty"`
+	GitSyncCommitTemplate        *string                  `json:"git_sync_commit_template,omitempty"`
+	FolderSyncDir                *string                  `json:"folder_sync_dir,omitempty"`
+	FolderSyncEnabled            *bool                    `json:"folder_sync_enabled,omitempty"`
+	SyncAutoEnabled              *bool                    `json:"sync_auto_enabled,omitempty"`
+	SyncPrimaryTarget            *string                  `json:"sync_primary_target,omitempty"`
+	SyncMirrors                  *[]string                `json:"sync_mirrors,omitempty"`
+	SafetyChecklistDismissed     *bool                    `json:"safety_checklist_dismissed,omitempty"`
+	OnboardingTourEnabled        *bool                    `json:"onboarding_tour_enabled,omitempty"`
+	OnboardingTourSeenVersion    *string                  `json:"onboarding_tour_seen_version,omitempty"`
+	MCPMode                      *string                  `json:"mcp_mode,omitempty"`
+	MCPPort                      *int                     `json:"mcp_port,omitempty"`
+	MCPProjectID                 *string                  `json:"mcp_project_id,omitempty"`
+	MCPConsentVersion            *int                     `json:"mcp_consent_version,omitempty"`
+	MCPConsentedAt               *int64                   `json:"mcp_consented_at,omitempty"`
+	AgentSelfReviewEnabled       *bool                    `json:"agent_self_review_enabled,omitempty"`
+	AgentEpisodeReviewEnabled    *bool                    `json:"agent_episode_review_enabled,omitempty"`
+	AgentStyleCorrectionsEnabled *bool                    `json:"agent_style_corrections_enabled,omitempty"`
+	AgentReviewRewriteEnabled    *bool                    `json:"agent_review_rewrite_enabled,omitempty"`
+	SummarizerProviderEnabled    *bool                    `json:"summarizer_provider_enabled,omitempty"`
+	AgentSettlementEnabled       *bool                    `json:"agent_settlement_enabled,omitempty"`
+	AgentImpactReviewEnabled     *bool                    `json:"agent_impact_review_enabled,omitempty"`
+	AgentOrganizeEnabled         *bool                    `json:"agent_organize_enabled,omitempty"`
+	AgentOrganizeTrigger         *string                  `json:"agent_organize_trigger,omitempty"`
+	SemanticSearchEnabled        *bool                    `json:"semantic_search_enabled,omitempty"`
+	StyleAvoidPhrases            *[]string                `json:"style_avoid_phrases,omitempty"`
+	CharCountPresets             *[]CharCountPreset       `json:"char_count_presets,omitempty"`
+	AgentMaxToolCalls            *int                     `json:"agent_max_tool_calls,omitempty"`
+	AgentHistoryBudget           *int                     `json:"agent_history_budget,omitempty"`
+	AgentReasoningEffort         *string                  `json:"agent_reasoning_effort,omitempty"`
+	VisualWriteToolsDisabled     *bool                    `json:"visual_write_tools_disabled,omitempty"`
+	MemoryToolsEnabled           *bool                    `json:"memory_tools_enabled,omitempty"`
+	SkillToolsEnabled            *bool                    `json:"skill_tools_enabled,omitempty"`
+	ReviewToolsEnabled           *bool                    `json:"review_tools_enabled,omitempty"`
 	// ImageProvider "" turns illustration drawing off.
 	ImageProvider  *string                       `json:"image_provider,omitempty"`
 	ImageProviders map[string]ImageProviderPatch `json:"image_providers,omitempty"`
@@ -531,8 +541,10 @@ func defaults(home string) Config {
 		MCPPort:               DefaultMCPPort,
 		// On by default: an agent that never notices what it learned is the
 		// feature not shipping. See Config.AgentSelfReviewEnabled.
-		AgentSelfReviewEnabled: true,
-		AgentMaxToolCalls:      DefaultAgentMaxToolCalls,
+		AgentSelfReviewEnabled:       true,
+		AgentStyleCorrectionsEnabled: true,
+		AgentReviewRewriteEnabled:    true,
+		AgentMaxToolCalls:            DefaultAgentMaxToolCalls,
 		// On by default: a writer who never opens the tool-budget pane keeps
 		// exactly the tool set 1.2 shipped. See Config.MemoryToolsEnabled.
 		MemoryToolsEnabled: true,
@@ -621,6 +633,13 @@ func (s *Store) load() error {
 	// on at every restart.
 	if _, ok := raw["agent_self_review_enabled"]; ok {
 		s.cfg.AgentSelfReviewEnabled = disk.AgentSelfReviewEnabled
+	}
+	// Both default to true, so each needs the presence guard.
+	if _, ok := raw["agent_style_corrections_enabled"]; ok {
+		s.cfg.AgentStyleCorrectionsEnabled = disk.AgentStyleCorrectionsEnabled
+	}
+	if _, ok := raw["agent_review_rewrite_enabled"]; ok {
+		s.cfg.AgentReviewRewriteEnabled = disk.AgentReviewRewriteEnabled
 	}
 	// The three passes that send the manuscript again default to off, so a
 	// plain assignment is right: a file that predates a key decodes to the
@@ -850,6 +869,22 @@ func (s *Store) AgentEpisodeReviewEnabled() bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.cfg.AgentEpisodeReviewEnabled
+}
+
+// AgentStyleCorrectionsEnabled reports whether approved correction examples
+// may appear in the story brief. Read per brief.
+func (s *Store) AgentStyleCorrectionsEnabled() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.cfg.AgentStyleCorrectionsEnabled
+}
+
+// AgentReviewRewriteEnabled reports whether the agent may rewrite flagged
+// spans when the writer asked for fixes. Read per turn.
+func (s *Store) AgentReviewRewriteEnabled() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.cfg.AgentReviewRewriteEnabled
 }
 
 // StyleAvoidPhrases returns the phrases to keep out of every work.
@@ -1130,6 +1165,12 @@ func (s *Store) Set(ctx context.Context, p Patch) (Config, error) {
 	if p.AgentEpisodeReviewEnabled != nil {
 		next.AgentEpisodeReviewEnabled = *p.AgentEpisodeReviewEnabled
 	}
+	if p.AgentStyleCorrectionsEnabled != nil {
+		next.AgentStyleCorrectionsEnabled = *p.AgentStyleCorrectionsEnabled
+	}
+	if p.AgentReviewRewriteEnabled != nil {
+		next.AgentReviewRewriteEnabled = *p.AgentReviewRewriteEnabled
+	}
 	if p.SummarizerProviderEnabled != nil {
 		next.SummarizerProviderEnabled = *p.SummarizerProviderEnabled
 	}
@@ -1340,27 +1381,29 @@ func (s *Store) persistWith(next Config, legacy legacyPlaintextKeys) error {
 		// The line everyone forgets: a field missing from this literal is
 		// never written to disk, so the writer's choice survives until the
 		// next restart and no further.
-		AgentSelfReviewEnabled:    next.AgentSelfReviewEnabled,
-		AgentEpisodeReviewEnabled: next.AgentEpisodeReviewEnabled,
-		SummarizerProviderEnabled: next.SummarizerProviderEnabled,
-		AgentSettlementEnabled:    next.AgentSettlementEnabled,
-		AgentSettlementSince:      next.AgentSettlementSince,
-		AgentImpactReviewEnabled:  next.AgentImpactReviewEnabled,
-		AgentOrganizeEnabled:      next.AgentOrganizeEnabled,
-		AgentOrganizeTrigger:      next.AgentOrganizeTrigger,
-		SemanticSearchEnabled:     next.SemanticSearchEnabled,
-		StyleAvoidPhrases:         next.StyleAvoidPhrases,
-		AgentMaxToolCalls:         next.AgentMaxToolCalls,
-		AgentHistoryBudget:        next.AgentHistoryBudget,
-		AgentReasoningEffort:      next.AgentReasoningEffort,
-		VisualWriteToolsDisabled:  next.VisualWriteToolsDisabled,
-		MemoryToolsEnabled:        next.MemoryToolsEnabled,
-		SkillToolsEnabled:         next.SkillToolsEnabled,
-		ReviewToolsEnabled:        next.ReviewToolsEnabled,
-		PublishAccount:            next.PublishAccount,
-		CharCountPresets:          next.CharCountPresets,
-		ImageProvider:             next.ImageProvider,
-		ImageProviders:            next.ImageProviders,
+		AgentSelfReviewEnabled:       next.AgentSelfReviewEnabled,
+		AgentEpisodeReviewEnabled:    next.AgentEpisodeReviewEnabled,
+		AgentStyleCorrectionsEnabled: next.AgentStyleCorrectionsEnabled,
+		AgentReviewRewriteEnabled:    next.AgentReviewRewriteEnabled,
+		SummarizerProviderEnabled:    next.SummarizerProviderEnabled,
+		AgentSettlementEnabled:       next.AgentSettlementEnabled,
+		AgentSettlementSince:         next.AgentSettlementSince,
+		AgentImpactReviewEnabled:     next.AgentImpactReviewEnabled,
+		AgentOrganizeEnabled:         next.AgentOrganizeEnabled,
+		AgentOrganizeTrigger:         next.AgentOrganizeTrigger,
+		SemanticSearchEnabled:        next.SemanticSearchEnabled,
+		StyleAvoidPhrases:            next.StyleAvoidPhrases,
+		AgentMaxToolCalls:            next.AgentMaxToolCalls,
+		AgentHistoryBudget:           next.AgentHistoryBudget,
+		AgentReasoningEffort:         next.AgentReasoningEffort,
+		VisualWriteToolsDisabled:     next.VisualWriteToolsDisabled,
+		MemoryToolsEnabled:           next.MemoryToolsEnabled,
+		SkillToolsEnabled:            next.SkillToolsEnabled,
+		ReviewToolsEnabled:           next.ReviewToolsEnabled,
+		PublishAccount:               next.PublishAccount,
+		CharCountPresets:             next.CharCountPresets,
+		ImageProvider:                next.ImageProvider,
+		ImageProviders:               next.ImageProviders,
 	}
 	// sanitizeConfigForDisk has just blanked every api_key, which is right for
 	// every key the SecretStore holds. It is wrong for the pre-1.0 ones it

@@ -31,6 +31,7 @@ var (
 	ErrTooManyPhrases  = errors.New("at most 100 phrases to avoid")
 	ErrPhraseTooLong   = errors.New("a phrase to avoid is at most 80 characters")
 	ErrSentenceLimit   = errors.New("sentence limit must be between 0 and 2000 characters")
+	ErrAnchorInvalid   = errors.New("the style anchor must be a scene of this work")
 )
 
 // Rules are one work's checkable style rules.
@@ -49,7 +50,11 @@ type Rules struct {
 	IgnoreWriterStyle bool `json:"ignore_writer_style"`
 	// AnchorNodeID is the scene whose prose the writer set as the one to match.
 	AnchorNodeID string `json:"anchor_node_id"`
-	UpdatedAt    int64  `json:"updated_at"`
+	// AnchorVersion is the anchor scene's content_version when the writer set
+	// it. The engine sets it, never the client; a later content_version on the
+	// scene means the anchor was edited since. Not project_focus's anchor.
+	AnchorVersion int   `json:"anchor_version"`
+	UpdatedAt     int64 `json:"updated_at"`
 	// The two below are set only on the rules a check runs against (Merge):
 	// the phrases that came from the writer's rules rather than the work's,
 	// and where the sentence limit came from (SourceWriter or SourceWork).
@@ -72,8 +77,8 @@ func (r *Repo) GetRules(ctx context.Context, projectID string) (Rules, error) {
 	out := Rules{ProjectID: projectID, AvoidPhrases: []string{}}
 	var phrases string
 	err := r.s.DB().QueryRowContext(ctx,
-		"SELECT avoid_phrases, max_sentence_chars, sentence_limit_set, ignore_writer_style, anchor_node_id, updated_at FROM project_style_rules WHERE project_id = ?", projectID).
-		Scan(&phrases, &out.MaxSentenceChars, &out.OwnSentenceLimit, &out.IgnoreWriterStyle, &out.AnchorNodeID, &out.UpdatedAt)
+		"SELECT avoid_phrases, max_sentence_chars, sentence_limit_set, ignore_writer_style, anchor_node_id, anchor_version, updated_at FROM project_style_rules WHERE project_id = ?", projectID).
+		Scan(&phrases, &out.MaxSentenceChars, &out.OwnSentenceLimit, &out.IgnoreWriterStyle, &out.AnchorNodeID, &out.AnchorVersion, &out.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return out, nil
 	}
@@ -109,6 +114,10 @@ func (r *Repo) SetRules(ctx context.Context, now int64, in Rules) (Rules, error)
 	if in.MaxSentenceChars > 0 {
 		in.OwnSentenceLimit = true
 	}
+	anchorVersion, err := r.anchorVersionFor(ctx, in.ProjectID, in.AnchorNodeID)
+	if err != nil {
+		return Rules{}, err
+	}
 	raw, err := json.Marshal(phrases)
 	if err != nil {
 		return Rules{}, err
@@ -116,12 +125,41 @@ func (r *Repo) SetRules(ctx context.Context, now int64, in Rules) (Rules, error)
 	out := Rules{
 		ProjectID: in.ProjectID, AvoidPhrases: phrases, MaxSentenceChars: in.MaxSentenceChars,
 		OwnSentenceLimit: in.OwnSentenceLimit, IgnoreWriterStyle: in.IgnoreWriterStyle,
-		AnchorNodeID: in.AnchorNodeID, UpdatedAt: now,
+		AnchorNodeID: in.AnchorNodeID, AnchorVersion: anchorVersion, UpdatedAt: now,
 	}
-	_, err = r.s.DB().ExecContext(ctx, `INSERT INTO project_style_rules (project_id, avoid_phrases, max_sentence_chars, sentence_limit_set, ignore_writer_style, anchor_node_id, updated_at) VALUES (?,?,?,?,?,?,?)
-ON CONFLICT(project_id) DO UPDATE SET avoid_phrases=excluded.avoid_phrases, max_sentence_chars=excluded.max_sentence_chars, sentence_limit_set=excluded.sentence_limit_set, ignore_writer_style=excluded.ignore_writer_style, anchor_node_id=excluded.anchor_node_id, updated_at=excluded.updated_at`,
-		out.ProjectID, string(raw), out.MaxSentenceChars, out.OwnSentenceLimit, out.IgnoreWriterStyle, out.AnchorNodeID, out.UpdatedAt)
+	_, err = r.s.DB().ExecContext(ctx, `INSERT INTO project_style_rules (project_id, avoid_phrases, max_sentence_chars, sentence_limit_set, ignore_writer_style, anchor_node_id, anchor_version, updated_at) VALUES (?,?,?,?,?,?,?,?)
+ON CONFLICT(project_id) DO UPDATE SET avoid_phrases=excluded.avoid_phrases, max_sentence_chars=excluded.max_sentence_chars, sentence_limit_set=excluded.sentence_limit_set, ignore_writer_style=excluded.ignore_writer_style, anchor_node_id=excluded.anchor_node_id, anchor_version=excluded.anchor_version, updated_at=excluded.updated_at`,
+		out.ProjectID, string(raw), out.MaxSentenceChars, out.OwnSentenceLimit, out.IgnoreWriterStyle, out.AnchorNodeID, out.AnchorVersion, out.UpdatedAt)
 	return out, err
+}
+
+// anchorVersionFor validates the anchor and returns the version to store: an
+// empty anchor is none; a non-empty one must be a leaf of this work. Saving
+// the same anchor again keeps the version it was first set at, so editing the
+// scene is visible as a change rather than silently re-baselined.
+func (r *Repo) anchorVersionFor(ctx context.Context, projectID, anchorID string) (int, error) {
+	if anchorID == "" {
+		return 0, nil
+	}
+	var kind, owner string
+	var version int
+	err := r.s.DB().QueryRowContext(ctx, "SELECT kind, project_id, content_version FROM nodes WHERE id = ?", anchorID).Scan(&kind, &owner, &version)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && (owner != projectID || kind != "leaf")) {
+		return 0, ErrAnchorInvalid
+	}
+	if err != nil {
+		return 0, err
+	}
+	var prevID string
+	var prevVersion int
+	err = r.s.DB().QueryRowContext(ctx, "SELECT anchor_node_id, anchor_version FROM project_style_rules WHERE project_id = ?", projectID).Scan(&prevID, &prevVersion)
+	if err == nil && prevID == anchorID {
+		return prevVersion, nil
+	}
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return 0, err
+	}
+	return version, nil
 }
 
 // NormalizePhrases trims, drops blanks, folds case-insensitive duplicates and

@@ -219,3 +219,68 @@ func manyPhrasesJSON(n int) string {
 	raw, _ := json.Marshal(phrases)
 	return string(raw)
 }
+
+// Zero findings is not a style pass: with no rules at all, a scene of many
+// short consecutive dialogue lines still reports its rhythm and says, in
+// text the engine generated, what was and was not checked.
+func TestMCPAnalyzeStyleCoverageAndDialogueRhythm(t *testing.T) {
+	_, c, projectID, nodeID := startWritableMCP(t)
+	writeSceneText(t, c, nodeID, "비가 왔다.\n\n“응.”\n\n“왜?”\n\n“몰라.”\n\n“그래.”\n\n“가자.”\n\n끝났다.", 0)
+
+	result := c.callTool("linetta_analyze_style", map[string]any{"project_id": projectID})
+	if isToolError(result) {
+		t.Fatalf("analyze_style: %v", result)
+	}
+	var out struct {
+		styleReport
+		Coverage struct {
+			Summary         string `json:"summary"`
+			BuiltInPatterns bool   `json:"built_in_patterns"`
+			SkipDialogue    bool   `json:"built_in_patterns_skip_dialogue"`
+			UserRules       bool   `json:"user_rules"`
+			SemanticReview  string `json:"semantic_review"`
+		} `json:"coverage"`
+		Stats struct {
+			Rhythm struct {
+				LongRuns int `json:"long_runs"`
+				Runs     []struct {
+					Start, End, Count int
+				} `json:"runs"`
+			} `json:"dialogue_rhythm"`
+		} `json:"stats"`
+	}
+	if err := json.Unmarshal([]byte(structuredJSON(t, result)), &out); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if out.Total != 0 || len(out.Violations) != 0 {
+		t.Fatalf("no rules should find nothing: %+v", out.styleReport)
+	}
+	if out.Stats.Rhythm.LongRuns < 1 || out.Stats.Rhythm.Runs[0].Start != 2 || out.Stats.Rhythm.Runs[0].End != 6 {
+		t.Errorf("rhythm = %+v", out.Stats.Rhythm)
+	}
+	cv := out.Coverage
+	if !cv.BuiltInPatterns || !cv.SkipDialogue || cv.UserRules || cv.SemanticReview != "not_run" {
+		t.Errorf("coverage = %+v", cv)
+	}
+	if !strings.Contains(cv.Summary, "자동 패턴 0건") || !strings.Contains(cv.Summary, "연속 1곳") ||
+		!strings.Contains(cv.Summary, "문맥 미검수") || !strings.Contains(cv.Summary, "작가 규칙 없음") {
+		t.Errorf("summary = %q", cv.Summary)
+	}
+	// The agent's tool chip shows the head of the result text.
+	txt := ""
+	content, _ := result["content"].([]any)
+	for _, raw := range content {
+		if block, _ := raw.(map[string]any); block != nil {
+			if s, ok := block["text"].(string); ok {
+				txt = s
+				break
+			}
+		}
+	}
+	if head := []rune(txt); len(head) > 160 {
+		txt = string(head[:160])
+	}
+	if !strings.Contains(txt, "자동 패턴") {
+		t.Errorf("result text head does not lead with the coverage summary: %.200s", txt)
+	}
+}

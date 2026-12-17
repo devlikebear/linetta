@@ -103,6 +103,7 @@ var dependents = []Table{
 	{"part_arcs", byProject, ""},
 	{"scene_settlements", byProject, ""},
 	{"scene_organize", byProject, ""},
+	{"style_corrections", byProject, ""},
 }
 
 // excluded names every table that stays behind, and why. A table in neither
@@ -110,6 +111,7 @@ var dependents = []Table{
 // work cannot silently leave it out of the vault.
 var excluded = map[string]string{
 	"ai_runs":                          "device history of model calls",
+	"episode_reviews":                  "local review status; re-derived by the next review",
 	"continuity_sample_pairs":          "what this device has sample-checked, redone by checking",
 	"companion_history_imports":        "when this device imported the 1.0 companion's history",
 	"companion_messages_fts":           "search index, rebuilt from companion_messages",

@@ -71,7 +71,7 @@ vi.mock("../../lib/i18n", () => ({
   }),
 }));
 
-import { AgentPanel, splitImages, splitSelection } from "./AgentPanel";
+import { AgentPanel, splitImages, splitSelection, turnReviewScenes } from "./AgentPanel";
 
 function row(overrides: Partial<ProviderStatus> = {}): ProviderStatus {
   return {
@@ -2836,5 +2836,27 @@ describe("AgentPanel on the Linetta trial", () => {
     await renderReady();
     expect(screen.queryByTestId("agent-trial-remaining")).toBeNull();
     expect(rpc.trialStatus).not.toHaveBeenCalled();
+  });
+});
+
+describe("turnReviewScenes", () => {
+  const tool = (id: string, name: string, nodeIds?: string[], state: "ok" | "error" = "ok") =>
+    ({ kind: "tool", id, name, summary: "", state, nodeIds }) as never;
+  const user = (id: string) => ({ kind: "user", id, text: "써줘" }) as never;
+  const bot = (id: string) => ({ kind: "assistant", id, text: "다 썼어요" }) as never;
+
+  it("names the scenes a turn wrote or revised under that turn's last reply, once each", () => {
+    const got = turnReviewScenes([
+      user("u1"),
+      tool("t1", "linetta_write_scene", ["a"]),
+      tool("t2", "linetta_revise_scene", ["a", "b"]),
+      tool("t3", "linetta_read_scene", ["c"]),
+      tool("t4", "linetta_write_scene", ["d"], "error"),
+      bot("r1"),
+      user("u2"),
+      bot("r2"),
+    ]);
+    expect(got.get("r1")).toEqual(["a", "b"]);
+    expect(got.has("r2")).toBe(false);
   });
 });

@@ -24,6 +24,7 @@ const RENDERER_ENGINE_METHODS: &[&str] = &[
     "agent.history",
     "agent.organize",
     "agent.prompts",
+    "agent.review_status",
     "agent.run",
     "agent.start_fresh",
     "agent.status",
@@ -217,6 +218,11 @@ const RENDERER_ENGINE_METHODS: &[&str] = &[
     "style.approve_draft",
     "style.approve_writer_draft",
     "style.check",
+    "style.compare",
+    "style.corrections.add",
+    "style.corrections.decide",
+    "style.corrections.delete",
+    "style.corrections.list",
     "style.discard_draft",
     "style.discard_writer_draft",
     "style.get_draft",
@@ -1045,6 +1051,7 @@ mod security_boundary_tests {
             "agent.prompts",
             "agent.usage",
             "agent.organize",
+            "agent.review_status",
         ] {
             assert!(
                 is_renderer_engine_method(method),

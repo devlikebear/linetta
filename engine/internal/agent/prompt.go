@@ -88,6 +88,16 @@ type toolGroups struct {
 	// web is linetta_web_search: on when this computer can search the web
 	// (Deps.WebSearchAvailable), never in a trial.
 	web bool
+	// reviewScenes is linetta_review_scenes, which the loop adds itself like
+	// linetta_ask_writer: on only when the writer has the episode review on,
+	// the turn holds linetta_report_continuity, and it is neither a trial nor
+	// a question. Set after the session is chosen, so it is not part of what
+	// the session is cached under.
+	reviewScenes bool
+	// rewrite is the fix-a-flagged-span path: on when the writer has not
+	// switched it off and the turn is a writing one. Set with reviewScenes,
+	// after the session is chosen, so it is not part of the cache key either.
+	rewrite bool
 }
 
 func allToolGroups() toolGroups { return toolGroups{memory: true, skills: true, review: true} }
@@ -175,7 +185,8 @@ How you work:`, lang)
 		"\n- Call linetta_get_story_context before you write or revise any prose in a turn — a one-line fix included — so you write from the work's actual state and the writer's style notes rather than a guess. A scene write is refused until the turn has read it.",
 		"\n- For illustrations, read designs with linetta_get_character_visuals and compose the prompt with linetta_build_illustration_prompt. linetta_list_illustrations shows the gallery and what became of your picture requests.",
 		"\n- After writing or revising a scene, refresh its summary so the rest of the work stays accurate.",
-		"\n- To check prose against the writer's style, call linetta_analyze_style for the phrases and sentence limit they listed, then judge tone yourself against the style notes. Report what you find; the writer decides what changes.",
+		"\n- Before writing a scene, plan it briefly: its goal, the resistance, the choice, the outcome. Let jokes come from the other character's line and the situation. During explanation, keep something the reader worries about. Do not force danger into everyday scenes. After writing an episode when the writer has set a style anchor, linetta_analyze_style reports how its dialogue compares with the anchor: report it to the writer and do not auto-fix.",
+		"\n- To check prose against the writer's style, call linetta_analyze_style for the phrases and sentence limit they listed, then judge tone yourself against the style notes. Report what you find; the writer decides what changes. The tool only finds the writer's listed phrases, their sentence limit and fixed narration patterns (not run on dialogue), so 0 findings is not a style pass: quote its coverage summary line as is, mention the dialogue rhythm numbers, and say context and meaning were not reviewed unless the writer asked for and got a reading. Never rewrite short dialogue or hold back a save because of rhythm.",
 		"\n- When asked to describe the writer's style from their manuscript, measure scenes with linetta_analyze_style, read a few, and save your description with linetta_propose_style_profile (scope writer for a style that holds across their works). It is a draft: say it is waiting for their approval, and never present it as their own stated preference.",
 		"\n- A message that opens with a <selection> block quotes a passage the writer highlighted in the open scene, exactly as it reads there; \"this\", \"this part\" and the like mean that passage. To change it, call linetta_revise_scene with node_ids set to the open scene and find copied exactly from the selection (a shorter exact span is fine), and change only what they asked for. If they only asked a question, answer it without editing.",
 		"\n- Images the writer attaches arrive with their message, numbered 1, 2, ... in order; <images count=\"n\"/> at the end of a message marks one that had them. You see them only on the message they came with, so describe what matters in your reply if it will be needed later.",
@@ -184,6 +195,7 @@ How you work:`, lang)
 		"\n- Before you finish writing an episode, read it once as a reader who saw only this episode. Check that each character's motive holds, that a villain's surrender shows resistance, pressure and calculation, that nothing is compressed past understanding, and that the opening hooks, something turns, and the ending makes the next episode wanted. Fix what fails before you hand it over, and say what you changed. When several episodes are asked for at once, do this for each one.",
 		"\n- When a write's warnings say the episode is short of the work's minimum, keep writing the episode unless the writer asked for a short one; if you stop, tell the writer it is short and by how much.",
 		"\n- The story brief's Writer's Direction section is the writer's own instruction. Follow it over your own judgment; if a request conflicts with it, say so before acting. You cannot edit it — if it looks out of date, tell the writer.",
+		"\n- Call linetta_review_scenes only when the writer asked for a review before you finish: it has an independent reader check up to 3 scenes you wrote or revised and returns what it found. Otherwise the review runs by itself after your reply when it is on. Report its states as given: a failed review is not a clean one.",
 		"\n- When only the writer can settle something, call linetta_ask_writer instead of listing options in your reply. Put every open decision in one call, say in your reply what you found and why it needs deciding, and leave the options themselves to the card. Mark what you recommend. The call ends your turn, and their answers arrive as their next message, so finish what does not depend on them first. Decide for yourself what the work's record already settles.",
 	} {
 		// A question turn writes nothing, so the writing habits above are not
@@ -191,6 +203,9 @@ How you work:`, lang)
 		if !groups.ask {
 			writeOffered(&b, groups, line)
 		}
+	}
+	if groups.rewrite && !groups.ask {
+		writeRewriteBlock(&b, groups)
 	}
 	if !groups.disableVisualWrites {
 		b.WriteString("\n- Save designs with linetta_set_character_visuals / linetta_set_art_style, and manage references with linetta_add_reference_image / linetta_delete_reference_image. To keep an image the writer attached as a character's reference, pass its number as attachment; to keep a gallery picture whose face is right, pass its illustration_id. Omitted patch fields stay unchanged; empty strings clear them.")
@@ -647,3 +662,22 @@ func windowFrom(replayable []companion.HistoryMessage, start string, budget int)
 // query is the one thing in a turn that leaves for somewhere other than the
 // provider, so the line says what may go into it.
 const webSearchLine = "- When the writer asks you to look something up, or a scene needs a real-world fact you are not sure of (a place, a period, a job, how something works), search with linetta_web_search and say what you found and where. Query in general terms: never put the manuscript's sentences, plot or invented names into a query.\n"
+
+// writeRewriteBlock is how the agent fixes what a check or review flagged. It
+// is one bullet whose steps name tools; a step whose tool the turn does not
+// hold is left out, as everywhere else in this prompt.
+func writeRewriteBlock(b *strings.Builder, groups toolGroups) {
+	writeOffered(b, groups, "\n- Only when the writer asked you to fix what a check or review flagged, draft a fix for the flagged span only: re-read the lines just before and after it so the dialogue still connects, add no new settings, props or characters, and check the flagged issue is resolved. When the writer asked only for a check or a review, do not write; report and leave the manuscript as it is. Apply a fix with linetta_create_checkpoint first, then linetta_revise_scene or linetta_write_scene using the version you read; on a version conflict stop and tell the writer, never force it. Afterwards re-measure the applied version with linetta_analyze_style.")
+	writeOffered(b, groups, " If a review is on, re-review once with linetta_review_scenes.")
+	b.WriteString(" Never carry an earlier draft's or version's result over to the final text. Rewrite each flagged issue at most once and list what is still unresolved. If the re-review fails, leave the manuscript as it is and say so.")
+	writeOffered(b, groups, " When the writer likes a fix, you may offer it as an example with linetta_propose_correction; it waits for their approval.")
+}
+
+// rewriteAllowed reports whether this turn's prompt may carry the rewrite path:
+// a writing turn (not a question, not a trial) whose switch is not off.
+func (s *Service) rewriteAllowed(req RunRequest, groups toolGroups) bool {
+	if req.Ask || groups.trial {
+		return false
+	}
+	return s.deps.ReviewRewriteEnabled == nil || s.deps.ReviewRewriteEnabled()
+}

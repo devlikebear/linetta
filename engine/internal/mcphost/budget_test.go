@@ -202,6 +202,10 @@ func TestThreeTrimmedToolsStayUnderTheirSharedCeiling(t *testing.T) {
 		if name == "linetta_analyze_style" || name == "linetta_propose_style_profile" {
 			continue
 		}
+		// The correction-example proposal carries its own allowance below.
+		if name == "linetta_propose_correction" {
+			continue
+		}
 		// Phase 3's publish tools carry their own allowance below.
 		if name == "linetta_publish_status" || name == "linetta_publish_episode" || name == "linetta_register_work" || name == "linetta_publish_cover" {
 			continue
@@ -242,6 +246,12 @@ func TestThreeTrimmedToolsStayUnderTheirSharedCeiling(t *testing.T) {
 	// #163 measured 868B for the proposal tool.
 	if propose := sizes["linetta_propose_style_profile"]; propose > 950 {
 		t.Errorf("linetta_propose_style_profile costs %dB, want <= 950B", propose)
+	}
+	// Style-consistency Phase 4's proposal tool: six small string fields and
+	// an id/status result.
+	t.Logf("propose_correction: %dB", sizes["linetta_propose_correction"])
+	if c := sizes["linetta_propose_correction"]; c > 950 {
+		t.Errorf("linetta_propose_correction costs %dB, want <= 950B", c)
 	}
 	// Phase 3 measured 1,958B for the publish pair (1,231B status, 727B
 	// publish), after cutting the output schema to what an agent needs.

@@ -1,7 +1,7 @@
-import type { CharacterVisualSheet, ReferenceImageMeta, ArtStyle, StyleApproveMode, StyleCheckResult, StyleDraftState, StyleRules, StyleRulesState, WriterStyleRules, WriterStyleState } from "./types";
+import type { CharacterVisualSheet, ReferenceImageMeta, ArtStyle, StyleAnchorComparison, StyleApproveMode, StyleCheckResult, StyleCorrection, StyleCorrectionInput, StyleCorrectionStatus, StyleDraftState, StyleRules, StyleRulesState, WriterStyleRules, WriterStyleState } from "./types";
 import type { ArchivedNote } from "./types";
 import type { TrialStatus } from "./types";
-import type { AgentUsageSummary } from "./types";
+import type { AgentReviewStatus, AgentUsageSummary } from "./types";
 import type { WorksGalleryPage } from "./types";
 import type { ManuscriptPages, SubmissionReport } from "./types";
 import type { FocusState, SceneIntent, SceneIntentState } from "./types";
@@ -655,6 +655,10 @@ export const agent = {
   /** The panel's chips: the engine's MCP prompts, in the app's language and
    *  only those whose tools the agent has (#133). */
   prompts: () => rpcCall<{ prompts: AgentPrompt[] | null }>("agent.prompts"),
+  /** How the independent review of each scene stands, against the prose it has
+   *  now. Scenes with no review read not_run. */
+  reviewStatus: (projectId: string, nodeIds: string[]) =>
+    rpcCall<AgentReviewStatus[]>("agent.review_status", { project_id: projectId, node_ids: nodeIds }),
   /** What the agent's requests cost over the last `days` days (30 unset). */
   usage: (days?: number) => rpcCall<AgentUsageSummary>("agent.usage", { days }),
   /** Starts the conversation over from here. Nothing is deleted. */
@@ -833,8 +837,11 @@ export const visuals = {
 
 export const style = {
   getRules: (projectId: string) => rpcCall<StyleRulesState>("style.get_rules", { project_id: projectId }),
-  setRules: (rules: Omit<StyleRules, "updated_at" | "writer_phrases" | "sentence_limit_source">) =>
+  setRules: (rules: Omit<StyleRules, "updated_at" | "anchor_version" | "writer_phrases" | "sentence_limit_source">) =>
     rpcCall<StyleRules>("style.set_rules", rules),
+  /** This scene's dialogue pacing beside the style anchor's, computed live. */
+  compare: (projectId: string, nodeId: string) =>
+    rpcCall<StyleAnchorComparison>("style.compare", { project_id: projectId, node_id: nodeId }),
   /** The writer's default rules, under every work's own (#179). Only the app sets them. */
   getWriterRules: () => rpcCall<WriterStyleState>("style.get_writer_rules"),
   setWriterRules: (rules: Omit<WriterStyleRules, "updated_at">) =>
@@ -854,6 +861,17 @@ export const style = {
   approveDraft: (projectId: string, body: string, mode: StyleApproveMode) =>
     rpcCall<{ style_notes: string }>("style.approve_draft", { project_id: projectId, body, mode }),
   discardDraft: (projectId: string) => rpcCall<{ ok: boolean }>("style.discard_draft", { project_id: projectId }),
+  /** The work's before/after correction examples, optionally of one status. */
+  listCorrections: (projectId: string, status?: StyleCorrectionStatus) =>
+    rpcCall<{ corrections: StyleCorrection[] }>("style.corrections.list", { project_id: projectId, status: status ?? "" })
+      .then((r) => r.corrections),
+  /** An example the writer wrote: approved at once. */
+  addCorrection: (input: StyleCorrectionInput) => rpcCall<StyleCorrection>("style.corrections.add", input),
+  /** The writer's decision on one example; there is no bulk form. */
+  decideCorrection: (projectId: string, id: string, decision: "approve" | "reject" | "withdraw") =>
+    rpcCall<StyleCorrection>("style.corrections.decide", { project_id: projectId, id, decision }),
+  deleteCorrection: (projectId: string, id: string) =>
+    rpcCall<{ ok: boolean }>("style.corrections.delete", { project_id: projectId, id }),
 };
 
 /** The writer's own direction (story-assist Phase 1): no MCP tool can write either. */

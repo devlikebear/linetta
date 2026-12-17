@@ -23,6 +23,8 @@ func styleError(err error) error {
 		{style.ErrTooManyPhrases, rpc.ReasonStyleTooManyPhrases},
 		{style.ErrPhraseTooLong, rpc.ReasonStylePhraseTooLong},
 		{style.ErrSentenceLimit, rpc.ReasonStyleSentenceLimit},
+		{style.ErrAnchorInvalid, rpc.ReasonStyleAnchorInvalid},
+		{style.ErrTargetNotInWork, rpc.ReasonNodeNotFound},
 		{style.ErrNoDraft, rpc.ReasonStyleNoDraft},
 		{style.ErrDraftEmpty, rpc.ReasonStyleProfileEmpty},
 		{style.ErrNotesTooLong, rpc.ReasonStyleNotesTooLong},
@@ -123,6 +125,26 @@ func CheckStyle(repo *style.Repo, nodes *node.Repo) rpc.Handler {
 			return nil, rpc.NotFound(rpc.ReasonNodeNotFound, "node not found in this work")
 		}
 		return json.Marshal(styleCheckResult{Rules: rules, Report: style.Check(style.ScenesUnder(list, in.NodeID), rules)})
+	}
+}
+
+// CompareStyleToAnchor returns a handler for style.compare: the dialogue
+// pacing of node_id (a scene, or a chapter's scenes) beside the style
+// anchor's, computed from the current text on every call.
+func CompareStyleToAnchor(repo *style.Repo, nodes *node.Repo) rpc.Handler {
+	return func(ctx context.Context, params json.RawMessage) (json.RawMessage, error) {
+		var in struct {
+			ProjectID string `json:"project_id"`
+			NodeID    string `json:"node_id"`
+		}
+		if err := json.Unmarshal(params, &in); err != nil || strings.TrimSpace(in.ProjectID) == "" || strings.TrimSpace(in.NodeID) == "" {
+			return nil, &rpc.MethodError{Code: rpc.CodeInvalidParams, Message: errIDRequired}
+		}
+		out, err := repo.CompareToAnchor(ctx, nodes, in.ProjectID, in.NodeID)
+		if err != nil {
+			return nil, styleError(err)
+		}
+		return json.Marshal(out)
 	}
 }
 

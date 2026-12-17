@@ -369,7 +369,7 @@ func TestMergeProjectCopiesStyleRules(t *testing.T) {
 			}
 			if _, err := style.NewRepo(st).SetRules(ctx, 1, style.Rules{
 				ProjectID: p.ID, AvoidPhrases: []string{"그것은 마치", "수 있었다"}, MaxSentenceChars: 80,
-				IgnoreWriterStyle: true,
+				IgnoreWriterStyle: true, AnchorNodeID: *p.LastOpenedNodeID,
 			}); err != nil {
 				t.Fatal(err)
 			}
@@ -406,6 +406,14 @@ func TestMergeProjectCopiesStyleRules(t *testing.T) {
 			if len(got.AvoidPhrases) != 2 || got.AvoidPhrases[0] != "그것은 마치" || got.MaxSentenceChars != 80 ||
 				!got.OwnSentenceLimit || !got.IgnoreWriterStyle || merged.ProjectID == p.ID {
 				t.Fatalf("merged rules = %+v", got)
+			}
+			// The style anchor is remapped to the copy's own scene and keeps
+			// the version it was set at.
+			if got.AnchorNodeID == "" || got.AnchorNodeID == *p.LastOpenedNodeID {
+				t.Fatalf("style anchor not remapped: %+v", got)
+			}
+			if orig, _ := style.NewRepo(st).GetRules(ctx, p.ID); got.AnchorVersion != orig.AnchorVersion {
+				t.Fatalf("anchor version %d, want %d", got.AnchorVersion, orig.AnchorVersion)
 			}
 		})
 	}
@@ -1052,5 +1060,73 @@ func TestMergeProjectCopiesSceneSettlements(t *testing.T) {
 	}
 	if len(pending) != 0 {
 		t.Errorf("copy's pending = %v, want none: its prose is the version that was settled", pending)
+	}
+}
+
+// An approved correction example follows a work through a backup and restore
+// with a fresh id, its source scene remapped, and its text untouched.
+func TestMergeProjectCopiesStyleCorrections(t *testing.T) {
+	ctx := context.Background()
+	home := t.TempDir()
+	st, err := storetest.Open(ctx, filepath.Join(home, "library.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+
+	p, err := project.NewRepo(st).Create(ctx, 1, project.NewInput{Title: "Corrected", LengthTarget: "short", DefaultPOV: "first"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	leaf := *p.LastOpenedNodeID
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := st.DB().ExecContext(ctx, q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ins := `INSERT INTO style_corrections (id, project_id, node_id, source_version, before_text, after_text, reason, scene_type, status, author, created_at, decided_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`
+	exec(ins, "c-with", p.ID, leaf, 4, "전", "후", "이유", "대화", "approved", "writer", 1, 2)
+	exec(ins, "c-gone", p.ID, "deleted-scene", 1, "전2", "후2", "이유2", "", "proposed", "agent", 1, 0)
+
+	backupPath := filepath.Join(home, "backup.db")
+	if _, err := st.DB().ExecContext(ctx, "VACUUM INTO ?", backupPath); err != nil {
+		t.Fatal(err)
+	}
+	live, err := storetest.Open(ctx, filepath.Join(home, "live.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer live.Close()
+	merged, err := MergeProject(ctx, live, backupPath, home, p.ID, " copy", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	mergedP, err := project.NewRepo(live).Get(ctx, merged.ProjectID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := live.DB().QueryContext(ctx, `SELECT id, node_id, before_text, status FROM style_corrections WHERE project_id = ? ORDER BY before_text`, merged.ProjectID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	type row struct{ id, node, before, status string }
+	var got []row
+	for rows.Next() {
+		var r row
+		if err := rows.Scan(&r.id, &r.node, &r.before, &r.status); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, r)
+	}
+	if len(got) != 2 {
+		t.Fatalf("copied rows = %+v", got)
+	}
+	if got[0].id == "c-with" || got[0].node != *mergedP.LastOpenedNodeID || got[0].status != "approved" {
+		t.Fatalf("with-node row = %+v (copy leaf %s)", got[0], *mergedP.LastOpenedNodeID)
+	}
+	if got[1].id == "c-gone" || got[1].node != "" || got[1].status != "proposed" {
+		t.Fatalf("gone-node row = %+v", got[1])
 	}
 }

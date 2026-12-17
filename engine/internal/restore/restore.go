@@ -188,9 +188,10 @@ type MergeResult struct {
 // history (companion transcripts, AI runs, MCP activity, the global
 // writer_profile memory) stays with the library it belongs to. Deliberately
 // NOT copied: story_proposals and story_proposal_items (story-assist
-// Phase 3), nor forecasts (story-assist Phase 4) — see the comment where
+// Phase 3), episode_reviews (local review status, re-derived by the next
+// review), nor forecasts (story-assist Phase 4) — see the comment where
 // continuity's own copy sits below for why that one is included and these
-// two are not.
+// those are not.
 func MergeProject(ctx context.Context, live *store.Store, backupPath, tempDir, projectID, titleSuffix string, now time.Time) (MergeResult, error) {
 	src, done, err := openBackupCopy(ctx, backupPath, tempDir)
 	if err != nil {
@@ -326,6 +327,9 @@ func MergeProject(ctx context.Context, live *store.Store, backupPath, tempDir, p
 	if err := copyRows(ctx, sdb, tx, "project_style_rules", "project_id = ?", []any{projectID}, func(row map[string]any) (map[string]any, bool) {
 		row["project_id"] = newProjectID
 		row["anchor_node_id"] = nodeMap[asString(row["anchor_node_id"])]
+		if row["anchor_node_id"] == "" {
+			row["anchor_version"] = 0
+		}
 		return row, true
 	}); err != nil {
 		return MergeResult{}, fmt.Errorf("copy style rules: %w", err)
@@ -518,6 +522,21 @@ func MergeProject(ctx context.Context, live *store.Store, backupPath, tempDir, p
 		return row, true
 	}); err != nil {
 		return MergeResult{}, fmt.Errorf("copy scene_settlements: %w", err)
+	}
+	// style_corrections: approved before/after examples. The text was copied
+	// when it was proposed, so the copy keeps it; the source scene is only a
+	// label and becomes '' when it was not copied.
+	if err := copyRows(ctx, sdb, tx, "style_corrections", "project_id = ?", []any{projectID}, func(row map[string]any) (map[string]any, bool) {
+		row["id"] = uuid.NewString()
+		row["project_id"] = newProjectID
+		if n, ok := nodeMap[asString(row["node_id"])]; ok {
+			row["node_id"] = n
+		} else {
+			row["node_id"] = ""
+		}
+		return row, true
+	}); err != nil {
+		return MergeResult{}, fmt.Errorf("copy style_corrections: %w", err)
 	}
 
 	if err := copyRows(ctx, sdb, tx, "node_snapshots",

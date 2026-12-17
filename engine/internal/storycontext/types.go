@@ -74,6 +74,11 @@ const (
 	ContextKeyDirection ContextKey = "direction"
 	// ContextKeyLedger is the work's ledger and the current part's arc.
 	ContextKeyLedger ContextKey = "ledger"
+	// ContextKeyStyleCorrections is the writer's approved before/after
+	// examples. Its own key, so the examples can be turned off without losing
+	// the style notes. It has no field on get_story_context's wire (like the
+	// ledger): the settings switch and this key are the two ways off.
+	ContextKeyStyleCorrections ContextKey = "style_corrections"
 )
 
 // ContextSelection mirrors the AI panel checklist. Nil means "use the default",
@@ -96,6 +101,8 @@ type ContextSelection struct {
 	Skills        *bool `json:"skills,omitempty"`
 	Direction     *bool `json:"direction,omitempty"`
 	Ledger        *bool `json:"ledger,omitempty"`
+	// StyleCorrections: the writer's approved correction examples.
+	StyleCorrections *bool `json:"style_corrections,omitempty"`
 }
 
 // DefaultContextSelection returns the nil-pointer default: every section is on.
@@ -133,6 +140,8 @@ func (s ContextSelection) Enabled(key ContextKey) bool {
 		return enabledByDefault(s.References)
 	case ContextKeyLedger:
 		return enabledByDefault(s.Ledger)
+	case ContextKeyStyleCorrections:
+		return enabledByDefault(s.StyleCorrections)
 	case ContextKeySkills:
 		return enabledByDefault(s.Skills)
 	case ContextKeyDirection:
@@ -342,7 +351,15 @@ type Context struct {
 	Ledger LedgerBrief `json:"ledger,omitempty"`
 	// StyleAnchor names the scene the writer set as the style to match.
 	StyleAnchor string `json:"style_anchor,omitempty"`
-	PrevSummary string `json:"prev_summary"`
+	// StyleAnchorDetail is the anchor's version and a short example of its
+	// dialogue pacing. StyleAnchorUnset says the writer has chosen no anchor
+	// (the brief then tells the agent so, and never to pick one itself).
+	StyleAnchorDetail *StyleAnchorBrief `json:"style_anchor_detail,omitempty"`
+	StyleAnchorUnset  bool              `json:"style_anchor_unset,omitempty"`
+	// StyleCorrections are at most a few of the writer's approved before/after
+	// examples nearest this scene. Only approved rows of this work get here.
+	StyleCorrections []StyleCorrection `json:"style_corrections,omitempty"`
+	PrevSummary      string            `json:"prev_summary"`
 	// Direction is the writer's own instruction: the work's current focus and
 	// this scene's intent. Only the app writes it (no MCP tool does), and it
 	// renders first in the user message because direction buried among the
@@ -474,4 +491,25 @@ type ReferenceBrief struct {
 	Title   string `json:"title"`
 	Purpose string `json:"purpose,omitempty"`
 	Body    string `json:"body"`
+}
+
+// StyleCorrection is one approved example as the brief shows it. The text is
+// the copy taken when it was proposed, not the source scene's current prose.
+type StyleCorrection struct {
+	Reason        string `json:"reason"`
+	Before        string `json:"before"`
+	After         string `json:"after"`
+	SceneType     string `json:"scene_type,omitempty"`
+	SourceVersion int    `json:"source_version,omitempty"`
+}
+
+// StyleAnchorBrief is the writer's chosen style anchor as the brief shows it.
+type StyleAnchorBrief struct {
+	Label          string `json:"label"`
+	ContentVersion int    `json:"content_version"`
+	// Changed: the anchor was edited after the writer chose it.
+	Changed bool `json:"changed,omitempty"`
+	// Excerpt is a few whole paragraphs of the anchor with dialogue and the
+	// narration around it, to show the pacing to match, not words to reuse.
+	Excerpt string `json:"excerpt,omitempty"`
 }

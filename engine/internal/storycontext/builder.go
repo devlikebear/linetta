@@ -84,6 +84,7 @@ type ContextBuilder struct {
 	ledgerSource        LedgerSource
 	styleAnchorSource   StyleAnchorSource
 	writerStyleSource   WriterStyleSource
+	correctionSource    CorrectionSource
 	projects            *project.Repo
 	nodes               *node.Repo
 	mentions            *mention.Repo
@@ -240,10 +241,11 @@ type LedgerSource interface {
 	ContextLedger(ctx context.Context, projectID, nodeID string) (LedgerBrief, error)
 }
 
-// StyleAnchorSource names the scene the writer set as the style to match.
-// Optional.
+// StyleAnchorSource gives the scene the writer set as the style to match, with
+// its version and a short example. ok is false when there is no usable
+// anchor (none chosen, or the scene is gone). Optional.
 type StyleAnchorSource interface {
-	StyleAnchorLabel(ctx context.Context, projectID string) (string, error)
+	StyleAnchorFor(ctx context.Context, projectID string) (brief StyleAnchorBrief, ok bool, err error)
 }
 
 // WithLedgerSource wires the optional ledger section.
@@ -261,6 +263,18 @@ type WriterStyleSource interface {
 // WithWriterStyleSource wires the writer's default style notes.
 func (b *ContextBuilder) WithWriterStyleSource(s WriterStyleSource) *ContextBuilder {
 	b.writerStyleSource = s
+	return b
+}
+
+// CorrectionSource gives the writer's approved correction examples nearest a
+// scene, already limited to what the brief may show. Optional.
+type CorrectionSource interface {
+	StyleCorrectionsFor(ctx context.Context, projectID, nodeID string) ([]StyleCorrection, error)
+}
+
+// WithCorrectionSource wires the optional correction examples.
+func (b *ContextBuilder) WithCorrectionSource(s CorrectionSource) *ContextBuilder {
+	b.correctionSource = s
 	return b
 }
 
@@ -408,9 +422,22 @@ func (b *ContextBuilder) BuildFull(ctx context.Context, nodeID, prompt, selectio
 		}
 	}
 	styleAnchor := ""
+	var styleAnchorDetail *StyleAnchorBrief
+	styleAnchorUnset := false
 	if b.styleAnchorSource != nil {
-		if got, err := b.styleAnchorSource.StyleAnchorLabel(ctx, n.ProjectID); err == nil {
-			styleAnchor = got
+		if got, ok, err := b.styleAnchorSource.StyleAnchorFor(ctx, n.ProjectID); err == nil {
+			if ok {
+				styleAnchor = got.Label
+				styleAnchorDetail = &got
+			} else {
+				styleAnchorUnset = true
+			}
+		}
+	}
+	var corrections []StyleCorrection
+	if b.correctionSource != nil && opts.Context.Enabled(ContextKeyStyleCorrections) {
+		if got, err := b.correctionSource.StyleCorrectionsFor(ctx, n.ProjectID, nodeID); err == nil {
+			corrections = got
 		}
 	}
 	var direction DirectionBrief
@@ -444,7 +471,7 @@ func (b *ContextBuilder) BuildFull(ctx context.Context, nodeID, prompt, selectio
 		SceneText:   sceneText,
 		ScenePlan:   scenePlan,
 		Ledger:      ledgerBrief,
-		StyleAnchor: styleAnchor,
+		StyleAnchor: styleAnchor, StyleAnchorDetail: styleAnchorDetail, StyleAnchorUnset: styleAnchorUnset, StyleCorrections: corrections,
 		PrevSummary: prevSummary,
 		Project: ProjectMeta{
 			Genres:       proj.Genres,
@@ -729,6 +756,11 @@ func ApplyContextSelection(c Context) Context {
 		c.StyleNotes = ""
 		c.WriterStyleNotes = ""
 		c.StyleAnchor = ""
+		c.StyleAnchorDetail = nil
+		c.StyleAnchorUnset = false
+	}
+	if !s.Enabled(ContextKeyStyleCorrections) {
+		c.StyleCorrections = nil
 	}
 	if !s.Enabled(ContextKeyFacts) {
 		c.Facts = nil

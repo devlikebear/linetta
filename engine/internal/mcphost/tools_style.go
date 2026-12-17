@@ -3,12 +3,15 @@ package mcphost
 import (
 	"context"
 	"errors"
+	"fmt"
+	"math"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/devlikebear/linetta/engine/internal/style"
+	"github.com/devlikebear/linetta/engine/internal/stylecorrection"
 )
 
 // ---------- linetta_analyze_style ----------
@@ -43,8 +46,12 @@ type styleRulesOut struct {
 }
 
 type analyzeStyleOutput struct {
+	// Coverage leads on purpose: the agent's tool chip shows the head of the
+	// result text, and coverage.summary is what the writer should see there.
+	// Typed as any like Stats, to keep the tool schema small.
+	Coverage  any           `json:"coverage"`
 	ProjectID string        `json:"project_id"`
-	Rules     styleRulesOut `json:"rules" jsonschema:"the writer's checkable rules; empty means nothing was checked"`
+	Rules     styleRulesOut `json:"rules" jsonschema:"rules checked; empty means none"`
 	// The report's own counts, so a capped list is never mistaken for all of it.
 	ScenesChecked int               `json:"scenes_checked"`
 	Total         int               `json:"total" jsonschema:"every violation found, listed or not"`
@@ -55,7 +62,89 @@ type analyzeStyleOutput struct {
 	// a typed field would put a twelve-property schema — about 900B — into
 	// every request of every turn, to describe keys that already say what
 	// they are (sentence_mean, dialogue_share, endings).
-	Stats any `json:"stats" jsonschema:"lengths in characters, shares 0-1"`
+	Stats any `json:"stats"`
+}
+
+// styleCoverage says what an analyze_style run covered, so a result of zero
+// findings is never read as a style pass. Summary is generated here, never by
+// the model.
+type styleCoverage struct {
+	Summary                     string `json:"summary"`
+	BuiltInPatterns             bool   `json:"built_in_patterns"`
+	BuiltInPatternsSkipDialogue bool   `json:"built_in_patterns_skip_dialogue"`
+	UserRules                   bool   `json:"user_rules"`
+	SemanticReview              string `json:"semantic_review"`
+}
+
+func newStyleCoverage(lang string, rules style.Rules, total int, rh style.Rhythm, cmp *style.AnchorComparison) styleCoverage {
+	userRules := len(rules.AvoidPhrases) > 0 || rules.MaxSentenceChars > 0
+	var parts []string
+	switch lang {
+	case "en":
+		parts = []string{
+			fmt.Sprintf("Auto patterns: %d", total),
+			fmt.Sprintf("%d runs of %d+ dialogue lines", rh.LongRuns, style.RhythmRunMin),
+			"context not reviewed",
+		}
+		if !userRules {
+			parts = append(parts, "no writer rules")
+		}
+	case "ja":
+		parts = []string{
+			fmt.Sprintf("自動パターン %d件", total),
+			fmt.Sprintf("セリフ%d行以上の連続 %d箇所", style.RhythmRunMin, rh.LongRuns),
+			"文脈は未確認",
+		}
+		if !userRules {
+			parts = append(parts, "作家ルールなし")
+		}
+	default:
+		parts = []string{
+			fmt.Sprintf("자동 패턴 %d건", total),
+			fmt.Sprintf("대사 %d개 이상 연속 %d곳", style.RhythmRunMin, rh.LongRuns),
+			"문맥 미검수",
+		}
+		if !userRules {
+			parts = append(parts, "작가 규칙 없음")
+		}
+	}
+	summary := strings.Join(parts, " · ") + anchorReviewNote(lang, cmp)
+	return styleCoverage{
+		Summary:                     summary,
+		BuiltInPatterns:             true,
+		BuiltInPatternsSkipDialogue: true,
+		UserRules:                   userRules,
+		SemanticReview:              "not_run",
+	}
+}
+
+// anchorReviewNote is the coverage suffix for a comparison that asks for a
+// look. An ok or unavailable comparison adds nothing: silence is not a pass,
+// and the numbers stay in stats.anchor_comparison.
+func anchorReviewNote(lang string, cmp *style.AnchorComparison) string {
+	if cmp == nil || cmp.Anchor == nil || cmp.Comparison.Status != style.CompareReview ||
+		cmp.Comparison.MedianRatio == nil || cmp.Comparison.DensityRatio == nil {
+		return ""
+	}
+	median := math.Round(*cmp.Comparison.MedianRatio * 100)
+	density := *cmp.Comparison.DensityRatio
+	label := cmp.Anchor.Label
+	switch lang {
+	case "en":
+		return fmt.Sprintf(" · vs anchor (%s): dialogue median %.0f%%, density %.1f× → worth a look", label, median, density)
+	case "ja":
+		return fmt.Sprintf(" · 基準(%s)比 セリフ中央値 %.0f%% · 密度 %.1f倍 → 確認を推奨", label, median, density)
+	default:
+		return fmt.Sprintf(" · 기준(%s) 대비 대사 중앙값 %.0f%% · 밀도 %.1f배 → 검토 권장", label, median, density)
+	}
+}
+
+// styleStatsOut is Stats plus, for a single scene or episode with a style
+// anchor, how its dialogue pacing compares to the anchor's. It rides the
+// existing `any` stats field so the tool schema does not grow.
+type styleStatsOut struct {
+	style.Stats
+	AnchorComparison *style.AnchorComparison `json:"anchor_comparison,omitempty"`
 }
 
 // ---------- linetta_propose_style_profile ----------
@@ -105,6 +194,66 @@ func (d ToolDeps) registerStyleWriteTools(s *mcp.Server) {
 			"notes: say it is waiting, not their preference. Replaces an earlier draft. Scope writer: their " +
 			"default style for every work, drawn from more than one.",
 	}, record(d, "linetta_propose_style_profile", d.proposeStyleProfile))
+	mcp.AddTool(s, &mcp.Tool{
+		Name: "linetta_propose_correction",
+		Description: "Save a fix the writer liked as a before/after example. before must be exact text now in the " +
+			"scene. The writer approves each example; say it is waiting. Not from skills or past chats.",
+	}, record(d, "linetta_propose_correction", d.proposeCorrection))
+}
+
+type proposeCorrectionInput struct {
+	ProjectID string `json:"project_id,omitempty" jsonschema:"id of the work"`
+	NodeID    string `json:"node_id" jsonschema:"the scene the text is from"`
+	Before    string `json:"before" jsonschema:"exact text now in the scene"`
+	After     string `json:"after" jsonschema:"the fixed text"`
+	Reason    string `json:"reason" jsonschema:"why, in one sentence"`
+	SceneType string `json:"scene_type,omitempty" jsonschema:"kind of scene, e.g. 대화"`
+}
+
+func (in proposeCorrectionInput) scope() (string, string) { return in.ProjectID, in.NodeID }
+
+type proposeCorrectionOutput struct {
+	ID     string `json:"id"`
+	Status string `json:"status"`
+}
+
+func (d ToolDeps) proposeCorrection(ctx context.Context, _ *mcp.CallToolRequest, in proposeCorrectionInput) (*mcp.CallToolResult, proposeCorrectionOutput, error) {
+	if d.Corrections == nil {
+		return toolErr("correction examples are not available in this build"), proposeCorrectionOutput{}, nil
+	}
+	n, errResult := d.requireNodeInProject(ctx, in.NodeID, in.ProjectID)
+	if errResult != nil {
+		return errResult, proposeCorrectionOutput{}, nil
+	}
+	if _, errResult := d.requireProject(ctx, n.ProjectID); errResult != nil {
+		return errResult, proposeCorrectionOutput{}, nil
+	}
+	before := strings.TrimSpace(in.Before)
+	text := ""
+	if n.ContentDoc != nil {
+		text = strings.Join(style.Paragraphs(*n.ContentDoc), "\n")
+	}
+	if before == "" || !strings.Contains(text, before) {
+		return toolErr("before is not text in this scene as it is now (version %d); copy it from linetta_read_scene", n.ContentVersion),
+			proposeCorrectionOutput{}, nil
+	}
+	c, err := d.Corrections.Propose(ctx, d.now(), stylecorrection.Input{
+		ProjectID: n.ProjectID, NodeID: n.ID, SourceVersion: n.ContentVersion,
+		Before: before, After: in.After, Reason: in.Reason, SceneType: in.SceneType,
+	}, d.sourceOrExternal())
+	switch {
+	case errors.Is(err, stylecorrection.ErrEmpty):
+		return toolErr("before, after and reason are all required"), proposeCorrectionOutput{}, nil
+	case errors.Is(err, stylecorrection.ErrTooLong):
+		return toolErr("too long: before and after at most %d characters, reason %d, scene_type %d",
+			stylecorrection.MaxTextRunes, stylecorrection.MaxReasonRunes, stylecorrection.MaxSceneTypeRunes), proposeCorrectionOutput{}, nil
+	case errors.Is(err, stylecorrection.ErrFull):
+		return toolErr("%v", err), proposeCorrectionOutput{}, nil
+	case err != nil:
+		return nil, proposeCorrectionOutput{}, err
+	}
+	d.notifyChanged(n.ProjectID, "linetta_propose_correction", nil, "")
+	return nil, proposeCorrectionOutput{ID: c.ID, Status: styleProfilePending}, nil
 }
 
 func (d ToolDeps) proposeStyleProfile(ctx context.Context, _ *mcp.CallToolRequest, in proposeStyleProfileInput) (*mcp.CallToolResult, proposeStyleProfileOutput, error) {
@@ -208,7 +357,21 @@ func (d ToolDeps) analyzeStyle(ctx context.Context, _ *mcp.CallToolRequest, in a
 		rep.Violations = rep.Violations[:limit]
 		rep.Truncated = true
 	}
+	stats := style.Measure(scenes)
+	lang := ""
+	if d.Settings != nil {
+		lang = d.Settings.Language()
+	}
+	// A comparison is per scene or episode against the anchor; the whole work
+	// is never compared against one scene.
+	var cmp *style.AnchorComparison
+	if in.NodeID != "" {
+		if got, err := d.Style.CompareToAnchor(ctx, d.Nodes, p.ID, in.NodeID); err == nil && got.Anchor != nil {
+			cmp = &got
+		}
+	}
 	return nil, analyzeStyleOutput{
+		Coverage:  newStyleCoverage(lang, rules, rep.Total, stats.Rhythm, cmp),
 		ProjectID: p.ID,
 		Rules: styleRulesOut{
 			AvoidPhrases: rules.AvoidPhrases, MaxSentenceChars: rules.MaxSentenceChars,
@@ -218,6 +381,6 @@ func (d ToolDeps) analyzeStyle(ctx context.Context, _ *mcp.CallToolRequest, in a
 		Total:         rep.Total,
 		Violations:    rep.Violations,
 		Truncated:     rep.Truncated,
-		Stats:         style.Measure(scenes),
+		Stats:         styleStatsOut{Stats: stats, AnchorComparison: cmp},
 	}, nil
 }

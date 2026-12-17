@@ -59,6 +59,9 @@ func (t *passTurn) call(name string, arguments json.RawMessage) *mcp.CallToolRes
 		return toolText(true, "not run: this pass has used all its tool calls. Stop here.")
 	}
 	t.calls++
+	if t.st.passCalls != nil {
+		t.st.passCalls.Add(1)
+	}
 	result := t.st.session.call(t.ctx, "", name, strings.TrimSpace(string(arguments)))
 	return toolText(result.IsError, result.Text)
 }

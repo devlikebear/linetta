@@ -36,12 +36,17 @@ const (
 	ReasonStyleTooManyPhrases = "style_too_many_phrases"
 	ReasonStylePhraseTooLong  = "style_phrase_too_long"
 	ReasonStyleSentenceLimit  = "style_sentence_limit"
+	ReasonStyleAnchorInvalid  = "style_anchor_invalid"
 	// Approving a style profile draft (#163): the draft another window
 	// already dealt with, an approval the writer emptied, and notes that
 	// would outgrow what a story brief carries.
-	ReasonStyleNoDraft      = "style_no_draft"
-	ReasonStyleProfileEmpty = "style_profile_empty"
-	ReasonStyleNotesTooLong = "style_notes_too_long"
+	ReasonStyleNoDraft = "style_no_draft"
+	// A correction example that is not in this work, or whose decision does
+	// not apply to its status.
+	ReasonStyleCorrectionNotFound   = "style_correction_not_found"
+	ReasonStyleCorrectionTransition = "style_correction_transition"
+	ReasonStyleProfileEmpty         = "style_profile_empty"
+	ReasonStyleNotesTooLong         = "style_notes_too_long"
 	// The writer's default style notes, or an approved draft of them, would
 	// be over their 1,000-character limit (#182).
 	ReasonStyleWriterNotesTooLong = "style_writer_notes_too_long"

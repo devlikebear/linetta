@@ -515,6 +515,21 @@ export interface AgentUsageRow {
   cache_write: number;
 }
 
+/** How one scene's independent review stands (agent.review_status). `state`
+ *  is derived by the engine: a review of prose that has since changed reads
+ *  `stale` whatever it said. `reason` explains `failed`/`skipped`. */
+export type AgentReviewState = "not_run" | "pending" | "done" | "failed" | "stale" | "skipped";
+
+export interface AgentReviewStatus {
+  node_id: string;
+  label: string;
+  state: AgentReviewState;
+  reason: string;
+  findings: number;
+  content_version: number;
+  reviewed_version: number;
+}
+
 export interface AgentUsageSummary {
   since: number;
   rows: AgentUsageRow[];
@@ -1106,6 +1121,10 @@ export interface Settings {
   agent_self_review_enabled?: boolean;
   /** Off unless the writer turns it on: it sends finished scenes to the model again. */
   agent_episode_review_enabled?: boolean;
+  /** On unless the writer turns it off: approved correction examples in the story brief. */
+  agent_style_corrections_enabled?: boolean;
+  /** On unless the writer turns it off: the agent may fix a flagged span when asked to. */
+  agent_review_rewrite_enabled?: boolean;
   /** Off unless the writer turns it on (#135): long scenes go to the provider to be summarized. */
   summarizer_provider_enabled?: boolean;
   agent_settlement_enabled?: boolean;
@@ -1193,6 +1212,8 @@ export interface SettingsPatch {
   agent_self_review_enabled?: boolean;
   /** Off unless the writer turns it on: it sends finished scenes to the model again. */
   agent_episode_review_enabled?: boolean;
+  agent_style_corrections_enabled?: boolean;
+  agent_review_rewrite_enabled?: boolean;
   /** Off unless the writer turns it on (#135): long scenes go to the provider to be summarized. */
   summarizer_provider_enabled?: boolean;
   agent_settlement_enabled?: boolean;
@@ -1862,6 +1883,9 @@ export interface StyleRules {
   ignore_writer_style?: boolean;
   /** The scene the writer set as the prose to match, or "". */
   anchor_node_id: string;
+  /** The anchor's content_version when the writer set it; the engine fills it,
+   *  never the client. Not the work-direction focus's anchor. */
+  anchor_version?: number;
   updated_at: number;
   /** Only on the rules a check ran against: the phrases from the writer's
    *  default style, and where the sentence limit came from. */
@@ -2045,6 +2069,36 @@ export interface StyleViolation {
   /** For avoid_phrase and sentence_too_long: whose rule it broke. */
   source?: StyleRuleSource;
 }
+/** How the dialogue paragraphs of a manuscript are paced (engine style.Rhythm). */
+export interface StyleRhythm {
+  dialogue_paragraphs: number;
+  dialogue_median: number | null;
+  body_chars: number;
+  dialogue_per_1000: number;
+  long_runs: number;
+}
+export type StyleCompareReason =
+  | "no_anchor" | "anchor_deleted" | "anchor_other_work" | "same_scene" | "small_sample";
+/** style.compare: this scene's dialogue pacing beside the style anchor's. */
+export interface StyleAnchorComparison {
+  anchor: {
+    node_id: string;
+    label: string;
+    title: string;
+    content_version: number;
+    set_version: number;
+    /** Edited after the writer set it. */
+    changed: boolean;
+  } | null;
+  comparison: {
+    status: "ok" | "review" | "unavailable";
+    reason?: StyleCompareReason;
+    median_ratio: number | null;
+    density_ratio: number | null;
+    anchor: StyleRhythm;
+    target: StyleRhythm;
+  };
+}
 /** style.check: the rules the check ran against, and what it found. */
 export interface StyleCheckResult {
   rules: StyleRules;
@@ -2060,6 +2114,31 @@ export interface StyleDraftState {
   draft: { project_id: string; body: string; author: string; created_at: number };
   /** The size an approved profile may be, in characters. */
   limit: number;
+}
+/** One before/after example of a fix, and where it stands with the writer. */
+export type StyleCorrectionStatus = "proposed" | "approved" | "rejected" | "withdrawn";
+export interface StyleCorrection {
+  id: string;
+  project_id: string;
+  /** The scene it came from; informational, the scene may be gone. */
+  node_id: string;
+  source_version: number;
+  before: string;
+  after: string;
+  reason: string;
+  scene_type: string;
+  status: StyleCorrectionStatus;
+  author: "agent" | "writer";
+  created_at: number;
+  decided_at: number;
+}
+export interface StyleCorrectionInput {
+  project_id: string;
+  before: string;
+  after: string;
+  reason: string;
+  scene_type: string;
+  node_id?: string;
 }
 /** Whether an approved draft replaces the style notes or is added after them. */
 export type StyleApproveMode = "replace" | "append";

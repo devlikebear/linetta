@@ -85,9 +85,18 @@ type Deps struct {
 	// by an independent read of it. Nil means off: this pass sends the
 	// manuscript again, so it runs only when the writer asked for it.
 	EpisodeReviewEnabled func() bool
+	// ReviewRewriteEnabled reports whether the agent may be told to draft and
+	// apply a fix for a flagged span when the writer asked for fixes
+	// (settings.agent_review_rewrite_enabled). Nil means on; off, it only
+	// reports findings. Read per turn.
+	ReviewRewriteEnabled func() bool
 	// SettlementEnabled reports whether a turn that wrote a scene is followed by
 	// a pass that records what the scene changed. Nil means off.
 	SettlementEnabled func() bool
+	// EpisodeReviews keeps how each scene's independent review went and tells
+	// the reviewer where to look. Nil keeps no status and offers no
+	// linetta_review_scenes; the review itself still runs when it is on.
+	EpisodeReviews EpisodeReviewLedger
 	// Plans answers whether an empty scene has anything saying what it is for
 	// (plangate.go). Nil leaves the plan gate off.
 	Plans PlanLookup

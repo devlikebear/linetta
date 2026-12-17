@@ -121,6 +121,7 @@ func (t *cliTurn) call(name string, arguments json.RawMessage) *mcp.CallToolResu
 	if !result.IsError {
 		t.lastFail, t.repeats = "", 0
 		noteWrittenScene(t.st.written, name, args)
+		noteRevisedScene(t.st.revised, name, result.NodeIDs)
 		noteChangedFact(t.st.changed, name, args, result.Text)
 	} else {
 		if name == t.lastFail {
@@ -238,6 +239,8 @@ func randomToken() (string, error) {
 // tools reachable over the bridge for as long as it runs.
 func (s *Service) loopCLI(ctx context.Context, st loopState) {
 	st.written = &[]string{}
+	st.revised = &[]string{}
+	st.reviews = newTurnReviews()
 	st.changed = &[]string{}
 	msgs := s.openingMessages(ctx, st)
 	turn := &cliTurn{s: s, st: st, ctx: ctx}

@@ -22,6 +22,7 @@ import (
 	"github.com/devlikebear/linetta/engine/internal/continuity"
 	"github.com/devlikebear/linetta/engine/internal/direction"
 	"github.com/devlikebear/linetta/engine/internal/entity"
+	"github.com/devlikebear/linetta/engine/internal/episodereview"
 	"github.com/devlikebear/linetta/engine/internal/export"
 	"github.com/devlikebear/linetta/engine/internal/fact"
 	"github.com/devlikebear/linetta/engine/internal/forecast"
@@ -53,6 +54,7 @@ import (
 	"github.com/devlikebear/linetta/engine/internal/storycontext"
 	"github.com/devlikebear/linetta/engine/internal/storyops"
 	"github.com/devlikebear/linetta/engine/internal/style"
+	"github.com/devlikebear/linetta/engine/internal/stylecorrection"
 	"github.com/devlikebear/linetta/engine/internal/summarizer"
 	"github.com/devlikebear/linetta/engine/internal/thread"
 	"github.com/devlikebear/linetta/engine/internal/visual"
@@ -142,6 +144,7 @@ func (a *App) register(ctx context.Context, home string, st *store.Store, secret
 	visuals := visual.NewRepo(st)
 	illustrations := illustration.NewRepo(st)
 	styles := style.NewRepo(st)
+	corrections := stylecorrection.NewRepo(st)
 	mentions := mention.NewRepo(st)
 	threads := thread.NewRepo(st)
 	beats := beat.NewRepo(st)
@@ -149,6 +152,7 @@ func (a *App) register(ctx context.Context, home string, st *store.Store, secret
 	relationships := relationship.NewRepo(st)
 	facts := fact.NewRepo(st)
 	continuityRepo := continuity.NewRepo(st)
+	episodeReviews := episodereview.NewRepo(st)
 	ledgerRepo := ledger.NewRepo(st, nodes).WithSubjects(entity.NewRepo(st))
 	manuscriptIndexer := manuscript.NewIndexer(st.DB())
 	manuscriptSearcher := manuscript.NewSearcher(st.DB(), nodes, manuscriptIndexer)
@@ -352,7 +356,8 @@ func (a *App) register(ctx context.Context, home string, st *store.Store, secret
 		WithDirectionSource(directionBriefSource{repo: directionRepo, forecast: forecastSvc}).
 		WithLedgerSource(ledgerRepo).
 		WithStyleAnchorSource(styleAnchorSource{styles: styles, nodes: nodes}).
-		WithWriterStyleSource(styles)
+		WithWriterStyleSource(styles).
+		WithCorrectionSource(correctionBriefSource{repo: corrections, nodes: nodes, enabled: settingsStore.AgentStyleCorrectionsEnabled})
 
 	// Linetta Works publishing (Phase 3). Registered here, before the MCP
 	// host, because the publish tools publish through the same service.
@@ -430,6 +435,7 @@ func (a *App) register(ctx context.Context, home string, st *store.Store, secret
 			illustrations: illustrations,
 			requests:      illustrationRequests,
 			style:         styles,
+			corrections:   corrections,
 			projects:      projects,
 			nodes:         nodes,
 			entities:      entities,
@@ -504,6 +510,7 @@ func (a *App) register(ctx context.Context, home string, st *store.Store, secret
 		clock:    clock,
 		logPath:  filepath.Join(home, "logs", "agent.log"),
 		usage:    agentUsage,
+		reviews:  episodeReviewLedger{reviews: episodeReviews, continuity: continuityRepo, nodes: nodes, styles: styles},
 	})
 	a.closers = append(a.closers, stopAgent)
 	a.agentCtrl = agentCtrl
@@ -607,6 +614,7 @@ func (a *App) register(ctx context.Context, home string, st *store.Store, secret
 	s.Handle("style.get_rules", handlers.GetStyleRules(styles))
 	s.Handle("style.set_rules", handlers.SetStyleRules(styles, clock))
 	s.Handle("style.check", handlers.CheckStyle(styles, nodes))
+	s.Handle("style.compare", handlers.CompareStyleToAnchor(styles, nodes))
 	s.Handle("style.get_writer_rules", handlers.GetWriterStyleRules(styles))
 	s.Handle("style.set_writer_rules", handlers.SetWriterStyleRules(styles, clock))
 	s.Handle("style.set_writer_notes", handlers.SetWriterStyleNotes(styles, clock))
@@ -616,6 +624,10 @@ func (a *App) register(ctx context.Context, home string, st *store.Store, secret
 	s.Handle("style.get_draft", handlers.GetStyleDraft(styles))
 	s.Handle("style.approve_draft", handlers.ApproveStyleDraft(styles, clock))
 	s.Handle("style.discard_draft", handlers.DiscardStyleDraft(styles))
+	s.Handle("style.corrections.list", handlers.StyleCorrectionsList(corrections))
+	s.Handle("style.corrections.add", handlers.StyleCorrectionsAdd(corrections, clock, notify))
+	s.Handle("style.corrections.decide", handlers.StyleCorrectionsDecide(corrections, clock, notify))
+	s.Handle("style.corrections.delete", handlers.StyleCorrectionsDelete(corrections, notify))
 	s.Handle("direction.get_focus", handlers.GetFocus(directionRepo))
 	s.Handle("direction.set_focus", handlers.SetFocus(directionRepo, clock))
 	s.Handle("direction.get_scene_intent", handlers.GetSceneIntent(directionRepo))
@@ -762,6 +774,7 @@ func (a *App) register(ctx context.Context, home string, st *store.Store, secret
 	s.Handle("continuity.sample_check", handlers.SampleCheck(continuityRepo, ledgerRepo, agentCtrl, clock))
 	s.Handle("agent.undo", handlers.AgentUndo(agentCtrl))
 	s.Handle("agent.organize", handlers.AgentOrganize(agentCtrl, organize.NewRepo(st, nodes, projects), settingsStore.AgentOrganize, settingsLanguage, clock))
+	s.Handle("agent.review_status", handlers.AgentReviewStatus(episodeReviews))
 	s.Handle("agent.usage", handlers.AgentUsage(agentUsage, clock))
 	s.Handle("snapshots.list_for_node", handlers.ListSnapshotsForNode(snaps))
 	s.Handle("snapshots.compare", handlers.CompareSnapshots(snaps))
