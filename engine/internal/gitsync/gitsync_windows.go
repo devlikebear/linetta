@@ -35,7 +35,7 @@ const treeKillTimeout = 5 * time.Second
 // wrapper, so a timeout has to take the real git and its ssh down too.
 func unattended(cmd *exec.Cmd) {
 	cmd.SysProcAttr = windowless()
-	cmd.Env = append(os.Environ(), "SSH_ASKPASS_REQUIRE=force")
+	cmd.Env = append(cmd.Env, "SSH_ASKPASS_REQUIRE=force")
 	if os.Getenv("SSH_ASKPASS") == "" {
 		cmd.Env = append(cmd.Env, "SSH_ASKPASS="+noAskpass)
 	}

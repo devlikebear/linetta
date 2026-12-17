@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -247,6 +248,45 @@ func TestEmptyRemoteIsNotAPullFailure(t *testing.T) {
 	a.work(t, "작품")
 	if err := a.syncer.Prepare(context.Background()); err != nil {
 		t.Fatalf("Prepare: %v", err)
+	}
+}
+
+// Git speaks the writer's language, and the sync reads its messages. On a
+// machine without Korean translations this passes either way; where git has
+// them, it is the writer in Seoul pushing to a new remote.
+func TestEmptyRemoteIsNotAPullFailureInKorean(t *testing.T) {
+	t.Setenv("LC_ALL", "ko_KR.UTF-8")
+	t.Setenv("LANGUAGE", "ko")
+	TestEmptyRemoteIsNotAPullFailure(t)
+}
+
+func TestUntranslatedKeepsOnlyTheMessagesInEnglish(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		environ []string
+		want    []string
+	}{
+		{
+			name:    "LC_ALL becomes the character set",
+			environ: []string{"PATH=/bin", "LC_ALL=ko_KR.UTF-8", "LANGUAGE=ko", "LC_MESSAGES=ko_KR.UTF-8"},
+			want:    []string{"PATH=/bin", "LC_CTYPE=ko_KR.UTF-8", "LC_MESSAGES=C"},
+		},
+		{
+			name:    "an explicit LC_CTYPE wins over LC_ALL",
+			environ: []string{"LANG=ja_JP.UTF-8", "LC_CTYPE=ja_JP.UTF-8", "LC_ALL=ko_KR.UTF-8"},
+			want:    []string{"LANG=ja_JP.UTF-8", "LC_CTYPE=ja_JP.UTF-8", "LC_MESSAGES=C"},
+		},
+		{
+			name:    "LANG alone stays",
+			environ: []string{"LANG=ko_KR.UTF-8"},
+			want:    []string{"LANG=ko_KR.UTF-8", "LC_MESSAGES=C"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := untranslated(tc.environ); !slices.Equal(got, tc.want) {
+				t.Errorf("untranslated(%q) = %q, want %q", tc.environ, got, tc.want)
+			}
+		})
 	}
 }
 
