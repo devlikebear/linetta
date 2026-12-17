@@ -1,5 +1,32 @@
 # Changelog
 
+## v1.30.0 - 2026-12-17
+
+- Added: the style check says what it covered. One line next to its
+  findings tells you which built-in patterns ran, whether you have rules of
+  your own, and that no one has read the scene for context, so zero
+  findings no longer reads as a pass. It also measures dialogue rhythm: how
+  many lines of dialogue there are, how long they run, and where four or
+  more come in a row.
+- Added: the style reference scene does more. The agent sees an excerpt of
+  it when it plans a scene, the Style section says whether the reference
+  changed since you chose it, and the check suggests a look when a scene's
+  dialogue runs much shorter and denser than the reference's.
+- Added: independent review also reads scenes the agent only revised, and
+  keeps each result with the scene version it read. Under the agent's
+  answer, a line per scene says whether the review is waiting, done,
+  failed (and why), out of date or did not run. Ask the agent to review as
+  well and it waits for the review before answering. When you ask for
+  fixes, it changes only the flagged spans, after a checkpoint, and
+  reviews the new text again.
+- Added: correction examples. The agent can propose a before/after example
+  of your style; the ones you approve in the Style section go into the
+  brief for new scenes, at most three, nearest first. "Use approved
+  correction examples when writing" and "Let the agent fix flagged spans"
+  in Settings turn these off.
+- Fixed: on a computer set to Korean or Japanese, Git sync treated a new,
+  empty remote as a failed pull.
+
 ## v1.29.0 - 2026-12-12
 
 - Added: Antigravity as an AI provider. It runs Google's `agy` CLI you
