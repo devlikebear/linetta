@@ -423,9 +423,39 @@ var excludeFromStaging = []string{".", ":(exclude)" + MCPConfigFilename}
 func gitCommand(ctx context.Context, dir string, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = dir
+	cmd.Env = untranslated(os.Environ())
 	cmd.WaitDelay = gitWaitDelay
 	unattended(cmd)
 	return cmd
+}
+
+// untranslated keeps git's messages in English. The sync reads them to tell an
+// empty remote, a refused push or a rebase conflict from a real failure, and
+// git translates them for a writer whose system speaks Korean or Japanese. Only
+// the messages change: LC_ALL would outrank LC_MESSAGES, so its value moves to
+// LC_CTYPE, and file names, commit messages and the writer's hooks keep the
+// writer's character set. LANGUAGE goes because gettext reads it before
+// LC_MESSAGES whenever the messages locale is not C.
+func untranslated(environ []string) []string {
+	env := make([]string, 0, len(environ)+2)
+	all, ctype := "", false
+	for _, kv := range environ {
+		name, value, _ := strings.Cut(kv, "=")
+		switch name {
+		case "LC_ALL":
+			all = value
+			continue
+		case "LANGUAGE", "LC_MESSAGES":
+			continue
+		case "LC_CTYPE":
+			ctype = true
+		}
+		env = append(env, kv)
+	}
+	if all != "" && !ctype {
+		env = append(env, "LC_CTYPE="+all)
+	}
+	return append(env, "LC_MESSAGES=C")
 }
 
 // runGitProd is the production CmdRunner. It runs git from `dir`, captures
