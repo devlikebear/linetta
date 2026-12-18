@@ -30,3 +30,43 @@ Official paid builds and services may include conveniences such as signing,
 notarization, automatic updates, managed backup or sync, support, and premium
 features. Those paid offerings do not remove the AGPL rights granted for the
 community source code in this repository.
+
+## Code taken from TARS
+
+The following engine packages were taken from TARS
+(<https://github.com/devlikebear/tars>, v0.77.1) when that project was
+archived, and are maintained here since:
+
+- `engine/internal/llm` (from `pkg/llm`, with `internal/auth`,
+  `internal/llmdefaults`, `internal/secrets` and `internal/testutil`)
+- `engine/internal/toolschema` (from `pkg/toolschema`)
+- `engine/internal/webtools` (from `pkg/tools`, with `internal/aside` and
+  `internal/exepath`)
+- `engine/internal/companion/legacyexp` (from `pkg/memory`, with
+  `internal/textutil`)
+
+TARS was released under the MIT License, reproduced below.
+
+```text
+MIT License
+
+Copyright (c) 2026 TARS devlikebear
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

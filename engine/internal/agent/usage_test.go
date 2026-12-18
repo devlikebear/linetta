@@ -7,7 +7,7 @@ import (
 
 	"github.com/devlikebear/linetta/engine/internal/agentusage"
 	"github.com/devlikebear/linetta/engine/internal/companion"
-	"github.com/devlikebear/tars/pkg/llm"
+	"github.com/devlikebear/linetta/engine/internal/llm"
 )
 
 // usageLog stands in for agentusage.Repo.

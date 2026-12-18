@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/devlikebear/linetta/engine/internal/llm"
 	"github.com/devlikebear/linetta/engine/internal/settings"
-	"github.com/devlikebear/tars/pkg/llm"
 )
 
 // countingFetcher answers like the Codex backend: listable slugs in its

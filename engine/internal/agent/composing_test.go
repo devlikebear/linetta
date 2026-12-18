@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/devlikebear/tars/pkg/llm"
+	"github.com/devlikebear/linetta/engine/internal/llm"
 )
 
 // The panel learns which call the model is writing before the call runs: one

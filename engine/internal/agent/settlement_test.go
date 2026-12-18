@@ -12,8 +12,8 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/devlikebear/linetta/engine/internal/companion"
+	"github.com/devlikebear/linetta/engine/internal/llm"
 	"github.com/devlikebear/linetta/engine/internal/mcphost"
-	"github.com/devlikebear/tars/pkg/llm"
 )
 
 // episodeLedgerTools is what a writing turn and a settlement pass need.

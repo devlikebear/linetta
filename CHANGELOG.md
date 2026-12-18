@@ -9,6 +9,10 @@
   makes it answer again. With Claude Code or Antigravity, which run their
   own tools, the message goes out as the next turn when this one ends. If
   you stop the turn or it fails, waiting messages return to the composer.
+- Changed: the engine no longer depends on TARS, which was archived. The
+  model-provider layer, the web fetch and search tools and the reader for old
+  memory logs it took from TARS v0.77.1 now live in the engine itself; nothing
+  changes for writers, and saved Codex sign-ins keep working.
 
 ## v1.30.0 - 2026-12-17
 

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/devlikebear/tars/pkg/llm"
+	"github.com/devlikebear/linetta/engine/internal/llm"
 )
 
 // An episode's review may read each scene it covers, the brief, the ledger and a

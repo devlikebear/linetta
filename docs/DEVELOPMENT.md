@@ -8,7 +8,7 @@ This guide collects contributor-facing architecture, build, release, and trouble
 - Embedded Go engine linked through a C ABI
 - JSON-RPC envelopes as the internal request contract
 - SQLite under the local Linetta data directory
-- [`github.com/devlikebear/tars`](https://github.com/devlikebear/tars) for URL fetching and the keyword memory store
+- A model-provider layer (`engine/internal/llm`) and web fetch/search tools (`engine/internal/webtools`), both taken from [TARS](https://github.com/devlikebear/tars) v0.77.1 when it was archived and maintained here since
 
 Cargo links the embedded Go engine through `apps/desktop/src-tauri/build.rs`.
 
@@ -340,13 +340,12 @@ Scene writes are snapshotted, structural and visual changes return undo batch ID
 Every tool call is recorded in the activity log and rate limited inside the registration decorator — so a new tool cannot be added
 without inheriting the limit.
 
-`web_fetch` (from TARS `pkg/tools`) is still used by the Fact Book to capture a
+`web_fetch` (`internal/webtools`) is still used by the Fact Book to capture a
 source URL. It needs no key, and it is not exposed as an MCP tool.
 
 Since 1.2 the engine does link a language-model client, for the built-in
 agent. `scripts/validate-story-core-deps.sh` bounds where:
-`tars/pkg/agentloop` and `pkg/session` must not appear anywhere in the engine
-— the agent's loop is ours, in `internal/agent` — and `tars/pkg/llm` may be
+the agent's loop is ours, in `internal/agent`, and `internal/llm` may be
 imported only by `internal/provider`, `internal/agent`, and the test-only
 `internal/agenttest`. The story core (`storycontext`, `storyops`, `mcphost`,
 `rpc/handlers`) must not reach it even transitively: those packages are shared
@@ -407,7 +406,7 @@ includes the turn's round trips, its wrap-up, and each background pass after
 it. A row holds:
 
 - the run, the work, `kind`, the provider and the model;
-- the tokens as tars `llm.Usage` reports them. `cached_tokens` is part of
+- the tokens as `llm.Usage` reports them. `cached_tokens` is part of
   input (OpenAI style). `cache_read_tokens` and `cache_write_tokens` are on top
   of input (Anthropic style).
 

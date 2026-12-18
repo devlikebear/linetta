@@ -11,8 +11,8 @@ import (
 	"github.com/devlikebear/linetta/engine/internal/agentmemory"
 	"github.com/devlikebear/linetta/engine/internal/agentskills"
 	"github.com/devlikebear/linetta/engine/internal/companion"
+	"github.com/devlikebear/linetta/engine/internal/llm"
 	"github.com/devlikebear/linetta/engine/internal/provider"
-	"github.com/devlikebear/tars/pkg/llm"
 )
 
 // historyBudget is how much of the earlier conversation is replayed by default, in
