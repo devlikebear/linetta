@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Added: you can keep talking while the agent works. Send a message while
+  it is thinking or using tools and it waits above the composer, then
+  reaches the agent at its next step, so it can change course without
+  being stopped. A message sent while the agent writes its final answer
+  makes it answer again. With Claude Code or Antigravity, which run their
+  own tools, the message goes out as the next turn when this one ends. If
+  you stop the turn or it fails, waiting messages return to the composer.
+
 ## v1.30.0 - 2026-12-17
 
 - Added: the style check says what it covered. One line next to its

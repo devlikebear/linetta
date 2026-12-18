@@ -226,6 +226,9 @@ fn notification_event(method: &str) -> Option<&'static str> {
         // Which tool call the model is writing, before it runs: a long one
         // (a whole scene) streams nothing else for a minute or more.
         "agent.composing" => Some("agent-composing"),
+        // A message the writer sent mid-turn was injected into the model's
+        // conversation; the panel moves it from the queue into the log.
+        "agent.steered" => Some("agent-steered"),
         "agent.done" => Some("agent-done"),
         "agent.error" => Some("agent-error"),
         "agent.cancelled" => Some("agent-cancelled"),
@@ -456,6 +459,7 @@ mod tests {
         assert_eq!(notification_event("agent.delta"), Some("agent-delta"));
         assert_eq!(notification_event("agent.tool"), Some("agent-tool"));
         assert_eq!(notification_event("agent.composing"), Some("agent-composing"));
+        assert_eq!(notification_event("agent.steered"), Some("agent-steered"));
         assert_eq!(notification_event("agent.done"), Some("agent-done"));
         assert_eq!(notification_event("agent.error"), Some("agent-error"));
         assert_eq!(notification_event("agent.cancelled"), Some("agent-cancelled"));

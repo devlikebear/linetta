@@ -949,6 +949,21 @@ export interface AgentRunResult {
   run_id: string;
 }
 
+/** agent.steer — queued=false is not an error: the run is gone or closing. */
+export interface AgentSteerResult {
+  run_id: string;
+  queued: boolean;
+}
+
+/** agent.steered — a queued steer reached the model's conversation. */
+export interface AgentSteeredEvent {
+  run_id: string;
+  project_id: string;
+  seq?: number;
+  steer_id: string;
+  text: string;
+}
+
 /** A picture attached to an agent message. The engine checks the bytes and
  *  takes at most four, 5 MB each. */
 export interface AgentImage {

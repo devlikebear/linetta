@@ -12,6 +12,7 @@ import (
 	"github.com/devlikebear/linetta/engine/internal/agentskills"
 	"github.com/devlikebear/linetta/engine/internal/companion"
 	"github.com/devlikebear/linetta/engine/internal/provider"
+	"github.com/devlikebear/linetta/engine/internal/rpc"
 	"github.com/devlikebear/tars/pkg/llm"
 )
 
@@ -440,6 +441,22 @@ func (s *Service) Undo(ctx context.Context, batchID, snapshotID string) (project
 func (s *Service) Cancel(runID string) error {
 	s.runs.cancel(runID)
 	return nil
+}
+
+// Steer queues a message on the turn running for projectID; the turn reads it
+// at its next safe point. queued is false, with no error, when no turn holds
+// the work or the turn is already ending: the panel then sends the message as
+// an ordinary turn once this one is over.
+func (s *Service) Steer(_ context.Context, projectID, steerID, prompt string) (runID string, queued bool, err error) {
+	projectID = strings.TrimSpace(projectID)
+	if projectID == "" {
+		return "", false, &rpc.ReasonError{
+			Reason: rpc.ReasonProjectNotFound,
+			Err:    errors.New("agent: project_id is required"),
+		}
+	}
+	runID, queued = s.runs.steer(projectID, steerMsg{ID: steerID, Text: prompt})
+	return runID, queued, nil
 }
 
 func newRunID() string { return uuid.NewString() }

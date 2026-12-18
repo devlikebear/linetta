@@ -764,6 +764,7 @@ func (a *App) register(ctx context.Context, home string, st *store.Store, secret
 	s.Handle("codex.logout", handlers.CodexLogout(codex))
 	s.Handle("agent.run", handlers.AgentRun(agentCtrl))
 	s.Handle("agent.cancel", handlers.AgentCancel(agentCtrl))
+	s.Handle("agent.steer", handlers.AgentSteer(agentCtrl))
 	s.Handle("agent.history", handlers.AgentHistory(agentCtrl))
 	s.Handle("agent.status", handlers.AgentStatus(agentCtrl))
 	s.Handle("agent.clear", handlers.AgentClear(agentCtrl))

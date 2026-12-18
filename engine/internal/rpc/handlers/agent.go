@@ -20,6 +20,9 @@ type AgentController interface {
 	// (#385): read tools only, answered from the manuscript with sources.
 	Run(ctx context.Context, projectID, nodeID, prompt, selection string, images []AgentImage, ask bool) (string, error)
 	Cancel(ctx context.Context, runID string) error
+	// Steer queues a message on the turn running for a work. queued false (no
+	// error) means there is no turn to steer or it is already ending.
+	Steer(ctx context.Context, projectID, steerID, prompt string) (runID string, queued bool, err error)
 	History(ctx context.Context, projectID string, limit int) (json.RawMessage, error)
 	// Status reports the turn running for a work, if any — what a panel that
 	// mounts mid-turn needs to pick it back up.
@@ -98,6 +101,41 @@ func AgentRun(ctrl AgentController) rpc.Handler {
 			return nil, rpc.MethodErrorFrom(err)
 		}
 		return json.Marshal(agentRunResult{RunID: runID})
+	}
+}
+
+type agentSteerParams struct {
+	ProjectID string `json:"project_id"`
+	SteerID   string `json:"steer_id"`
+	Prompt    string `json:"prompt"`
+}
+
+type agentSteerResult struct {
+	RunID  string `json:"run_id"`
+	Queued bool   `json:"queued"`
+}
+
+// AgentSteer returns a handler for agent.steer: a message sent while a turn is
+// running, which the turn reads at its next safe point. A work with no turn to
+// steer answers queued=false rather than an error — the panel then sends the
+// message as an ordinary agent.run.
+func AgentSteer(ctrl AgentController) rpc.Handler {
+	return func(ctx context.Context, params json.RawMessage) (json.RawMessage, error) {
+		var p agentSteerParams
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, &rpc.MethodError{Code: rpc.CodeInvalidParams, Message: "agent.steer: " + err.Error()}
+		}
+		if strings.TrimSpace(p.Prompt) == "" {
+			return nil, &rpc.MethodError{Code: rpc.CodeInvalidParams, Message: "prompt is required"}
+		}
+		if strings.TrimSpace(p.SteerID) == "" {
+			return nil, &rpc.MethodError{Code: rpc.CodeInvalidParams, Message: "steer_id is required"}
+		}
+		runID, queued, err := ctrl.Steer(ctx, p.ProjectID, p.SteerID, p.Prompt)
+		if err != nil {
+			return nil, rpc.MethodErrorFrom(err)
+		}
+		return json.Marshal(agentSteerResult{RunID: runID, Queued: queued})
 	}
 }
 

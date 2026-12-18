@@ -3,6 +3,8 @@ package agent
 import (
 	"context"
 	"errors"
+	"sync"
+	"sync/atomic"
 	"testing"
 )
 
@@ -113,5 +115,97 @@ func TestStatusReportsTheLiveTurn(t *testing.T) {
 	// status a panel could have read.
 	if seq := r.next("run-1"); seq != 0 {
 		t.Fatalf("seq after finish = %d, want 0", seq)
+	}
+}
+
+func TestRuns_steerWithoutARunIsNotQueued(t *testing.T) {
+	r := newRunRegistry()
+	if id, ok := r.steer("p1", steerMsg{ID: "s1", Text: "x"}); ok || id != "" {
+		t.Fatalf("steer = %q, %v; want no run", id, ok)
+	}
+}
+
+func TestRuns_steerThenDrainKeepsArrivalOrder(t *testing.T) {
+	r := newRunRegistry()
+	_ = r.start("p1", "run-1", func() {})
+	for _, id := range []string{"a", "b", "c"} {
+		if got, ok := r.steer("p1", steerMsg{ID: id, Text: id}); !ok || got != "run-1" {
+			t.Fatalf("steer %s = %q, %v", id, got, ok)
+		}
+	}
+	got := r.drain("run-1")
+	if len(got) != 3 || got[0].ID != "a" || got[1].ID != "b" || got[2].ID != "c" {
+		t.Fatalf("drain = %+v", got)
+	}
+	if again := r.drain("run-1"); len(again) != 0 {
+		t.Fatalf("second drain = %+v, want empty", again)
+	}
+}
+
+func TestRuns_closeIfIdleRefusesWhileSomethingIsQueued(t *testing.T) {
+	r := newRunRegistry()
+	_ = r.start("p1", "run-1", func() {})
+	r.steer("p1", steerMsg{ID: "a", Text: "a"})
+	if r.closeIfIdle("run-1") {
+		t.Fatal("closed with a steer pending")
+	}
+	r.drain("run-1")
+	if !r.closeIfIdle("run-1") {
+		t.Fatal("did not close when empty")
+	}
+	if _, ok := r.steer("p1", steerMsg{ID: "b", Text: "b"}); ok {
+		t.Fatal("steer accepted after closing")
+	}
+}
+
+func TestRuns_markClosingDiscardsPendingAndRefusesMore(t *testing.T) {
+	r := newRunRegistry()
+	_ = r.start("p1", "run-1", func() {})
+	r.steer("p1", steerMsg{ID: "a", Text: "a"})
+	r.markClosing("run-1")
+	if got := r.drain("run-1"); len(got) != 0 {
+		t.Fatalf("drain after close = %+v", got)
+	}
+	if _, ok := r.steer("p1", steerMsg{ID: "b", Text: "b"}); ok {
+		t.Fatal("steer accepted after closing")
+	}
+}
+
+func TestRuns_releaseStopsSteering(t *testing.T) {
+	r := newRunRegistry()
+	_ = r.start("p1", "run-1", func() {})
+	r.release("p1", "run-1")
+	if _, ok := r.steer("p1", steerMsg{ID: "a", Text: "a"}); ok {
+		t.Fatal("steer accepted after release")
+	}
+}
+
+func TestRuns_steerIsSafeUnderConcurrency(t *testing.T) {
+	r := newRunRegistry()
+	_ = r.start("p1", "run-1", func() {})
+	var wg sync.WaitGroup
+	var queued, drained atomic.Int32
+	for i := 0; i < 50; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, ok := r.steer("p1", steerMsg{ID: "x", Text: "x"}); ok {
+				queued.Add(1)
+			}
+		}()
+	}
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for !r.closeIfIdle("run-1") {
+			drained.Add(int32(len(r.drain("run-1"))))
+		}
+	}()
+	wg.Wait()
+	// Whatever the interleaving, nothing queued may be left behind unseen by
+	// a close: every accepted steer was drained before closeIfIdle said yes.
+	drained.Add(int32(len(r.drain("run-1"))))
+	if queued.Load() != drained.Load() {
+		t.Fatalf("queued %d, drained %d", queued.Load(), drained.Load())
 	}
 }

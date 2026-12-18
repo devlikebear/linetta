@@ -37,6 +37,19 @@ type liveRun struct {
 	// images are the pictures attached to the message the turn answers,
 	// which linetta_add_reference_image can keep (Service.Attachment).
 	images []Image
+	// pending are steering messages the writer sent while the turn ran, in
+	// arrival order, not yet in the model's conversation. closing means the
+	// turn has decided to end, so nothing more may be queued: the panel keeps
+	// such a message and sends it as an ordinary turn afterwards.
+	pending []steerMsg
+	closing bool
+}
+
+// steerMsg is one queued steering message. ID is the panel's own nonce,
+// echoed back in agent.steered so it can tell which of its sends landed.
+type steerMsg struct {
+	ID   string
+	Text string
 }
 
 // RunStatus is one work's turn as agent.status reports it. Running false means
@@ -77,6 +90,65 @@ func (r *runRegistry) start(projectID, runID string, cancel context.CancelFunc) 
 	r.cancels[runID] = cancel
 	r.live[runID] = &liveRun{startedAt: time.Now().UnixMilli()}
 	return nil
+}
+
+// steer queues msg on the turn holding projectID. ok is false when no turn
+// holds it or the turn is already closing; the message is then not queued.
+func (r *runRegistry) steer(projectID string, msg steerMsg) (runID string, ok bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	id, held := r.byProject[projectID]
+	if !held {
+		return "", false
+	}
+	run := r.live[id]
+	if run == nil || run.closing {
+		return "", false
+	}
+	run.pending = append(run.pending, msg)
+	return id, true
+}
+
+// drain takes everything queued on runID, oldest first.
+func (r *runRegistry) drain(runID string) []steerMsg {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	run := r.live[runID]
+	if run == nil || len(run.pending) == 0 {
+		return nil
+	}
+	out := run.pending
+	run.pending = nil
+	return out
+}
+
+// closeIfIdle atomically decides the turn may end: with nothing queued it
+// marks the turn closing and reports true; with something queued it reports
+// false and the turn must go around once more.
+func (r *runRegistry) closeIfIdle(runID string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	run := r.live[runID]
+	if run == nil {
+		return true
+	}
+	if len(run.pending) > 0 {
+		return false
+	}
+	run.closing = true
+	return true
+}
+
+// markClosing marks the turn as ending for any other reason (error, cancel, wall,
+// ask card) and discards whatever was queued: the panel resends what it never
+// saw agent.steered for.
+func (r *runRegistry) markClosing(runID string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if run := r.live[runID]; run != nil {
+		run.closing = true
+		run.pending = nil
+	}
 }
 
 // attach keeps the images of the message runID answers for its tools.
@@ -186,6 +258,10 @@ func (r *runRegistry) cancel(runID string) bool {
 func (r *runRegistry) release(projectID, runID string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if run := r.live[runID]; run != nil {
+		run.closing = true
+		run.pending = nil
+	}
 	if r.byProject[projectID] == runID {
 		delete(r.byProject, projectID)
 	}

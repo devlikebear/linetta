@@ -13,6 +13,7 @@ const rpc = vi.hoisted(() => ({
   agentUndo: vi.fn(),
   agentRun: vi.fn(),
   agentCancel: vi.fn(),
+  agentSteer: vi.fn(),
   agentHistory: vi.fn(),
   agentStartFresh: vi.fn().mockResolvedValue({ ok: true }),
   settingsGet: vi.fn(),
@@ -47,7 +48,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 
 vi.mock("../../lib/rpc", () => ({
   providers: { list: rpc.providersList, updateCli: rpc.providersUpdateCli },
-  agent: { undo: rpc.agentUndo, run: rpc.agentRun, cancel: rpc.agentCancel, history: rpc.agentHistory, startFresh: rpc.agentStartFresh, prompts: rpc.agentPrompts },
+  agent: { undo: rpc.agentUndo, run: rpc.agentRun, cancel: rpc.agentCancel, steer: rpc.agentSteer, history: rpc.agentHistory, startFresh: rpc.agentStartFresh, prompts: rpc.agentPrompts },
   settings: { get: rpc.settingsGet },
   proposals: { list: rpc.proposalsList, accept: rpc.proposalsAccept },
   trial: { status: rpc.trialStatus },
@@ -2858,5 +2859,89 @@ describe("turnReviewScenes", () => {
     ]);
     expect(got.get("r1")).toEqual(["a", "b"]);
     expect(got.has("r2")).toBe(false);
+  });
+});
+
+describe("AgentPanel steering", () => {
+  function botBubbles(): HTMLElement[] {
+    return Array.from(screen.getByTestId("agent-log").querySelectorAll<HTMLElement>(".msg.bot .msg-bubble"));
+  }
+  function userBubbles(): HTMLElement[] {
+    return Array.from(screen.getByTestId("agent-log").querySelectorAll<HTMLElement>(".msg.user .msg-bubble"));
+  }
+  async function busyTurn() {
+    rpc.agentRun.mockImplementation(() => Promise.resolve({ run_id: "r1" }));
+    rpc.agentSteer.mockImplementation(() => Promise.resolve({ run_id: "r1", queued: true }));
+    await renderReady();
+    await type("써줘");
+    await pressEnter();
+  }
+
+  it("queues a message typed while busy through agent.steer, and swaps stop for send only when there is text", async () => {
+    await busyTurn();
+    expect(screen.getByTestId("agent-stop")).toBeTruthy();
+
+    await type("주인공을 여자로 바꿔줘");
+    expect(screen.queryByTestId("agent-stop")).toBeNull();
+    expect(screen.getByTestId("agent-send")).toBeTruthy();
+    await pressEnter();
+
+    expect(rpc.agentRun).toHaveBeenCalledTimes(1);
+    expect(rpc.agentSteer).toHaveBeenCalledTimes(1);
+    const [projectId, steerId, prompt] = rpc.agentSteer.mock.calls[0];
+    expect(projectId).toBe(PROJECT_ID);
+    expect(steerId).toBeTruthy();
+    expect(prompt).toBe("주인공을 여자로 바꿔줘");
+    expect(composer().value).toBe("");
+    expect(screen.getAllByTestId("agent-queued-item")[0].textContent).toContain("주인공을 여자로 바꿔줘");
+    expect(screen.getByTestId("agent-stop")).toBeTruthy();
+  });
+
+  it("moves a steer from the queue into the log and starts a new bubble for the answer", async () => {
+    await busyTurn();
+    await emit("agent-delta", { run_id: "r1", text: "앞부분" });
+    await type("방향 바꿔");
+    await pressEnter();
+    const steerId = rpc.agentSteer.mock.calls[0][1];
+
+    await emit("agent-steered", { run_id: "r1", seq: 5, steer_id: steerId, text: "방향 바꿔" });
+    expect(screen.queryByTestId("agent-queued-item")).toBeNull();
+    await emit("agent-delta", { run_id: "r1", text: "뒷부분" });
+
+    await waitFor(() => expect(botBubbles().map((b) => b.textContent)).toEqual(["앞부분", "뒷부분"]));
+    expect(userBubbles().map((b) => b.textContent)).toEqual(["써줘", "방향 바꿔"]);
+    const log = screen.getByTestId("agent-log");
+    const order = Array.from(log.querySelectorAll(".msg")).map((m) => m.textContent);
+    expect(order.indexOf("방향 바꿔")).toBeGreaterThan(order.indexOf("앞부분"));
+    expect(order.indexOf("뒷부분")).toBeGreaterThan(order.indexOf("방향 바꿔"));
+  });
+
+  it("sends a steer the engine did not take as a normal turn after the run ends", async () => {
+    await busyTurn();
+    rpc.agentSteer.mockImplementation(() => Promise.resolve({ run_id: "r1", queued: false }));
+    rpc.agentRun.mockImplementation(() => Promise.resolve({ run_id: "r2" }));
+    await type("하나");
+    await pressEnter();
+    await type("둘");
+    await pressEnter();
+
+    await emit("agent-done", { run_id: "r1", usage: { input: 1, output: 1 } });
+
+    expect(rpc.agentRun).toHaveBeenCalledTimes(2);
+    expect(rpc.agentRun.mock.calls[1][1]).toBe("하나\n\n둘");
+    expect(screen.queryByTestId("agent-queued-item")).toBeNull();
+  });
+
+  it("puts queued messages back into the composer when the turn is cancelled", async () => {
+    await busyTurn();
+    await type("취소돼도 남겨줘");
+    await pressEnter();
+    await type("쓰던 글");
+
+    await emit("agent-cancelled", { run_id: "r1" });
+
+    expect(screen.queryByTestId("agent-queued-item")).toBeNull();
+    expect(composer().value).toBe("쓰던 글\n\n취소돼도 남겨줘");
+    expect(rpc.agentRun).toHaveBeenCalledTimes(1);
   });
 });

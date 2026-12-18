@@ -238,6 +238,11 @@ func randomToken() (string, error) {
 // loopCLI is loop for a self-executing provider: one Chat call, with the
 // tools reachable over the bridge for as long as it runs.
 func (s *Service) loopCLI(ctx context.Context, st loopState) {
+	// The CLI executes its own tools inside one process this loop cannot
+	// speak into, so there is no safe point to inject a steering message at.
+	// Closed from the start, the run answers agent.steer with queued=false and
+	// the panel sends the message as an ordinary turn once this one ends.
+	s.runs.markClosing(st.runID)
 	st.written = &[]string{}
 	st.revised = &[]string{}
 	st.reviews = newTurnReviews()

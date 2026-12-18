@@ -293,6 +293,10 @@ func (c *agentController) Run(ctx context.Context, projectID, nodeID, prompt, se
 	return c.svc.Run(ctx, req)
 }
 
+func (c *agentController) Steer(ctx context.Context, projectID, steerID, prompt string) (string, bool, error) {
+	return c.svc.Steer(ctx, projectID, steerID, prompt)
+}
+
 func (c *agentController) Cancel(_ context.Context, runID string) error {
 	return c.svc.Cancel(runID)
 }
