@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.31.0 - 2026-12-19
 
 - Added: a side pane next to the manuscript. Open another scene there to
   read while you write; it stays put while you move around the outline, and
