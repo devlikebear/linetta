@@ -254,7 +254,7 @@ export interface NodeRow {
 }
 
 // Mirrors engine/internal/snapshot Snapshot struct.
-export type SnapshotReason = "manual" | "autosave" | "companion-before";
+export type SnapshotReason = "manual" | "autosave" | "companion-before" | "restore-before" | "replace-before";
 
 export interface Snapshot {
   id: string;
@@ -264,16 +264,15 @@ export interface Snapshot {
   created_at: number;
 }
 
-export interface SnapshotCompareSide {
-  id: string;
+/** One version of a scene beside its text as it stands now, as numbered
+ *  paragraphs. Mirrors snapshot.CurrentComparison. */
+export interface SnapshotCurrentComparison {
+  node_id: string;
+  snapshot_id: string;
   reason: SnapshotReason;
   created_at: number;
-  plaintext: string;
-}
-
-export interface SnapshotCompareResult {
-  left: SnapshotCompareSide;
-  right: SnapshotCompareSide;
+  before: string[];
+  after: string[];
 }
 
 // Mirrors engine/internal/entity Entity struct.
@@ -1260,6 +1259,10 @@ export interface SnapshotEntry {
   reason: SnapshotReason;
   created_at: number;
   doc_preview: string;
+  /** Reads exactly like the scene does now. */
+  same_as_current?: boolean;
+  /** The next older version already holds this text. */
+  same_as_older?: boolean;
 }
 
 export interface ExportPayload {

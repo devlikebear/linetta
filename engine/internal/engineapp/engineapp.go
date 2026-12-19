@@ -778,7 +778,7 @@ func (a *App) register(ctx context.Context, home string, st *store.Store, secret
 	s.Handle("agent.review_status", handlers.AgentReviewStatus(episodeReviews))
 	s.Handle("agent.usage", handlers.AgentUsage(agentUsage, clock))
 	s.Handle("snapshots.list_for_node", handlers.ListSnapshotsForNode(snaps))
-	s.Handle("snapshots.compare", handlers.CompareSnapshots(snaps))
+	s.Handle("snapshots.compare_current", handlers.CompareSnapshotWithCurrent(nodes, snaps))
 	s.Handle("snapshots.restore", handlers.RestoreSnapshot(nodes, snaps, clock))
 	s.Handle("export.project", handlers.ExportProject(export.Sources{
 		Projects:      projects,
