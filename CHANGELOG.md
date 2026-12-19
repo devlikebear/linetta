@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Changed: the engine now calls itself Linetta, not TARS, in the prompts it
+  gives Claude Code, Codex and Antigravity and in its prompt cache keys. The
+  first agent turns after this update may miss the provider's prompt cache
+  once.
 - Fixed: the engine's debug log no longer contains the text sent to a model or
   its answers, which could include your manuscript. It keeps only the
   provider, the status and the length.
@@ -55,10 +59,6 @@
   model-provider layer, the web fetch and search tools and the reader for old
   memory logs it took from TARS v0.77.1 now live in the engine itself; nothing
   changes for writers, and saved Codex sign-ins keep working.
-- Changed: the engine now calls itself Linetta, not TARS, in the prompts it
-  gives Claude Code, Codex and Antigravity and in its prompt cache keys. The
-  first agent turns after this update may miss the provider's prompt cache
-  once.
 - Fixed: a range such as "5~9화와 12~13화" in an agent reply was struck
   through.
 - Fixed: HTML in an agent reply, such as a line break inside a table cell
