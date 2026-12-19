@@ -1108,23 +1108,6 @@ details.sec[open] > summary { margin-bottom: 10px; }
 .save-pill.saving { color: var(--muted); }
 .save-pill.saving .d { background: var(--muted); }
 
-/* ---- Project overview / synopsis ---- */
-.project-text-edit {
-  width: 100%;
-  min-height: 126px;
-  max-height: 240px;
-  resize: vertical;
-  font-family: var(--font-serif);
-  font-size: 12.5px;
-  line-height: 1.6;
-  padding: 11px 12px;
-  border: 1px solid var(--line-soft);
-  border-radius: var(--r-sm);
-  background: var(--surface);
-  color: var(--ink-soft);
-  outline: none;
-}
-.project-text-edit:focus { border-color: var(--accent); }
 .sec-actions { display: inline-flex; align-items: center; gap: 5px; }
 .sec-actions button {
   display: inline-flex;
@@ -1144,22 +1127,6 @@ details.sec[open] > summary { margin-bottom: 10px; }
 .sec-confirm .sd { flex-basis: 100%; margin: 0; }
 .sec-actions button:disabled { opacity: 0.45; }
 
-/* ---- Mentioned entities ---- */
-.ent-row {
-  display: flex; align-items: center; gap: 10px; width: 100%;
-  padding: 8px 6px; border: 0; background: transparent; border-radius: var(--r-sm); text-align: left;
-}
-.ent-row:hover { background: var(--surface-3); }
-.ent-av {
-  width: 30px; height: 30px; border-radius: 50%; flex: none;
-  display: grid; place-items: center;
-  font-family: var(--font-serif); font-size: 14px; color: var(--on-accent);
-  background: var(--av, var(--muted));
-}
-.ent-info { flex: 1; min-width: 0; }
-.ent-name { font-size: 13.5px; color: var(--ink); font-family: var(--font-serif); }
-.ent-role { font-size: 11px; color: var(--muted); font-family: var(--font-mono); }
-.ent-kind-ic { color: var(--muted-2); }
 
 /* ---- Plot ---- */
 .plot-toggle { display: flex; align-items: center; gap: 6px; width: 100%; border: 0; background: transparent; padding: 0; font-family: var(--font-mono); font-size: 12px; color: var(--ink-soft); margin-bottom: 8px; }

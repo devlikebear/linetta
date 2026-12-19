@@ -18,6 +18,15 @@
   table scrolls on its own. The agent is also told to answer first, keep it
   short without dropping failures or open decisions, and use tables, lists
   and emoji where they help.
+- Changed: the scene details panel is split into two tabs. "This scene"
+  has the count, your direction, the plan, who appears and the plot; "Work"
+  has the overview, synopsis, writing record and length settings, which stay
+  closed until you need them. Plans, overviews and synopses read as
+  formatted text with long paragraphs broken up, and a click edits them;
+  what you wrote is not changed. Save buttons in Writer's Direction appear
+  only when there is something to save.
+- Fixed: a range such as "5~9화와 12~13화" in an agent reply was struck
+  through.
 - Fixed: HTML in an agent reply, such as a line break inside a table cell
   or a fold-out section, showed as raw tags. It is now rendered, with
   scripts, styles and remote images removed.

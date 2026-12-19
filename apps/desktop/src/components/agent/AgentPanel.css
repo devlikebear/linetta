@@ -22,96 +22,9 @@
  * shared .cmp-stream class in App.css, applied alongside .agent-log in
  * AgentPanel.tsx — no need to redeclare it here. */
 
-/* Markdown typography for a reply. Set in the UI sans rather than the prose
- * serif: a reply is read for information, and tables, lists and emoji sit
- * badly among serif Hangul. Colour marks structure (headings, markers, table
- * heads, quotes) and comes from the palette, so all four follow in both
- * themes. */
+/* A reply is set like the rest of the app, not like the manuscript. The
+ * markdown inside it is styled by Markdown.css. */
 .msg.bot .msg-bubble { font-family: var(--font-ui); line-height: 1.68; }
-.agent-md { overflow-wrap: anywhere; }
-.agent-md > :first-child { margin-top: 0; }
-.agent-md > :last-child { margin-bottom: 0; }
-.agent-md p { margin: 0 0 0.75em; }
-.agent-md h1, .agent-md h2, .agent-md h3, .agent-md h4, .agent-md h5, .agent-md h6 {
-  margin: 1.25em 0 0.45em;
-  font-weight: 650;
-  line-height: 1.35;
-  color: var(--accent-deep);
-}
-.agent-md h1 { font-size: 1.22em; }
-.agent-md h2 { font-size: 1.14em; padding-bottom: 0.3em; border-bottom: 1px solid var(--line-soft); }
-.agent-md h3 { font-size: 1.06em; }
-.agent-md h4, .agent-md h5, .agent-md h6 { font-size: 1em; color: var(--ink-soft); }
-.agent-md ul, .agent-md ol { margin: 0 0 0.75em; padding-left: 1.4em; }
-.agent-md li { margin: 0.28em 0; }
-.agent-md li::marker { color: var(--accent); }
-.agent-md ol > li::marker { font-weight: 600; font-variant-numeric: tabular-nums; }
-.agent-md li > p { margin: 0; }
-.agent-md li > ul, .agent-md li > ol { margin: 0.2em 0; }
-.agent-md .contains-task-list { padding-left: 0.2em; list-style: none; }
-.agent-md .task-list-item input { margin: 0 0.5em 0 0; accent-color: var(--accent); vertical-align: -0.1em; }
-.agent-md blockquote {
-  margin: 0 0 0.75em;
-  padding: 0.5em 0.85em;
-  border-left: 3px solid var(--accent);
-  border-radius: 0 var(--r-sm) var(--r-sm) 0;
-  background: var(--accent-tint2);
-  color: var(--ink-soft);
-}
-.agent-md blockquote > :last-child { margin-bottom: 0; }
-.agent-md hr { border: none; border-top: 1px solid var(--line); margin: 1.1em 0; }
-.agent-md strong { font-weight: 650; color: var(--ink); }
-.agent-md :is(h1, h2, h3, h4, h5, h6) strong { color: inherit; }
-.agent-md em { font-style: italic; }
-.agent-md del { color: var(--muted); }
-.agent-md mark { padding: 0.05em 0.25em; border-radius: 3px; background: var(--accent-tint); color: inherit; }
-.agent-md a { color: var(--accent-deep); text-decoration: underline; text-underline-offset: 2px; }
-.agent-md code {
-  background: var(--accent-tint);
-  border-radius: 4px;
-  padding: 0.1em 0.35em;
-  font-family: var(--font-mono);
-  font-size: 0.88em;
-}
-.agent-md pre {
-  background: var(--surface-2);
-  border-radius: var(--r-sm);
-  padding: 0.7em 0.9em;
-  overflow-x: auto;
-  margin: 0 0 0.75em;
-}
-.agent-md pre code { background: none; padding: 0; overflow-wrap: normal; }
-.agent-table {
-  margin: 0 0 0.85em;
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-  overflow-x: auto;
-}
-.agent-table table { width: 100%; border-collapse: collapse; font-size: 0.94em; line-height: 1.5; }
-/* A floor per column: below it the table scrolls, rather than breaking Hangul
- * one syllable a line. */
-.agent-table :is(th, td) {
-  min-width: 4.5em;
-  padding: 0.45em 0.7em;
-  border-bottom: 1px solid var(--line-soft);
-  text-align: left;
-  vertical-align: top;
-  word-break: keep-all;
-}
-.agent-table :is(th, td)[align="center"] { text-align: center; }
-.agent-table :is(th, td)[align="right"] { text-align: right; }
-.agent-table th { background: var(--accent-tint); color: var(--accent-deep); font-weight: 650; }
-.agent-table tbody tr:nth-child(even) { background: var(--accent-tint2); }
-.agent-table tbody tr:last-child > * { border-bottom: 0; }
-.agent-md details {
-  margin: 0 0 0.75em;
-  padding: 0.45em 0.8em;
-  border: 1px solid var(--line-soft);
-  border-radius: var(--r-sm);
-}
-.agent-md summary { color: var(--accent-deep); font-weight: 600; cursor: pointer; }
-.agent-md details[open] > summary { margin-bottom: 0.45em; }
-.agent-md details > :last-child { margin-bottom: 0; }
 
 /* One collapsed line per tool call (#95 Task 5). Left-aligned, not a chat
  * bubble like .msg — a tool line is the agent narrating its own work, not a

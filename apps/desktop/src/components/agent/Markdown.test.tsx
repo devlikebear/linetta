@@ -114,4 +114,11 @@ describe("Markdown", () => {
     expect(container.querySelectorAll(".agent-cite")).toHaveLength(1);
     expect(container.textContent).toContain("[2]");
   });
+
+  it("reads a single tilde as a range, not strikethrough", () => {
+    const { container } = render(<Markdown text="5~9화와 12~13화, ~~취소~~" />);
+
+    expect(container.textContent).toBe("5~9화와 12~13화, 취소");
+    expect(Array.from(container.querySelectorAll("del")).map((el) => el.textContent)).toEqual(["취소"]);
+  });
 });

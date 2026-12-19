@@ -84,15 +84,17 @@ export function PlotPanel({ project, nodeId, onOpenThread }: Props) {
   const renderScene = (scene: PlotScene | null | undefined, mode: "prev" | "current" | "next") => {
     if (!scene) return null;
     const editable = mode === "current";
+    const bare = scene.beats.length === 0;
+    // A neighbour without beats has nothing to show beside this scene.
+    if (mode === "prev" && bare) return null;
     const label = displayNodeLabel(language, scene.label);
     return (
       <div className={"spine-scene" + (mode === "current" ? " current" : "")}>
-        <div className="spine-label">
+        {!(mode === "next" && bare) && <div className="spine-label">
           {mode === "current"
             ? <span className="tag">{t("workspace.current")} · {label}</span>
             : <>{mode === "prev" ? t("workspace.previous") : t("workspace.next")} · {label}</>}
-        </div>
-        {scene.beats.length === 0 && !editable && <p className="sec-empty" style={{ margin: "0 0 4px" }}>{t("workspace.noBeats")}</p>}
+        </div>}
         {scene.beats.map((bt) => (
           <div className={"beat" + (editable ? "" : " dim")} key={bt.id}>
             <button type="button" className="beat-head" onClick={() => onOpenThread(bt.thread_id)}>
@@ -151,7 +153,7 @@ export function PlotPanel({ project, nodeId, onOpenThread }: Props) {
             </button>
           )
         )}
-        {mode !== "next" && <div className="spine-connector" />}
+        {mode !== "next" && !bare && <div className="spine-connector" />}
       </div>
     );
   };
@@ -164,7 +166,7 @@ export function PlotPanel({ project, nodeId, onOpenThread }: Props) {
           {t("workspace.noStorylineHint", { command: t("workspace.markSceneAsThread") })}
         </p>
       )}
-      <div className="spine" style={{ marginTop: 12 }}>
+      <div className="spine">
         {renderScene(spine?.prev, "prev")}
         {renderScene(spine?.current, "current")}
         {renderScene(spine?.next, "next")}

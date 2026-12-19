@@ -4,6 +4,10 @@ import rehypeSanitize, { defaultSchema, type Options as Schema } from "rehype-sa
 import remarkCjkFriendly from "remark-cjk-friendly";
 import remarkGfm from "remark-gfm";
 import type { AgentCitation } from "../../lib/types";
+import "./Markdown.css";
+
+// A lone ~ is a range in Korean and Japanese (5~9화, 3~4), never strikethrough.
+const GFM: [typeof remarkGfm, { singleTilde: boolean }] = [remarkGfm, { singleTilde: false }];
 
 const SCHEMA: Schema = {
   ...defaultSchema,
@@ -53,7 +57,7 @@ export function Markdown({
   return (
     <div className="agent-md">
       <ReactMarkdown
-        remarkPlugins={byNumber.size > 0 ? [remarkGfm, remarkCjkFriendly, citeRefs(new Set(byNumber.keys()))] : [remarkGfm, remarkCjkFriendly]}
+        remarkPlugins={byNumber.size > 0 ? [GFM, remarkCjkFriendly, citeRefs(new Set(byNumber.keys()))] : [GFM, remarkCjkFriendly]}
         rehypePlugins={REHYPE_PLUGINS}
         components={{
           // Wide tables scroll inside the bubble instead of stretching it.
