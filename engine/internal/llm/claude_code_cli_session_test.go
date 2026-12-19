@@ -48,7 +48,7 @@ func TestClaudeCodeCLIClientChat_WorkDirSetsTheProcessDirectory(t *testing.T) {
 	scriptPath := filepath.Join(workspace, "claude")
 	script := strings.TrimSpace(`#!/bin/sh
 printf '%s\n' "$@" > `+shellQuote(argsPath)+`
-pwd -P > `+shellQuote(pwdPath)+`
+{ pwd -W 2>/dev/null || pwd -P; } > `+shellQuote(pwdPath)+`
 printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1},"result":"hi"}'
 `) + "\n"
 	if err := os.WriteFile(scriptPath, []byte(script), 0o755); err != nil {
@@ -66,9 +66,19 @@ printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"stop_reaso
 	if err != nil {
 		t.Fatalf("read pwd: %v", err)
 	}
-	wantProject, _ := filepath.EvalSymlinks(project)
-	if got := strings.TrimSpace(string(pwd)); got != wantProject {
-		t.Fatalf("cli ran in %q, want the session directory %q", got, wantProject)
+	// Compare the directories, not their spelling: Git for Windows' sh prints
+	// C:/… (pwd -W) where Go says C:\…, and macOS temp dirs sit behind a symlink.
+	got := strings.TrimSpace(string(pwd))
+	gotInfo, err := os.Stat(got)
+	if err != nil {
+		t.Fatalf("stat the directory the cli ran in: %v", err)
+	}
+	wantInfo, err := os.Stat(project)
+	if err != nil {
+		t.Fatalf("stat session directory: %v", err)
+	}
+	if !os.SameFile(gotInfo, wantInfo) {
+		t.Fatalf("cli ran in %q, want the session directory %q", got, project)
 	}
 	args, err := os.ReadFile(argsPath)
 	if err != nil {
