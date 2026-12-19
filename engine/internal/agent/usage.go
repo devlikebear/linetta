@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/devlikebear/linetta/engine/internal/agentusage"
-	"github.com/devlikebear/tars/pkg/llm"
+	"github.com/devlikebear/linetta/engine/internal/llm"
 )
 
 // UsageRecorder keeps what each request cost (agentusage.Repo).

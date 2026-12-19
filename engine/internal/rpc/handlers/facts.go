@@ -10,7 +10,7 @@ import (
 
 	"github.com/devlikebear/linetta/engine/internal/fact"
 	"github.com/devlikebear/linetta/engine/internal/rpc"
-	tarstools "github.com/devlikebear/tars/pkg/tools"
+	"github.com/devlikebear/linetta/engine/internal/webtools"
 )
 
 const directFactSnippetRunes = 240
@@ -105,7 +105,7 @@ func CreateFactFromURL(repo *fact.Repo, now Clock, fetch factURLFetcher) rpc.Han
 }
 
 func defaultFactURLFetcher(ctx context.Context, rawURL string) (fetchedFactSource, error) {
-	tool := tarstools.NewWebFetchTool(true)
+	tool := webtools.NewWebFetchTool(true)
 	payload, err := json.Marshal(map[string]any{"url": strings.TrimSpace(rawURL), "max_chars": 4000})
 	if err != nil {
 		return fetchedFactSource{}, err

@@ -25,6 +25,10 @@
   formatted text with long paragraphs broken up, and a click edits them;
   what you wrote is not changed. Save buttons in Writer's Direction appear
   only when there is something to save.
+- Changed: the engine no longer depends on TARS, which was archived. The
+  model-provider layer, the web fetch and search tools and the reader for old
+  memory logs it took from TARS v0.77.1 now live in the engine itself; nothing
+  changes for writers, and saved Codex sign-ins keep working.
 - Fixed: a range such as "5~9화와 12~13화" in an agent reply was struck
   through.
 - Fixed: HTML in an agent reply, such as a line break inside a table cell

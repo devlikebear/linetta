@@ -18,8 +18,8 @@ import (
 	"context"
 	"sync"
 
+	"github.com/devlikebear/linetta/engine/internal/llm"
 	"github.com/devlikebear/linetta/engine/internal/provider"
-	"github.com/devlikebear/tars/pkg/llm"
 )
 
 // ScriptedTurn is one step of a canned model response: a tool call (ToolName

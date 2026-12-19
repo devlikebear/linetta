@@ -9,9 +9,9 @@ import (
 	"os"
 	"strings"
 
+	"github.com/devlikebear/linetta/engine/internal/llm"
 	"github.com/devlikebear/linetta/engine/internal/rpc"
 	"github.com/devlikebear/linetta/engine/internal/settings"
-	"github.com/devlikebear/tars/pkg/llm"
 )
 
 // Classify reduces a provider failure to a reason code the UI can translate.

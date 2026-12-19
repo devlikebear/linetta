@@ -5,7 +5,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/devlikebear/tars/pkg/llm"
+	"github.com/devlikebear/linetta/engine/internal/llm"
 )
 
 // steeringClient replays scripted responses and runs hook(n) inside the nth

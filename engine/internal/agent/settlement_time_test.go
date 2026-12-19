@@ -6,8 +6,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/devlikebear/linetta/engine/internal/llm"
 	"github.com/devlikebear/linetta/engine/internal/mcphost"
-	"github.com/devlikebear/tars/pkg/llm"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 

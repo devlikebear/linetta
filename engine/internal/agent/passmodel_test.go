@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/devlikebear/linetta/engine/internal/companion"
+	"github.com/devlikebear/linetta/engine/internal/llm"
 	"github.com/devlikebear/linetta/engine/internal/provider"
-	"github.com/devlikebear/tars/pkg/llm"
 )
 
 // passProviders is fakeProviders for a provider whose pass model is set.
