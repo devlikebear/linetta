@@ -21,7 +21,7 @@ func asideStub(t *testing.T) (bin, argsLog string) {
 	bin = filepath.Join(dir, "aside")
 	argsLog = filepath.Join(dir, "args.log")
 	script := "#!/bin/sh\nprintf '%s\\n' \"$2\" > '" + argsLog + "'\n" +
-		`echo '__TARS_ASIDE_RESULTS__{"blocked":false,"results":[{"title":"TARS","url":"https://tars.example","description":"assistant"}]}'` + "\n"
+		`echo '__LINETTA_ASIDE_RESULTS__{"blocked":false,"results":[{"title":"TARS","url":"https://tars.example","description":"assistant"}]}'` + "\n"
 	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}

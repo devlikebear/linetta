@@ -24,7 +24,7 @@ const (
 	// previous value here, is no longer served and a request naming it got
 	// 400 "not supported when using Codex with a ChatGPT account". This one
 	// was confirmed live on 2026-09-08. The models endpoint (see
-	// pkg/llm/model_lister.go) is the source of truth; a caller that can
+	// internal/llm/model_lister.go) is the source of truth; a caller that can
 	// list should prefer what it lists over this constant.
 	OpenAICodexModel    = "gpt-5.6-sol"
 	ClaudeCodeCLIModel  = "sonnet"
@@ -72,7 +72,7 @@ var kindDefaults = map[string]KindDefaults{
 		AuthModeWhenAPIKeyAbsent: "cli",
 	},
 	// antigravity-cli carries no BaseURL, Model or APIKeyEnv: the CLI holds
-	// its own Google login and talks to its own backend, so TARS never sees a
+	// its own Google login and talks to its own backend, so Linetta never sees a
 	// credential or an endpoint, and the CLI picks its own default model.
 	ProviderAntigravityCLI: {
 		AuthMode:                 "cli",

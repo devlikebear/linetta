@@ -28,9 +28,8 @@ const anthropicFallbackMaxTokens = 4096
 //
 // The current families document a 128000 ceiling, but this client shares one
 // 30-second HTTPTimeout (http_utils.go) across streaming and non-streaming
-// calls, and Ask/askFromSinglePrompt — `tars --message`, the compactor, pulse,
-// the memory hooks — never streams. Handing those paths a 128000 ceiling
-// silently converts a clean truncation into a timeout on any genuinely long
+// calls, and Ask/askFromSinglePrompt never streams. Handing that path a 128000
+// ceiling silently converts a clean truncation into a timeout on any genuinely long
 // generation. Anthropic's own guidance puts non-streaming requests around
 // 16000 for the same reason, against a far more generous SDK timeout.
 //
@@ -41,14 +40,14 @@ const anthropicDefaultMaxTokensCeiling = 16000
 // resolveAnthropicMaxTokens picks the effective output ceiling for a request.
 //
 // An explicit setting always wins, uncapped: it is the only way to reach a
-// limit TARS does not know about, and the operator asking for one has
+// limit this package does not know about, and the caller asking for one has
 // accepted its consequences. An unset tier takes the model's documented
 // ceiling, capped for the reason above; a model with no documented ceiling
 // falls back further still.
 //
 // Both construction paths (NewProvider and NewAnthropicClient) route through
-// here so the two cannot drift: external consumers of pkg/llm get the same
-// defaults as the TARS router.
+// here so the two cannot drift: whichever one a caller uses, it gets the same
+// defaults.
 func resolveAnthropicMaxTokens(model string, configured int) int {
 	if configured > 0 {
 		return configured
@@ -135,11 +134,11 @@ func anthropicThinkingBudgetForEffort(effort string) int {
 	}
 }
 
-// anthropicEffortForLevel maps TARS's provider-agnostic reasoning_effort onto
+// anthropicEffortForLevel maps the provider-agnostic reasoning_effort onto
 // Anthropic's output_config.effort ladder.
 //
-// Anthropic's lowest band is "low", so TARS's "minimal" and "low" both land
-// there — the distinction cannot be expressed. TARS normalizes "xhigh" and
+// Anthropic's lowest band is "low", so our "minimal" and "low" both land
+// there — the distinction cannot be expressed. This package normalizes "xhigh" and
 // "veryhigh" down to "high" (provider.go), so the upper bands "xhigh" and
 // "max" are unreachable from config today; widening that is a separate
 // change to the shared effort vocabulary, not to this renderer.
@@ -161,9 +160,8 @@ func anthropicEffortForLevel(effort string) string {
 // budget knob. It is the inverse of anthropicThinkingBudgetForEffort, rounded
 // up to the band whose budget covers the request.
 //
-// TARS configs never reach this: ResolveLLMTier rejects a thinking_budget on
-// an adaptive-thinking model outright. It exists for callers that build a
-// provider directly through pkg/llm and would otherwise ship a 400.
+// It exists for callers that set thinking_budget on an adaptive-thinking
+// model and would otherwise ship a 400.
 func anthropicEffortForThinkingBudget(budget int) string {
 	switch {
 	case budget <= 2048:

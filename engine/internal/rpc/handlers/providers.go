@@ -9,7 +9,7 @@ import (
 
 // ProviderService is the slice of internal/provider the RPC layer needs.
 // Declared as an interface with plain types because handlers must not link
-// tars/pkg/llm (scripts/validate-story-core-deps.sh) and the provider
+// internal/llm (scripts/validate-story-core-deps.sh) and the provider
 // package does. List hands back JSON the way MCPController.Status does.
 type ProviderService interface {
 	List(ctx context.Context) (json.RawMessage, error)

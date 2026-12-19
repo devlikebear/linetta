@@ -92,7 +92,7 @@ type ToolCall struct {
 }
 
 // ToolFunctionSchema describes one callable tool. The definition lives in
-// pkg/toolschema so that a tool registry can produce schemas without linking
+// internal/toolschema so that a tool registry can produce schemas without linking
 // the provider clients; this alias keeps llm.ToolFunctionSchema the name
 // callers use.
 type ToolFunctionSchema = toolschema.FunctionSchema
@@ -255,9 +255,9 @@ type ChatOptions struct {
 	// to materialize a Claude Code MCP config file (`{"mcpServers": {...}}`)
 	// for the duration of one Chat call and pass it via `--mcp-config`.
 	// antigravity-acp gives the same servers to its ACP session. Other
-	// providers ignore this field. Callers translate TARS' own MCPServer
+	// providers ignore this field. Callers translate their own server
 	// configuration into this provider-agnostic shape outside the llm
-	// package so internal/llm stays decoupled from internal/config.
+	// package.
 	ClaudeCodeMCPServers []ClaudeCodeMCPServer
 	// ClaudeCodePermissionMode selects the value passed to `--permission-mode`
 	// for the claude-code-cli provider. Recognized values: "auto" (default),
@@ -269,17 +269,16 @@ type ChatOptions struct {
 	// ClaudeCodeSkills, when non-empty, asks the claude-code-cli provider to
 	// materialize a session-only Claude Code plugin directory containing
 	// these skills and pass it via `--plugin-dir` for the duration of one
-	// Chat call. The skills surface as `tars-skills:<name>` in Claude Code's
+	// Chat call. The skills surface as `linetta-skills:<name>` in Claude Code's
 	// slash-command / skill registry. Other providers ignore this field.
-	// Callers translate TARS' own skill catalog into this provider-agnostic
-	// shape outside the llm package so internal/llm stays decoupled from
-	// internal/skill.
+	// Callers translate their own skill catalog into this provider-agnostic
+	// shape outside the llm package.
 	ClaudeCodeSkills []ClaudeCodeSkill
 	// ClaudeCodePermissionDeny, when non-empty, materializes a minimal Claude
 	// Code settings file (`{"permissions":{"deny":[...]}}`) for the duration
 	// of one Chat call and passes it via `--settings`. Each entry is a Claude
 	// Code permission rule string (e.g. "Bash(rm:*)", "WebFetch"). This is the
-	// only thing TARS ever writes into a Claude Code settings file: the
+	// only thing this package writes into a Claude Code settings file: the
 	// converter has no field for env / hooks / apiKeyHelper / model, so
 	// adversarial session-override input can only *tighten* what Claude Code's
 	// self-executed tools may do — it can never widen authority or smuggle
@@ -287,7 +286,7 @@ type ChatOptions struct {
 	ClaudeCodePermissionDeny []string
 	// ClaudeCodeDisableAutoMemory asks Claude Code to turn its auto-memory
 	// off for this run: CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 on the process and
-	// in the run's --settings file. TARS sets it for turns in a private
+	// in the run's --settings file. It is meant for turns in a private
 	// session. Managed settings can still win. Other providers ignore it.
 	ClaudeCodeDisableAutoMemory bool
 	// ClaudeCodeHarness enables the deterministic controls used when Claude
@@ -307,7 +306,7 @@ type ChatOptions struct {
 	// with none it refuses every request. Other providers ignore this field.
 	ClaudeCodePermissionHandler ClaudeCodePermissionHandler
 	// ClaudeCodeTurnHold, when set, lets the caller stop the claude-code-cli
-	// idle clock while the CLI waits on work the caller runs for it (a TARS
+	// idle clock while the CLI waits on work the caller runs for it (a
 	// tool served over MCP). Other providers ignore this field.
 	ClaudeCodeTurnHold *TurnHold
 	// ClaudeCodePermissionAllow are Claude Code permission rules (e.g.
@@ -319,7 +318,7 @@ type ChatOptions struct {
 	ClaudeCodePermissionAllow []string
 	// ClaudeCodeEnv are KEY=VALUE pairs added to the claude-code-cli
 	// process's environment after its own, so a repeated key takes this
-	// value. A focus pipeline uses it to point git at TARS's hooks for one
+	// value. A caller can use it to point git at its own hooks for one
 	// turn. codex-cli adds them to its process too (Codex passes them on to
 	// the commands it runs); other providers ignore this field.
 	ClaudeCodeEnv []string
@@ -402,9 +401,9 @@ type ChatResponse struct {
 	// has *already* executed on its own (currently claude-code-cli and antigravity-cli,
 	// which runs Read/Edit/Bash/Glob/etc internally and reports them as
 	// stream-json tool_use blocks). These are observation-only — callers
-	// must NOT route them through TARS' tool registry, since the work is
+	// must NOT route them through the agent's tool registry, since the work is
 	// already done and the names won't match. Message.ToolCalls retains the
-	// "model wants TARS to execute this" semantic and stays nil for
+	// "model wants Linetta to execute this" semantic and stays nil for
 	// self-executing providers.
 	ProviderExecutedTools []ToolCall
 
@@ -548,7 +547,7 @@ func NewProvider(opts ProviderOptions) (Client, error) {
 		return client.WithInheritedMCP(opts.ClaudeCodeInheritMCP).WithFileEditHook(opts.ClaudeCodeFileEditHook), nil
 	}
 	// antigravity-cli authenticates through the CLI's own Google login, so it
-	// is constructed before ResolveProviderCredential — there is no TARS-held
+	// is constructed before ResolveProviderCredential — there is no Linetta-held
 	// credential to resolve.
 	if provider == "antigravity-cli" {
 		zlog.Debug().Str("provider", provider).Msg("llm provider ready")

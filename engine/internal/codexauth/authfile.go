@@ -10,8 +10,8 @@ import (
 	"time"
 )
 
-// authFileName is what the Codex CLI calls its credential file, and what tars
-// looks for under CodexHome.
+// authFileName is what the Codex CLI calls its credential file, and what
+// internal/llm looks for under CodexHome.
 const authFileName = "auth.json"
 
 // Tokens is the credential set the issuer returns. The JSON names match the

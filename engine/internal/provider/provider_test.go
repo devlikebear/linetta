@@ -155,7 +155,7 @@ func TestResolve_rejectsUnknownIds(t *testing.T) {
 	}
 }
 
-func TestOptions_mapsEachProviderToTars(t *testing.T) {
+func TestOptions_mapsEachProviderToLLM(t *testing.T) {
 	cases := []struct {
 		name string
 		in   Resolved
@@ -349,7 +349,7 @@ func TestResolved_stringRedactsTheAPIKey(t *testing.T) {
 	}
 }
 
-// The agent writes whole scenes into tool calls, and tars' default output
+// The agent writes whole scenes into tool calls, and internal/llm's default output
 // limit (16000) cuts a multi-scene response off partway. Options raises it —
 // but only for families known to accept the higher limit, because Anthropic
 // rejects a limit above the model's own.
@@ -362,7 +362,7 @@ func TestOptions_raisesAnthropicOutputLimitForKnownFamilies(t *testing.T) {
 		{"anthropic", " Claude-Sonnet-5-5 ", 64000},
 		{"anthropic", "claude-haiku-4-5-20251001", 64000},
 		{"anthropic", "claude-opus-4-6", 64000},
-		// Not a family this build knows: tars keeps its own default.
+		// Not a family this build knows: internal/llm keeps its own default.
 		{"anthropic", "claude-3-5-haiku-latest", 0},
 		{"anthropic", "minimax-m2", 0},
 		{"anthropic", "", 0},
@@ -379,7 +379,7 @@ func TestOptions_raisesAnthropicOutputLimitForKnownFamilies(t *testing.T) {
 	}
 }
 
-// The limit has to survive tars' own resolution and reach the wire — an
+// The limit has to survive internal/llm's own resolution and reach the wire — an
 // Options field the client then ignored would change nothing.
 func TestOptions_anthropicOutputLimitReachesTheRequest(t *testing.T) {
 	var body struct {

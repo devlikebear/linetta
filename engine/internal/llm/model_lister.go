@@ -241,10 +241,10 @@ func resolveOpenAICodexModelsURL(baseURL string) string {
 	return normalized + "/codex/models"
 }
 
-// openAICodexClientVersion is what tars sends as client_version to the
+// openAICodexClientVersion is what the engine sends as client_version to the
 // ChatGPT backend's /codex/models.
 //
-// v0.37.0 sent tars' own build version, on the theory that the query names
+// tars v0.37.0 sent its own build version, on the theory that the query names
 // the caller. It does not: the backend treats it as a compatibility floor
 // and shapes the list by it. Measured against a live login on 2026-09-09
 // with the same token:
@@ -260,8 +260,8 @@ func resolveOpenAICodexModelsURL(baseURL string) string {
 //	0.153.4  -> 200, 5 models, no gpt-6.1-sol / gpt-6-sol / gpt-6-luna
 //	0.160.0  -> 200, 8 models, gpt-6.1-sol first
 //
-// And when tars is a library -- linetta's case -- buildinfo.Version is never
-// set at all, so every caller sent "dev" and got the 400. So the value must
+// And Linetta, which linked tars as a library, never had a build version set
+// there, so every call sent "dev" and got the 400. So the value must
 // be a real Codex CLI version, and a recent one: whichever CLI release was
 // last verified to list everything. Bump it when a new model the backend
 // serves to a newer CLI fails to appear here.

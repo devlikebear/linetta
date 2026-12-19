@@ -82,7 +82,7 @@ func (c *Conn) Request(ctx context.Context, request any) (json.RawMessage, error
 		return nil, ErrClosed
 	}
 	c.nextID++
-	id := "tars_req_" + strconv.FormatUint(c.nextID, 10)
+	id := "linetta_req_" + strconv.FormatUint(c.nextID, 10)
 	ch := make(chan reply, 1)
 	c.pending[id] = ch
 	c.mu.Unlock()

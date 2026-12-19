@@ -57,7 +57,7 @@ func (c Client) VerifyIncognito(ctx context.Context, check Check, timeout time.D
 	return ParseDelegated(stdout, stderr, runErr), nil
 }
 
-// delegatedOutput is the part of `aside exec --json`'s object TARS reads.
+// delegatedOutput is the part of `aside exec --json`'s object this package reads.
 // The rest is ignored, and so is a field of another shape: the format is
 // Aside's, and an answer that cannot be read is no verdict.
 type delegatedOutput struct {

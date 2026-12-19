@@ -177,7 +177,7 @@ type DrawReference struct {
 }
 
 // DrawRequest and DrawResult are Draw's plain-typed request and answer, so a
-// caller can draw without linking tars/pkg/llm.
+// caller can draw without linking internal/llm.
 type DrawRequest struct {
 	Prompt     string
 	References []DrawReference

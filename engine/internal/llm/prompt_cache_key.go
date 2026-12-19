@@ -7,8 +7,8 @@ import (
 )
 
 // promptCacheKeyPrefix names where the key came from, so a key seen in a
-// provider dashboard or log is recognizably TARS's.
-const promptCacheKeyPrefix = "tars-"
+// provider dashboard or log is recognizably Linetta's.
+const promptCacheKeyPrefix = "linetta-"
 
 // promptCacheKey turns ChatOptions.CacheKey into the prompt_cache_key value
 // OpenAI-family requests carry, or "" when the caller set none.

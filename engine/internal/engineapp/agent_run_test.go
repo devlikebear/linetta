@@ -16,7 +16,7 @@ import (
 //
 // The scripted model itself (agenttest.ScriptedTurn / agenttest.NewScriptedClientFactory)
 // lives in internal/agenttest, not here: scripts/validate-story-core-deps.sh
-// confines tars/pkg/llm to internal/provider, internal/agent and
+// confines internal/llm to internal/provider, internal/agent and
 // internal/agenttest, and this package must not import it at all — not even
 // from a _test.go file, since Go does not let one package's tests import
 // another package's test-only declarations. The scripted model is the only

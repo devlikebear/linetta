@@ -137,7 +137,7 @@ func TestParseAntigravityCLIStream_ToolStepsAreObservationalOnly(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
-	// The CLI already ran the tool. Re-dispatching it through TARS' registry
+	// The CLI already ran the tool. Re-dispatching it through the agent's tool registry
 	// would repeat the work, so Message.ToolCalls must stay empty.
 	if len(resp.Message.ToolCalls) != 0 {
 		t.Errorf("Message.ToolCalls = %#v, want empty", resp.Message.ToolCalls)
@@ -576,7 +576,7 @@ func TestNewAntigravityCLIClient_Defaults(t *testing.T) {
 }
 
 // NewProvider must route "antigravity-cli" to this client without resolving any
-// TARS-held credential — the CLI owns the Google login.
+// Linetta-held credential — the CLI owns the Google login.
 func TestNewProvider_RoutesAntigravityCLIWithoutACredential(t *testing.T) {
 	dir := t.TempDir()
 	stub := filepath.Join(dir, "agy-stub"+exeSuffix())

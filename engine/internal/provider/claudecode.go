@@ -32,16 +32,16 @@ import (
 //     permission prompt refused unless it is for one of Linetta's own tools.
 //     A caller cannot widen it — there is no option that reaches past the
 //     wrapper.
-//   - tars knows the provider as "claude-code-cli" and finds the binary
+//   - internal/llm knows the provider as "claude-code-cli" and finds the binary
 //     through CLAUDE_CODE_CLI_PATH. A desktop app opened from the Finder has
 //     a PATH without Homebrew or npm in it, so clidetect looks in the login
 //     shell and the usual install locations instead.
 
-// tarsClaudeCodeProvider is tars' name for the provider Linetta calls
+// llmClaudeCodeProvider is internal/llm's name for the provider Linetta calls
 // settings.ProviderClaudeCode.
-const tarsClaudeCodeProvider = "claude-code-cli"
+const llmClaudeCodeProvider = "claude-code-cli"
 
-// claudeCodeCLIPathEnv is where tars looks for the binary before PATH.
+// claudeCodeCLIPathEnv is where internal/llm looks for the binary before PATH.
 const claudeCodeCLIPathEnv = "CLAUDE_CODE_CLI_PATH"
 
 // claudeCodeToolPrefix is how Claude Code names a tool from the MCP server
@@ -49,9 +49,9 @@ const claudeCodeCLIPathEnv = "CLAUDE_CODE_CLI_PATH"
 const claudeCodeToolPrefix = "mcp__linetta__"
 
 // claudeCodeModels is what providers.list_models offers. The CLI has no model
-// list to ask, so tars assembles one the way its own server does: the live
+// list to ask, so this assembles one: the live
 // Anthropic list when the writer also set up an Anthropic key, the ids the
-// CLI cached in ~/.claude.json, tars' built-in catalog, and the model the
+// CLI cached in ~/.claude.json, internal/llm's built-in catalog, and the model the
 // writer already picked so it never drops out. The aliases lead — each
 // follows Anthropic's newest model of its tier. A failed live lookup is not
 // an error here: the CLI is what runs, and the rest of the list still is.
@@ -119,14 +119,14 @@ func isFile(path string) bool {
 	return err == nil && !info.IsDir()
 }
 
-// pointTarsAt makes the detected binary the one tars runs, through the
-// environment variable tars reads for it (env). Process-wide, because tars
+// pointLLMAt makes the detected binary the one internal/llm runs, through the
+// environment variable it looks in (env). Process-wide, because internal/llm
 // reads it from the environment; there is only ever one of each CLI.
 //
 // The binary's own directory also goes on PATH. An npm install is a script
 // whose first line asks env for `node`, which lives next to it — in
 // /opt/homebrew/bin, say — and is not on the PATH a Finder-launched app gets.
-func pointTarsAt(env, path string) {
+func pointLLMAt(env, path string) {
 	_ = os.Setenv(env, path)
 	dir := filepath.Dir(path)
 	current := os.Getenv("PATH")
@@ -214,12 +214,12 @@ func onlyLinettaTools(_ context.Context, req llm.ClaudeCodePermissionRequest) (l
 
 // instructionsAsPrompt moves the system message into the conversation.
 //
-// tars passes a system message to the CLI on its command line, where Windows
+// internal/llm passes a system message to the CLI on its command line, where Windows
 // allows 32,767 characters for everything and Linux 128 KB per argument — and
 // Linetta's system prompt, with the writer's memory documents, can pass
 // either. The conversation itself goes over stdin (the permission handler
-// puts tars in stream-json control mode), which has no such limit. What stays
-// on the command line is tars' own three-line preamble.
+// puts the CLI in stream-json control mode), which has no such limit. What stays
+// on the command line is internal/llm's own three-line preamble.
 func instructionsAsPrompt(messages []llm.ChatMessage) []llm.ChatMessage {
 	out := make([]llm.ChatMessage, 0, len(messages))
 	for _, m := range messages {
@@ -257,7 +257,7 @@ func (s *Source) UpdateCLI(ctx context.Context) (string, error) {
 	if path == "" {
 		return "", &rpc.ReasonError{Reason: rpc.ReasonProviderNotConfigured, Err: errors.New("claude-code: the Claude Code CLI was not found")}
 	}
-	pointTarsAt(claudeCodeCLIPathEnv, path) // its directory on PATH: an npm install asks env for node.
+	pointLLMAt(claudeCodeCLIPathEnv, path) // its directory on PATH: an npm install asks env for node.
 	defer s.cli.Forget()
 	uctx, cancel := context.WithTimeout(ctx, cliUpdateTimeout)
 	defer cancel()

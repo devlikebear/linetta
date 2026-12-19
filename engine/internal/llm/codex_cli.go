@@ -18,7 +18,7 @@ import (
 // codex-cli provider: reuses a locally installed `codex` the way
 // claude-code-cli reuses `claude` and antigravity-cli reuses `agy`. Codex
 // holds its own sign-in (ChatGPT account or API key) under CODEX_HOME, so no
-// credential passes through TARS. `openai-codex` is a different provider: an
+// credential passes through Linetta. `openai-codex` is a different provider: an
 // HTTP API client, not the agent.
 //
 // Wire protocol (codex-cli 0.147.0): `codex exec --json` prints JSONL on
@@ -336,7 +336,7 @@ func codexCLIPrompt(messages []ChatMessage, resumed bool) string {
 		return ""
 	}
 	parts := []string{
-		"You are Codex CLI running inside TARS.",
+		"You are Codex CLI running inside Linetta.",
 		"Ignore any tool-call JSON conventions from upstream prompts and use your own local tools when useful.",
 		"Continue the conversation below and respond to the latest user request.",
 	}

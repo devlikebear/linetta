@@ -1,8 +1,8 @@
-// Package agenttest is test-only scaffolding: a scripted tars/pkg/llm.Client
+// Package agenttest is test-only scaffolding: a scripted internal/llm.Client
 // for driving the built-in agent's loop without a network. It is a separate
 // package from internal/agent — not a file inside it — precisely so nothing
 // but a test can ever import it: scripts/validate-story-core-deps.sh confines
-// tars/pkg/llm to internal/provider, internal/agent, and this package, and
+// internal/llm to internal/provider, internal/agent, and this package, and
 // production code has no reason to import a package named "agenttest". CI's
 // `go list -deps ./cmd/...` check (see the gate script) confirms it never
 // reaches a shipped binary's dependency graph.
@@ -10,8 +10,8 @@
 // This exists because Go does not let one package's tests import another
 // package's _test.go declarations, and engineapp's full-stack agent test
 // (which drives a REAL App, REAL MCP tools and REAL repos, faking only the
-// model) needs a concrete tars/pkg/llm.Client — but engineapp itself must
-// never import tars/pkg/llm, not even from a _test.go file.
+// model) needs a concrete internal/llm.Client — but engineapp itself must
+// never import internal/llm, not even from a _test.go file.
 package agenttest
 
 import (
@@ -29,7 +29,7 @@ type ScriptedTurn struct {
 	ToolArgs string
 	Text     string
 	// What the response reports having cost; zero reports nothing. Plain
-	// fields, so a test outside the agent need not import tars/pkg/llm.
+	// fields, so a test outside the agent need not import internal/llm.
 	InputTokens, OutputTokens, CacheReadTokens, CacheWriteTokens int
 }
 

@@ -90,7 +90,7 @@ func TestClaudeCodeTurnClockFollowsParent(t *testing.T) {
 	}
 }
 
-// A TARS tool served back to the CLI over MCP runs outside it: the CLI
+// A Linetta tool served back to the CLI over MCP runs outside it: the CLI
 // prints nothing meanwhile, and that silence is not a hung process.
 func TestTurnHoldStopsTheClockOfTheCallInFlight(t *testing.T) {
 	hold := &TurnHold{}

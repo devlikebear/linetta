@@ -13,10 +13,10 @@ import (
 // TestCodexCLILive drives a real `codex` end to end: a fresh call, then a
 // resume of the same thread. It needs the CLI installed and signed in, and
 // skips when the binary cannot be resolved. The model must be one the
-// account serves; set TARS_CODEX_LIVE_MODEL (the account's own default may
+// account serves; set LINETTA_CODEX_LIVE_MODEL (the account's own default may
 // not be):
 //
-//	TARS_CODEX_LIVE_MODEL=gpt-5.6-luna go test -tags integration ./pkg/llm/ -run TestCodexCLILive -v
+//	LINETTA_CODEX_LIVE_MODEL=gpt-5.6-luna go test -tags integration ./internal/llm/ -run TestCodexCLILive -v
 func TestCodexCLILive(t *testing.T) {
 	if _, err := FindCodexCLIPath(); err != nil {
 		t.Skipf("codex cli not available: %v", err)
@@ -24,7 +24,7 @@ func TestCodexCLILive(t *testing.T) {
 	client, err := NewProvider(ProviderOptions{
 		Provider: "codex-cli",
 		WorkDir:  t.TempDir(),
-		Model:    strings.TrimSpace(os.Getenv("TARS_CODEX_LIVE_MODEL")),
+		Model:    strings.TrimSpace(os.Getenv("LINETTA_CODEX_LIVE_MODEL")),
 	})
 	if err != nil {
 		t.Fatalf("new provider: %v", err)

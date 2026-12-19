@@ -213,7 +213,7 @@ func persistCodexCredentialFile(path string, cred CodexCredential) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return fmt.Errorf("openai-codex create auth dir %q: %w", dir, err)
 	}
-	tmp, err := os.CreateTemp(dir, ".tars-codex-auth-*")
+	tmp, err := os.CreateTemp(dir, ".linetta-codex-auth-*")
 	if err != nil {
 		return fmt.Errorf("openai-codex create temp auth file: %w", err)
 	}

@@ -1,7 +1,7 @@
 // Package agentmemory owns the two curated documents every agent working on a
 // Linetta manuscript reads: a global writer profile and per-work notes.
 //
-// It must never import tars/pkg/llm. mcphost and storycontext import this
+// It must never import internal/llm. mcphost and storycontext import this
 // package, and scripts/validate-story-core-deps.sh forbids a model client in
 // their dependency graph.
 package agentmemory

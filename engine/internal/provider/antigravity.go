@@ -13,12 +13,12 @@ import (
 
 // The Antigravity CLI provider ("antigravity"). Like claude-code, Linetta runs
 // the writer's own `agy`, signed in with their own Google account, and agy runs
-// its own tool loop. tars drives it over the Agent Client Protocol (`agy acp`),
+// its own tool loop. internal/llm drives it over the Agent Client Protocol (`agy acp`),
 // which lets a client refuse every tool call — and that is what keeps the
 // consent sentence true:
 //
 //   - agy's built-in tools (files, shell, web search, subagents) cannot be
-//     switched off, only refused. lockedAntigravity hands tars a permission
+//     switched off, only refused. lockedAntigravity hands it a permission
 //     handler that allows only this turn's Linetta tools, and no
 //     MCP server but the agent's.
 //   - The writer's own agy settings may say "always proceed", which would skip
@@ -31,10 +31,10 @@ import (
 // A refused call ends agy's turn, usually with no reply; the agent reports that
 // as an empty reply.
 
-// tarsAntigravityProvider is tars' name for settings.ProviderAntigravity.
-const tarsAntigravityProvider = "antigravity-acp"
+// llmAntigravityProvider is internal/llm's name for settings.ProviderAntigravity.
+const llmAntigravityProvider = "antigravity-acp"
 
-// antigravityCLIPathEnv is where tars looks for agy before PATH.
+// antigravityCLIPathEnv is where internal/llm looks for agy before PATH.
 const antigravityCLIPathEnv = "AGY_CLI_PATH"
 
 // antigravitySettingsDir is the directory under ~/.gemini agy keeps its
@@ -82,7 +82,7 @@ func (s *Source) WithAntigravityDetector(detect func(context.Context) string) *S
 // Google's models only, with the writer's current pick kept so it never drops
 // out.
 func (s *Source) antigravityModels(ctx context.Context, r Resolved) ([]string, error) {
-	pointTarsAt(antigravityCLIPathEnv, r.CLIPath)
+	pointLLMAt(antigravityCLIPathEnv, r.CLIPath)
 	ids, err := listAntigravityModels(ctx)
 	if err != nil {
 		return nil, Classify(r.ID, err)
@@ -132,7 +132,7 @@ func (c lockedAntigravity) Chat(ctx context.Context, messages []llm.ChatMessage,
 		}
 		return llm.ClaudeCodePermissionDecision{Message: "Only this turn's Linetta tools are available here."}, nil
 	}
-	// tars sends the system message to agy over stdin, inside the prompt, so
+	// internal/llm sends the system message to agy over stdin, inside the prompt, so
 	// it needs no moving the way claude-code's command line does.
 	return c.inner.Chat(ctx, messages, llm.ChatOptions{
 		OnDelta:                     opts.OnDelta,

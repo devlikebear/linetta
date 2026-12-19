@@ -28,7 +28,7 @@ import (
 // the real collaborators cannot be talked into: a version row that will not
 // land.
 //
-// None of this links tars/pkg/llm into the handlers test binary — neither
+// None of this links internal/llm into the handlers test binary — neither
 // agentskills, internal/store nor internal/project does, and
 // scripts/validate-story-core-deps.sh checks ./internal/rpc/handlers with
 // `go list -test -deps` on every run.
