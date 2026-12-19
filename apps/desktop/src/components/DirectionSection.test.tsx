@@ -62,18 +62,28 @@ describe("DirectionSection", () => {
     const focusBox = await screen.findByLabelText(/Current focus/);
     fireEvent.change(focusBox, { target: { value: "New focus" } });
     mocks.setFocus.mockResolvedValue({ ...freshFocus, body: "New focus" });
-    fireEvent.click(screen.getAllByRole("button", { name: "Save" })[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(mocks.setFocus).toHaveBeenCalledWith("p", "New focus"));
 
     fireEvent.change(screen.getByLabelText(/Goal, one line/), { target: { value: "Close the distance" } });
     fireEvent.change(screen.getByLabelText(/Keep \(one per line/), { target: { value: " silence \n\n" } });
     fireEvent.change(screen.getByLabelText(/Avoid \(one per line/), { target: { value: "a confession" } });
     mocks.setSceneIntent.mockResolvedValue(savedIntent.intent);
-    fireEvent.click(screen.getAllByRole("button", { name: "Save" })[1]);
+    // The focus was saved, so its own Save is gone again.
+    fireEvent.click(await screen.findByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(mocks.setSceneIntent).toHaveBeenCalledWith(
       "n1", "Close the distance", ["silence"], ["a confession"],
     ));
+  });
+
+  it("offers Save only for a change, and says on the closed section what is set", async () => {
+    mocks.getFocus.mockResolvedValue(freshFocus);
+    mocks.getSceneIntent.mockResolvedValue(savedIntent);
+    renderSection({ collapsed: true });
+
+    expect(await screen.findByText(/misunderstanding yet · Close the distance · silence · a confession/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save", hidden: true })).toBeNull();
   });
 
   it("blocks saving and shows the reason when the focus is over the limit", async () => {
@@ -82,7 +92,7 @@ describe("DirectionSection", () => {
     fireEvent.change(focusBox, { target: { value: "a".repeat(501) } });
 
     expect(await screen.findByText("The focus must be 500 characters or fewer.")).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "Save" })[0]).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
     expect(mocks.setFocus).not.toHaveBeenCalled();
   });
 

@@ -1,5 +1,5 @@
 import { ScenePlanField } from "./ScenePlanField";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import type { CharCountBasis, NodeRow, Project, Entity, EntityKind } from "../lib/types";
 import { charCountBasisOf } from "../lib/charCount";
 import { ManuscriptPages } from "./ManuscriptPages";
@@ -14,12 +14,14 @@ import { EpisodeRuleOffer } from "./EpisodeRuleOffer";
 import { lengthRuleOf, validLengthRule } from "../lib/charCountPresets";
 import { localeForLanguage, useI18n } from "../lib/i18n";
 import type { EpisodeStatusCounts } from "../hooks/useFirstLeaf";
+import { ProseField } from "./ProseField";
 import { StatsSection } from "./StatsSection";
 import { SubmissionCheck } from "./SubmissionCheck";
 import { DirectionSection } from "./DirectionSection";
 import { useEngineEvent } from "../hooks/useEngineEvent";
 import type { McpChangedPayload } from "../hooks/useMcpChanges";
 import type { ContinuityChangedPayload } from "../lib/types";
+import "./ContextPanel.css";
 
 export type SaveStatus =
   | { kind: "idle" }
@@ -74,14 +76,14 @@ const TARGET_WORDS: Record<Project["length_target"], number> = {
 
 // Story-assist Phase 1's collapse state. Read/write failures (storage
 // disabled, quota, a non-browser test environment) are ignored — the
-// section simply falls back to open every time, which is the safer default.
+// section simply falls back to closed, where its heading still says what is set.
 const DIRECTION_COLLAPSED_KEY = "linetta:direction:collapsed";
 
 function readDirectionCollapsed(): boolean {
   try {
-    return window.localStorage.getItem(DIRECTION_COLLAPSED_KEY) === "1";
+    return window.localStorage.getItem(DIRECTION_COLLAPSED_KEY) !== "0";
   } catch {
-    return false;
+    return true;
   }
 }
 
@@ -90,6 +92,18 @@ function storeDirectionCollapsed(collapsed: boolean) {
     window.localStorage.setItem(DIRECTION_COLLAPSED_KEY, collapsed ? "1" : "0");
   } catch {
     /* benign; the collapse state just does not persist this session */
+  }
+}
+
+type ContextTab = "scene" | "work";
+const TABS: ContextTab[] = ["scene", "work"];
+const TAB_KEY = "linetta:context:tab";
+
+function readTab(): ContextTab {
+  try {
+    return window.localStorage.getItem(TAB_KEY) === "work" ? "work" : "scene";
+  } catch {
+    return "scene";
   }
 }
 
@@ -167,6 +181,24 @@ export function ContextPanel({ project, node, charCount, todayChars = null, epis
   const synopsisSaveTimer = useRef<number | null>(null);
   const [directionCollapsed, setDirectionCollapsed] = useState<boolean>(() => readDirectionCollapsed());
 
+  const [tab, setTab] = useState<ContextTab>(readTab);
+  const tabButtons = useRef<Partial<Record<ContextTab, HTMLButtonElement | null>>>({});
+  const openTab = (next: ContextTab) => {
+    setTab(next);
+    try {
+      window.localStorage.setItem(TAB_KEY, next);
+    } catch {
+      /* benign; the tab just is not remembered */
+    }
+  };
+  const onTabKeyDown = (e: KeyboardEvent) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    e.preventDefault();
+    const next: ContextTab = tab === "scene" ? "work" : "scene";
+    openTab(next);
+    tabButtons.current[next]?.focus();
+  };
+
   const toggleDirectionCollapsed = (collapsed: boolean) => {
     setDirectionCollapsed(collapsed);
     storeDirectionCollapsed(collapsed);
@@ -234,6 +266,7 @@ export function ContextPanel({ project, node, charCount, todayChars = null, epis
   const saveEpisodeTarget = (next: string) => saveEpisodeLength("episode_char_target", next);
 
   const charCountBasis = charCountBasisOf(project);
+  const basisLabel = charCountBasis === "with_spaces" ? t("workspace.charCountWithSpaces") : t("workspace.charCountWithoutSpaces");
   const [basisBusy, setBasisBusy] = useState(false);
   const saveCharCountBasis = async (next: CharCountBasis) => {
     if (next === charCountBasis) return;
@@ -284,7 +317,7 @@ export function ContextPanel({ project, node, charCount, todayChars = null, epis
   };
 
   return (
-    <aside className="panel" data-tour={tourTarget}>
+    <aside className="panel ctx-panel" data-tour={tourTarget}>
       <div className="panel-head">
         <span className="ttl">
           <span className="ic"><Book size={16} /></span>
@@ -298,10 +331,48 @@ export function ContextPanel({ project, node, charCount, todayChars = null, epis
         <span className="sub">{t(`workspace.status.${node.status}`)}</span>
       </div>
 
-      <div className="panel-scroll">
+      <div className="ctx-tabs" role="tablist" onKeyDown={onTabKeyDown}>
+        {TABS.map((id) => (
+          <button
+            key={id}
+            ref={(el) => { tabButtons.current[id] = el; }}
+            type="button"
+            role="tab"
+            id={`ctx-tab-${id}`}
+            aria-controls={`ctx-panel-${id}`}
+            aria-selected={tab === id}
+            tabIndex={tab === id ? 0 : -1}
+            onClick={() => openTab(id)}
+          >
+            {id === "scene" ? t("workspace.thisScene") : t("workspace.contextWork")}
+          </button>
+        ))}
+      </div>
+
+      {/* Both tabs stay mounted: an unsaved draft, a running save and the
+          scroll position survive a look at the other one. */}
+      <div className="panel-scroll" role="tabpanel" id="ctx-panel-scene" aria-labelledby="ctx-tab-scene" hidden={tab !== "scene"}>
+        <div className="sec">
+          <div className="stat-row">
+            <span className="stat-big">{charCount.toLocaleString(locale)}</span>
+            <span className="stat-unit">{t("workspace.charUnit")}</span>
+            <span style={{ flex: 1 }} />
+            <SaveStatusPill status={saveStatus} />
+          </div>
+          {todayChars !== null && (
+            <div className="scene-today">
+              {t("workspace.todayChars", { count: todayChars.toLocaleString(locale) })}
+            </div>
+          )}
+          {continuityOpenCount > 0 && onOpenContinuity && (
+            <button type="button" className="chip continuity-chip" data-testid="continuity-open-badge" onClick={onOpenContinuity}>
+              {t("continuity.openBadge", { count: String(continuityOpenCount) })}
+            </button>
+          )}
+        </div>
+
         {/* 작가 방향 — the writer's own current focus and this scene's intent
-            (story-assist Phase 1). First, so it is seen before anything
-            else, the same reason the story brief renders it first. */}
+            (story-assist Phase 1). Ahead of the plan, as in the story brief. */}
         <DirectionSection
           projectId={project.id}
           nodeId={node.id}
@@ -310,25 +381,66 @@ export function ContextPanel({ project, node, charCount, todayChars = null, epis
         />
         <ScenePlanField nodeId={node.id} plan={node.plan ?? ""} />
 
-        {/* 이 씬 — stats */}
+        {/* 등장 — mentioned entities */}
         <div className="sec">
-          <h4>{t("workspace.thisScene")}</h4>
+          <h4>
+            <span>{t("workspace.mentions")} <span style={{ color: "var(--muted-2)" }}>{mentionedEntities.length}</span></span>
+            {onAutoMention && (
+              <span className="sec-actions">
+                <button type="button" onClick={onAutoMention} disabled={!!autoMentionBusy}>
+                  <Search size={11} /> {autoMentionBusy
+                    ? t("workspace.scanning")
+                    : autoMentionFound > 0
+                      ? t("workspace.scanSceneFound", { count: autoMentionFound })
+                      : t("workspace.scanScene")}
+                </button>
+              </span>
+            )}
+          </h4>
+          {mentionedEntities.length === 0 && (
+            <p className="sec-empty">{t("workspace.noMentionedEntities")}</p>
+          )}
+          <div className="ent-chips">
+            {mentionedEntities.map((e) => {
+              const { color, Icon } = KIND_META[e.kind];
+              return (
+                <button
+                  key={e.id}
+                  type="button"
+                  className="ent-chip"
+                  style={{ "--av": color } as CSSProperties}
+                  onClick={() => onMentionClick(e.id)}
+                >
+                  <Icon size={13} />
+                  <span className="nm">{e.name}</span>
+                  {e.role && <span className="rl">{e.role}</span>}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* 플롯 — storylines + beats */}
+        <PlotPanel
+          project={project}
+          nodeId={node.id}
+          onOpenThread={onOpenThread}
+        />
+      </div>
+
+      <div className="panel-scroll" role="tabpanel" id="ctx-panel-work" aria-labelledby="ctx-tab-work" hidden={tab !== "work"}>
+        <div className="sec">
           <div className="stat-row">
-            <span className="stat-big">{charCount.toLocaleString(locale)}</span>
+            <span className="stat-big">{project.word_count.toLocaleString(locale)}</span>
             <span className="stat-unit">{t("workspace.charUnit")}</span>
             <span style={{ flex: 1 }} />
-            <SaveStatusPill status={saveStatus} />
+            {!isWebnovelProject && <span className="stat-unit">{pct}% / {Math.round(target / 1000)}k</span>}
           </div>
-          {continuityOpenCount > 0 && onOpenContinuity && (
-            <button type="button" className="chip" data-testid="continuity-open-badge" onClick={onOpenContinuity}>
-              {t("continuity.openBadge", { count: String(continuityOpenCount) })}
-            </button>
-          )}
-          {todayChars !== null && (
-            <div className="scene-today">
-              {t("workspace.todayChars", { count: todayChars.toLocaleString(locale) })}
+          <div className="progress">
+            <div className="progress-track">
+              <div className="progress-fill" style={{ width: `${pct}%` }} />
             </div>
-          )}
+          </div>
           {isWebnovelProject && episodeStock && (
             <div className="scene-today">
               {t("workspace.episodeStock", {
@@ -337,62 +449,124 @@ export function ContextPanel({ project, node, charCount, todayChars = null, epis
               })}
             </div>
           )}
-          <div className="progress">
-            <div className="progress-track">
-              <div className="progress-fill" style={{ width: `${pct}%` }} />
-            </div>
-            <div className="progress-meta">
-              <span>{t("workspace.totalWork", { count: project.word_count.toLocaleString(locale) })}</span>
-              {isWebnovelProject ? (
-                <span className="episode-target-meta">
-                  <span>{t("workspace.episodeTarget")}</span>
-                  <InlineEditableText
-                    value={String(episodeCharTarget)}
-                    ariaLabel={t("workspace.episodeTarget")}
-                    className="episode-target-input"
-                    onCommit={saveEpisodeTarget}
-                  />
-                  <span>{t("workspace.charUnit")}</span>
-                </span>
-              ) : (
-                <span>{pct}% / {Math.round(target / 1000)}k</span>
+          {!isWebnovelProject && (
+            <ManuscriptPages projectId={project.id} refreshKey={`${statsRefreshKey ?? ""}:${project.word_count}`} />
+          )}
+        </div>
+
+        {/* 작품 개요 — writer-authored plan/intent. */}
+        <ProseField
+          key={`overview:${project.id}`}
+          title={t("workspace.projectOverview")}
+          value={overview}
+          placeholder={t("workspace.projectOverviewPlaceholder")}
+          onChange={saveOverview}
+        />
+
+        {/* 시놉시스 — the writer's own story summary; it also feeds the MCP brief.
+            Edited by hand or written by an agent; with AI summaries on, the
+            writer's provider can rewrite it from the parts' summaries. */}
+        <ProseField
+          key={`synopsis:${project.id}`}
+          title={t("workspace.synopsis")}
+          label={t("workspace.projectSynopsis")}
+          value={synopsis}
+          placeholder={t("workspace.synopsisPlaceholder")}
+          onChange={saveSynopsis}
+          actions={
+            <>
+              {synopsisRewriteOn && (
+                <button type="button" data-testid="synopsis-rewrite" onClick={askRewriteSynopsis} disabled={synopsisBusy !== null}>
+                  {t("workspace.rewrite")}
+                </button>
               )}
+              {synopsis.trim() !== "" && (
+                <button type="button" onClick={clearSynopsis} disabled={synopsisBusy !== null}>
+                  {t("workspace.clear")}
+                </button>
+              )}
+            </>
+          }
+        >
+          {confirmRewrite && (
+            <div className="sec-confirm" role="alertdialog" data-testid="synopsis-rewrite-confirm">
+              <p className="sd">{t("workspace.rewriteSynopsisConfirm")}</p>
+              <button type="button" className="btn ghost sm" onClick={() => setConfirmRewrite(false)}>
+                {t("common.cancel")}
+              </button>
+              <button type="button" className="btn accent sm" data-testid="synopsis-rewrite-go" onClick={() => void rewriteSynopsis()}>
+                {t("workspace.rewrite")}
+              </button>
             </div>
-            {!isWebnovelProject && (
-              <ManuscriptPages projectId={project.id} refreshKey={`${statsRefreshKey ?? ""}:${project.word_count}`} />
-            )}
-            {isWebnovelProject && (
-              <div className="progress-meta episode-bounds-meta" data-testid="episode-bounds">
-                <span className="episode-target-meta">
-                  <span>{t("workspace.episodeMin")}</span>
-                  <InlineEditableText
-                    value={lengthRule.episode_char_min > 0 ? String(lengthRule.episode_char_min) : ""}
-                    ariaLabel={t("workspace.episodeMin")}
-                    className="episode-target-input"
-                    allowEmpty
-                    placeholder={t("workspace.episodeBoundNone")}
-                    onCommit={(v) => saveEpisodeLength("episode_char_min", v)}
-                  />
-                  <span>{t("workspace.charUnit")}</span>
-                </span>
-                <span className="episode-target-meta">
-                  <span>{t("workspace.episodeMax")}</span>
-                  <InlineEditableText
-                    value={lengthRule.episode_char_max > 0 ? String(lengthRule.episode_char_max) : ""}
-                    ariaLabel={t("workspace.episodeMax")}
-                    className="episode-target-input"
-                    allowEmpty
-                    placeholder={t("workspace.episodeBoundNone")}
-                    onCommit={(v) => saveEpisodeLength("episode_char_max", v)}
-                  />
-                  <span>{t("workspace.charUnit")}</span>
-                </span>
-              </div>
-            )}
-            {isWebnovelProject && lengthRangeError && (
-              <p className="char-preset-error" role="alert">{t("workspace.episodeRangeError")}</p>
-            )}
-          </div>
+          )}
+          {synopsisError && <p className="char-preset-error" role="alert">{synopsisError}</p>}
+        </ProseField>
+
+        <StatsSection
+          project={project}
+          refreshKey={statsRefreshKey}
+          episodeCharTarget={episodeCharTarget}
+        />
+
+        {/* Set once and then left alone, so it stays closed; the heading says
+            what the work has. */}
+        <details className="sec length-settings" data-testid="length-settings">
+          <summary>
+            {t("workspace.lengthSettings")}
+            <span className="sec-preview">
+              {isWebnovelProject
+                ? t("workspace.lengthSettingsPreview", {
+                    target: `${t("workspace.episodeTarget")} ${episodeCharTarget.toLocaleString(locale)}${language === "en" ? " " : ""}${t("workspace.charUnit")}`,
+                    basis: basisLabel,
+                  })
+                : basisLabel}
+            </span>
+          </summary>
+          {isWebnovelProject && (
+            <div className="progress-meta">
+              <span className="episode-target-meta">
+                <span>{t("workspace.episodeTarget")}</span>
+                <InlineEditableText
+                  value={String(episodeCharTarget)}
+                  ariaLabel={t("workspace.episodeTarget")}
+                  className="episode-target-input"
+                  onCommit={saveEpisodeTarget}
+                />
+                <span>{t("workspace.charUnit")}</span>
+              </span>
+            </div>
+          )}
+          {isWebnovelProject && (
+            <div className="progress-meta episode-bounds-meta" data-testid="episode-bounds">
+              <span className="episode-target-meta">
+                <span>{t("workspace.episodeMin")}</span>
+                <InlineEditableText
+                  value={lengthRule.episode_char_min > 0 ? String(lengthRule.episode_char_min) : ""}
+                  ariaLabel={t("workspace.episodeMin")}
+                  className="episode-target-input"
+                  allowEmpty
+                  placeholder={t("workspace.episodeBoundNone")}
+                  onCommit={(v) => saveEpisodeLength("episode_char_min", v)}
+                />
+                <span>{t("workspace.charUnit")}</span>
+              </span>
+              <span className="episode-target-meta">
+                <span>{t("workspace.episodeMax")}</span>
+                <InlineEditableText
+                  value={lengthRule.episode_char_max > 0 ? String(lengthRule.episode_char_max) : ""}
+                  ariaLabel={t("workspace.episodeMax")}
+                  className="episode-target-input"
+                  allowEmpty
+                  placeholder={t("workspace.episodeBoundNone")}
+                  onCommit={(v) => saveEpisodeLength("episode_char_max", v)}
+                />
+                <span>{t("workspace.charUnit")}</span>
+              </span>
+            </div>
+          )}
+          {isWebnovelProject && lengthRangeError && (
+            <p className="char-preset-error" role="alert">{t("workspace.episodeRangeError")}</p>
+          )}
           {isWebnovelProject && <EpisodeRuleOffer project={project} onProjectChanged={onProjectChanged} />}
           {isWebnovelProject && <CharCountPresetPicker project={project} onProjectChanged={onProjectChanged} />}
           <label className="char-basis-row">
@@ -421,114 +595,7 @@ export function ContextPanel({ project, node, charCount, todayChars = null, epis
               <span className={"switch" + (typewriter ? " on" : "")} />
             </button>
           </div>
-        </div>
-
-        {/* 작품 개요 — writer-authored plan/intent. */}
-        <div className="sec">
-          <h4>{t("workspace.projectOverview")}</h4>
-          <textarea
-            aria-label={t("workspace.projectOverview")}
-            className="project-text-edit"
-            value={overview}
-            rows={5}
-            placeholder={t("workspace.projectOverviewPlaceholder")}
-            onChange={(e) => saveOverview(e.target.value)}
-          />
-        </div>
-
-        {/* 시놉시스 — the writer's own story summary; it also feeds the MCP brief.
-            Edited by hand or written by an agent; with AI summaries on, the
-            writer's provider can rewrite it from the parts' summaries. */}
-        <div className="sec">
-          <h4>
-            <span>{t("workspace.synopsis")}</span>
-            <span className="sec-actions">
-              {synopsisRewriteOn && (
-                <button type="button" data-testid="synopsis-rewrite" onClick={askRewriteSynopsis} disabled={synopsisBusy !== null}>
-                  {t("workspace.rewrite")}
-                </button>
-              )}
-              <button type="button" onClick={clearSynopsis} disabled={synopsisBusy !== null || synopsis.trim() === ""}>
-                {t("workspace.clear")}
-              </button>
-            </span>
-          </h4>
-          {confirmRewrite && (
-            <div className="sec-confirm" role="alertdialog" data-testid="synopsis-rewrite-confirm">
-              <p className="sd">{t("workspace.rewriteSynopsisConfirm")}</p>
-              <button type="button" className="btn ghost sm" onClick={() => setConfirmRewrite(false)}>
-                {t("common.cancel")}
-              </button>
-              <button type="button" className="btn accent sm" data-testid="synopsis-rewrite-go" onClick={() => void rewriteSynopsis()}>
-                {t("workspace.rewrite")}
-              </button>
-            </div>
-          )}
-          {synopsisError && <p className="char-preset-error" role="alert">{synopsisError}</p>}
-          <textarea
-            aria-label={t("workspace.projectSynopsis")}
-            className="project-text-edit"
-            value={synopsis}
-            rows={6}
-            placeholder={t("workspace.synopsisPlaceholder")}
-            onChange={(e) => saveSynopsis(e.target.value)}
-          />
-        </div>
-
-        {/* 등장 — mentioned entities */}
-        <div className="sec">
-          <h4>
-            <span>{t("workspace.mentions")} <span style={{ color: "var(--muted-2)" }}>{mentionedEntities.length}</span></span>
-            {onAutoMention && (
-              <span className="sec-actions">
-                <button type="button" onClick={onAutoMention} disabled={!!autoMentionBusy}>
-                  <Search size={11} /> {autoMentionBusy
-                    ? t("workspace.scanning")
-                    : autoMentionFound > 0
-                      ? t("workspace.scanSceneFound", { count: autoMentionFound })
-                      : t("workspace.scanScene")}
-                </button>
-              </span>
-            )}
-          </h4>
-          {mentionedEntities.length === 0 && (
-            <p className="sec-empty">{t("workspace.noMentionedEntities")}</p>
-          )}
-          {mentionedEntities.map((e) => {
-            const meta = KIND_META[e.kind];
-            const Icon = meta.Icon;
-            return (
-              <button
-                key={e.id}
-                type="button"
-                className="ent-row"
-                onClick={() => onMentionClick(e.id)}
-              >
-                <span className="ent-av" style={{ "--av": meta.color } as React.CSSProperties}>
-                  {e.name.slice(0, 1)}
-                </span>
-                <span className="ent-info">
-                  <div className="ent-name">{e.name}</div>
-                  {e.role && <div className="ent-role">{e.role}</div>}
-                </span>
-                <span className="ent-kind-ic"><Icon size={14} /></span>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* 플롯 — storylines + beats */}
-        <PlotPanel
-          project={project}
-          nodeId={node.id}
-          onOpenThread={onOpenThread}
-        />
-
-        <StatsSection
-          project={project}
-          refreshKey={statsRefreshKey}
-          episodeCharTarget={episodeCharTarget}
-        />
+        </details>
       </div>
     </aside>
   );

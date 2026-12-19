@@ -1,0 +1,41 @@
+.prose-field-read {
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--ink);
+  cursor: text;
+}
+.prose-field-read.is-folded {
+  max-height: 15em;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(#000 70%, transparent);
+  mask-image: linear-gradient(#000 70%, transparent);
+}
+.prose-field-more {
+  margin-top: 6px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--accent-deep);
+  font-size: 12px;
+  cursor: pointer;
+}
+.prose-field-more:hover { text-decoration: underline; }
+.prose-field-edit {
+  display: block;
+  width: 100%;
+  min-height: calc(2lh + 18px);
+  max-height: 60vh;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  line-height: 1.65;
+  resize: vertical;
+  outline: none;
+  field-sizing: content;
+}
+.prose-field-edit:focus { border-color: var(--accent); }

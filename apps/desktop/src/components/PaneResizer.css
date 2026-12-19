@@ -1,0 +1,35 @@
+/* The edge between the editor and a side pane. Each handle sits mostly on the
+ * side that has no scrollbar at that edge: the rail's and the editor's
+ * scrollbars both end where their pane does, and must stay grabbable. */
+.pane-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 5;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+}
+.pane-resizer.is-rail { left: calc(var(--rail) - 2px); }
+.pane-resizer.is-right { right: calc(var(--right) - 7px); }
+.pane-resizer::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--accent);
+  opacity: 0;
+  transition: opacity .14s;
+}
+.pane-resizer.is-rail::after { left: 0; }
+.pane-resizer.is-right::after { right: 6px; }
+.pane-resizer:hover::after { opacity: .5; }
+.pane-resizer:focus-visible::after,
+.pane-resizer.is-dragging::after { opacity: 1; }
+
+/* The compact and iPad layouts turn the panes into drawers and sheets. */
+@media (max-width: 860px), (max-width: 1366px) and (any-pointer: coarse) {
+  .pane-resizer { display: none; }
+}

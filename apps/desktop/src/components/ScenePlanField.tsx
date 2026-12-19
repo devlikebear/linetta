@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { nodes as nodesApi } from "../lib/rpc";
 import { useI18n } from "../lib/i18n";
 import { rpcErrorMessage } from "../lib/rpcMessage";
+import { ProseField } from "./ProseField";
 
 /** What this scene is meant to do. It sits apart from the summary, so writing
  *  the scene never overwrites it and the plan can be held against the result. */
@@ -29,17 +30,16 @@ export function ScenePlanField({ nodeId, plan }: Readonly<{ nodeId: string; plan
   };
 
   return (
-    <details className="sec es-field" open={plan.trim() !== ""}>
-      <summary>{t("scenePlan.title")}</summary>
-      <textarea
-        rows={4}
-        aria-label={t("scenePlan.title")}
-        placeholder={t("scenePlan.placeholder")}
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        onBlur={() => void commit()}
-      />
+    <ProseField
+      // A new scene starts folded and out of editing.
+      key={nodeId}
+      title={t("scenePlan.title")}
+      value={value}
+      placeholder={t("scenePlan.placeholder")}
+      onChange={setValue}
+      onCommit={() => void commit()}
+    >
       {error != null && <p role="alert">{rpcErrorMessage(error, t)}</p>}
-    </details>
+    </ProseField>
   );
 }

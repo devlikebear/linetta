@@ -9,10 +9,31 @@
   makes it answer again. With Claude Code or Antigravity, which run their
   own tools, the message goes out as the next turn when this one ends. If
   you stop the turn or it fails, waiting messages return to the composer.
+- Added: drag the edge of the outline or the right panel to change its
+  width. The app remembers it, separately for scene details, for the agent
+  and the other wide panels, and for scene history. Double-click the edge
+  for the default width; the arrow keys work too.
+- Changed: the agent's replies are easier to read. They use the app's sans
+  font, with color on headings, list markers, quotes and tables, and a wide
+  table scrolls on its own. The agent is also told to answer first, keep it
+  short without dropping failures or open decisions, and use tables, lists
+  and emoji where they help.
+- Changed: the scene details panel is split into two tabs. "This scene"
+  has the count, your direction, the plan, who appears and the plot; "Work"
+  has the overview, synopsis, writing record and length settings, which stay
+  closed until you need them. Plans, overviews and synopses read as
+  formatted text with long paragraphs broken up, and a click edits them;
+  what you wrote is not changed. Save buttons in Writer's Direction appear
+  only when there is something to save.
 - Changed: the engine no longer depends on TARS, which was archived. The
   model-provider layer, the web fetch and search tools and the reader for old
   memory logs it took from TARS v0.77.1 now live in the engine itself; nothing
   changes for writers, and saved Codex sign-ins keep working.
+- Fixed: a range such as "5~9화와 12~13화" in an agent reply was struck
+  through.
+- Fixed: HTML in an agent reply, such as a line break inside a table cell
+  or a fold-out section, showed as raw tags. It is now rendered, with
+  scripts, styles and remote images removed.
 
 ## v1.30.0 - 2026-12-17
 
