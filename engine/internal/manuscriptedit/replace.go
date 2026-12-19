@@ -158,6 +158,16 @@ func (s *Service) PlanReplace(ctx context.Context, req ReplacePlanRequest) (Repl
 }
 
 func (s *Service) ApplyReplace(ctx context.Context, plan ReplacePlan, candidateIDs []string, now int64) (ApplyReplaceResult, error) {
+	return s.applyReplace(ctx, plan, candidateIDs, snapshot.ReasonReplaceBefore, now)
+}
+
+// ApplyReplaceByAgent is ApplyReplace for an agent's revision: the version it
+// leaves says the text is from before an AI edit.
+func (s *Service) ApplyReplaceByAgent(ctx context.Context, plan ReplacePlan, candidateIDs []string, now int64) (ApplyReplaceResult, error) {
+	return s.applyReplace(ctx, plan, candidateIDs, snapshot.ReasonCompanionBefore, now)
+}
+
+func (s *Service) applyReplace(ctx context.Context, plan ReplacePlan, candidateIDs []string, reason string, now int64) (ApplyReplaceResult, error) {
 	if s == nil || s.nodes == nil || s.snaps == nil || strings.TrimSpace(plan.ProjectID) == "" ||
 		strings.TrimSpace(plan.Query) == "" || strings.TrimSpace(plan.Replacement) == "" {
 		return ApplyReplaceResult{}, ErrInvalidPlan
@@ -235,7 +245,7 @@ func (s *Service) ApplyReplace(ctx context.Context, plan ReplacePlan, candidateI
 			})
 			continue
 		}
-		snap, err := s.snaps.Create(ctx, n.ID, *n.ContentDoc, snapshot.ReasonManual, now)
+		snap, err := s.snaps.Create(ctx, n.ID, *n.ContentDoc, reason, now)
 		if err != nil {
 			result.Failures = append(result.Failures, ApplyFailure{
 				CandidateID: c.ID,

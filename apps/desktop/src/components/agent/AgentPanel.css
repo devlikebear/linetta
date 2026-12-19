@@ -573,3 +573,14 @@
 .agent-queued-item { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px; border-radius: var(--r-sm); background: var(--surface-2); color: var(--muted); font-size: 12.5px; line-height: 1.45; }
 .agent-queued-text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
 .agent-queued-label { font-size: 11px; color: var(--muted-2); }
+
+/* What a reply changed in the manuscript, opened beside it. */
+.agent-changes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.agent-changes button {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%;
+  padding: 5px 10px; border: 1px solid var(--line); border-radius: var(--r-sm);
+  background: var(--surface); color: var(--ink-soft); font-size: 12px;
+}
+.agent-changes button:hover { border-color: var(--accent); color: var(--accent-deep); }
+.agent-changes button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-changes-more { color: var(--muted); font-size: 12px; }

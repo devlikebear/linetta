@@ -103,10 +103,13 @@ interface Props {
   /** Fired once the editor has finished opening (autofocus included) and the
    *  handle can be used, e.g. to reveal a passage in a scene opened for it. */
   onReady?: () => void;
+  /** Shows the document without letting it be edited, focused or saved. Read
+   *  once, when the editor opens. */
+  readOnly?: boolean;
 }
 
 export const TiptapEditor = forwardRef<TiptapHandle, Props>(function TiptapEditor(
-  { initialDoc, onChange, onCharCount, charCountBasis = DEFAULT_CHAR_COUNT_BASIS, typewriter, onManualSave, extensions, onMentionDoubleClick, focus, onSelectionContextMenu, contentErrorNotice, placeholder, onReady },
+  { initialDoc, onChange, onCharCount, charCountBasis = DEFAULT_CHAR_COUNT_BASIS, typewriter, onManualSave, extensions, onMentionDoubleClick, focus, onSelectionContextMenu, contentErrorNotice, placeholder, onReady, readOnly = false },
   ref,
 ) {
   // Stable reference for the initial doc to avoid resetting on every render.
@@ -147,6 +150,7 @@ export const TiptapEditor = forwardRef<TiptapHandle, Props>(function TiptapEdito
         FocusExtension.configure({ enabled: !!focus }),
       ],
       content: initialDoc,
+      editable: !readOnly,
       onBeforeCreate: ({ editor }) => {
         const unread = !readsWithSchema(editor.schema, initialDoc);
         unreadDocRef.current = unread ? initialDoc : null;
@@ -154,7 +158,7 @@ export const TiptapEditor = forwardRef<TiptapHandle, Props>(function TiptapEdito
       },
       // On touch, focusing raises the on-screen keyboard over a scene the
       // writer has only just opened; let them tap in when they want to type.
-      autofocus: isTouchPrimary() ? false : "end",
+      autofocus: readOnly || isTouchPrimary() ? false : "end",
       editorProps: {
         // Apply the global design-system prose typography to the editable area
         // so the real Tiptap surface matches the redesign's `.prose` styling.
@@ -211,7 +215,7 @@ export const TiptapEditor = forwardRef<TiptapHandle, Props>(function TiptapEdito
 
   // Cmd+S → manual save (intercept before browser save dialog).
   useEffect(() => {
-    if (!editor) return;
+    if (!editor || readOnly) return;
     const handler = (e: KeyboardEvent) => {
       const isMac = navigator.platform.toLowerCase().includes("mac");
       const isSave = (isMac ? e.metaKey : e.ctrlKey) && e.key.toLowerCase() === "s";
@@ -222,7 +226,7 @@ export const TiptapEditor = forwardRef<TiptapHandle, Props>(function TiptapEdito
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [editor, onManualSave]);
+  }, [editor, onManualSave, readOnly]);
 
   // Ready once Tiptap has run its autofocus ("create"), which comes a tick
   // after mount: a passage revealed before that would have its cursor and
@@ -362,6 +366,7 @@ export const TiptapEditor = forwardRef<TiptapHandle, Props>(function TiptapEdito
   // padding) should focus the editor — otherwise the writer can't tell where
   // the editable area starts.
   const onWrapMouseDown = (e: React.MouseEvent) => {
+    if (readOnly) return;
     if ((e.target as HTMLElement).closest(".ProseMirror")) return;
     e.preventDefault(); // keep focus from jumping to the wrap itself
     editor?.commands.focus("end");

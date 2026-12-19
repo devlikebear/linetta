@@ -128,8 +128,11 @@ app stays open; only the last eight are held, in memory, and none survive a
 restart. A scene the agent wrote can be reverted the same way from its tool
 line (the panel offers undo whenever a line carries a `batch_id` or a
 `snapshot_id`). Linetta also snapshots the scene before every agent write and
-keeps that version indefinitely, so you can put the old text back from the
-scene's **Previous versions** sheet.
+keeps that version indefinitely. Under a reply that changed a scene, a **View
+changes** button opens the text from before that reply next to the text now,
+with the changed words marked; you can jump to each change or restore the old
+version from there. The same view is the **Changes** tab of the side pane,
+which also lists every other version of the open scene.
 
 To ask about a passage, select it in the editor and choose **Ask the agent**
 from the selection menu. The agent panel opens with the selected paragraphs
@@ -888,7 +891,7 @@ Important data includes:
 - `vault-key`: on Linux only, the Linetta Works sync recovery key, readable only by your user (elsewhere it is in the OS secure store);
 - `vault-incoming/`: sealed pieces of a Linetta Works sync download in progress, removed when it finishes.
 
-Manual and agent-write snapshots are retained indefinitely. Autosave snapshots are thinned over time, from every save during the first day to daily snapshots after 30 days.
+Manual and agent-write snapshots, and those from before a restore or a batch replace, are retained indefinitely. Autosave snapshots are thinned over time, from every save during the first day to daily snapshots after 30 days.
 
 ## Frequently asked questions
 

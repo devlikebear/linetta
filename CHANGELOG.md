@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+- Added: a side pane next to the manuscript. Open another scene there to
+  read while you write; it stays put while you move around the outline, and
+  it is read-only, so you always know where you are typing. Open it from the
+  toolbar, or with "Open beside" in a scene's outline menu. Drag its edge to
+  resize it, double-click for half and half.
+- Added: see what the agent changed. When a reply edits a scene, a button
+  under it opens the scene's text from before that reply next to the text
+  now, paragraph by paragraph with the changed words marked. Step through
+  the changes, jump to any of them in the manuscript, or go back to the old
+  version.
+- Changed: version history moved into the same side pane, as "Changes". It
+  always compares a version with the manuscript as it is now, opens on the
+  newest one that differs, and is in each scene's outline menu. Versions say
+  why they were kept: new ones from before an AI edit, a restore or a batch
+  replace are no longer listed as manual saves.
+- Fixed: a scene's text is kept as a version when you first edit it after
+  opening it. Before, an autosave version needed two idle minutes in the same
+  scene, so most sessions left none.
+- Fixed: restoring a version could lose what you had typed in the last
+  moment, and could switch the editor to another scene if you had moved on.
+
 - Added: you can keep talking while the agent works. Send a message while
   it is thinking or using tools and it waits above the composer, then
   reaches the agent at its next step, so it can change course without

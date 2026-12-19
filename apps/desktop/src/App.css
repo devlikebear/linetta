@@ -759,7 +759,21 @@ a.btn { text-decoration: none; }
 .ws-body.rail-collapsed { --rail: 52px; }
 .ws-body.right-wide { --right: 420px; }
 .ws-body.right-xwide { --right: 468px; }
-.ws-body.right-history { --right: clamp(520px, 54vw, 760px); }
+/* The side pane, on windows wide enough to be split (Workspace adds the class
+   on the desktop tier only). It shares the manuscript's room by --side, and a
+   right-hand panel keeps its own column beyond it. */
+@media (min-width: 861px) {
+  .ws-body.side-split { grid-template-columns: var(--rail, 256px) minmax(0, var(--side-main, 50fr)) minmax(0, var(--side, 50fr)); }
+  .ws-body.side-split.with-right { grid-template-columns: var(--rail, 256px) minmax(0, var(--side-main, 50fr)) minmax(0, var(--side, 50fr)) var(--right, 340px); }
+}
+/* Too narrow for three: the side pane takes the panel's place, and closing it
+   brings the panel back. Narrower still, panels are sheets (below). */
+@media (min-width: 861px) and (max-width: 1359px) {
+  .ws-body.side-split.with-right { grid-template-columns: var(--rail, 256px) minmax(0, 1fr) var(--right, 340px); }
+  .ws-body.side-split.with-right > .side-pane { grid-column: 3; grid-row: 1; }
+  .ws-body.side-split.with-right > .side-pane ~ * { grid-column: 3; grid-row: 1; visibility: hidden; }
+  .ws-body.side-split.with-right > .side-pane > .side-pane-resizer { display: none; }
+}
 
 /* ---- Outline rail ---- */
 .rail {
@@ -1902,8 +1916,7 @@ details.sec[open] > summary { margin-bottom: 10px; }
   .ws-body,
   .ws-body.rail-collapsed,
   .ws-body.right-wide,
-  .ws-body.right-xwide,
-  .ws-body.right-history {
+  .ws-body.right-xwide {
     display: grid;
     grid-template-columns: 1fr;
     --rail: 0px;
@@ -1995,6 +2008,10 @@ details.sec[open] > summary { margin-bottom: 10px; }
     box-shadow: var(--shadow-lg);
   }
 
+  /* Over whichever panel it was opened from. */
+  .workspace .side-pane { z-index: 37; }
+  .workspace .side-pane-resizer { display: none; }
+
   .workspace .panel-head {
     padding: 12px 14px;
   }
@@ -2048,8 +2065,7 @@ details.sec[open] > summary { margin-bottom: 10px; }
   .ws-body,
   .ws-body.rail-collapsed,
   .ws-body.right-wide,
-  .ws-body.right-xwide,
-  .ws-body.right-history {
+  .ws-body.right-xwide {
     grid-template-columns: var(--rail) minmax(0, 1fr) var(--right);
     --rail: 264px;
     --right: 0px;

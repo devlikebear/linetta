@@ -279,7 +279,10 @@ type toolResult struct {
 	IsError    bool
 	BatchID    string
 	SnapshotID string
-	NodeIDs    []string
+	// SnapshotIDs is the pre-write version of each scene the call changed,
+	// by node id, for the panel's before/after view.
+	SnapshotIDs map[string]string
+	NodeIDs     []string
 	// RequestID is the illustration request linetta_request_illustration
 	// left, so the panel can put the writer's approval card under the line.
 	RequestID string
@@ -322,6 +325,9 @@ func (s *toolSession) call(ctx context.Context, runID, name, arguments string) t
 	out := toolResult{IsError: res.IsError}
 	out.Text, out.Truncated = capText(textOf(res))
 	out.BatchID, out.SnapshotID, out.NodeIDs, out.RequestID = writeMetadata(res)
+	if !res.IsError {
+		out.SnapshotIDs = sceneSnapshots(res)
+	}
 	if name == citeToolName && !res.IsError {
 		out.Citations = citationsOf(res)
 	}
@@ -417,9 +423,10 @@ func clearOldToolResults(msgs []llm.ChatMessage) {
 // "undo this" without the loop knowing which tools are writes.
 //
 // snapshot_id is read the same way undo_batch_id is: linetta_apply_story_ops
-// (an outline batch) sets undo_batch_id, while linetta_write_scene and
-// linetta_revise_scene set snapshot_id instead — a tool call carries at most
-// one of the two, never both (#112).
+// (an outline batch) sets undo_batch_id, while linetta_write_scene sets
+// snapshot_id instead — a tool call carries at most one of the two, never both
+// (#112). linetta_revise_scene can touch many scenes, so it reports
+// snapshot_ids, which sceneSnapshots reads.
 //
 // request_id is linetta_request_illustration's: not something to undo, but
 // a picture waiting for the writer's approval on a card under the line.
@@ -446,4 +453,34 @@ func writeMetadata(res *mcp.CallToolResult) (batchID, snapshotID string, nodeIDs
 		nodes = []string{meta.NodeID}
 	}
 	return meta.UndoBatchID, meta.SnapshotID, nodes, meta.RequestID
+}
+
+// sceneSnapshots maps each scene a write changed to the version saved just
+// before it: linetta_revise_scene's snapshot_ids, or linetta_write_scene's one
+// node_id and snapshot_id. A checkpoint changes nothing, and reports the same
+// two fields, so it is told apart by content_version, which only a write has.
+func sceneSnapshots(res *mcp.CallToolResult) map[string]string {
+	if res.StructuredContent == nil {
+		return nil
+	}
+	raw, err := json.Marshal(res.StructuredContent)
+	if err != nil {
+		return nil
+	}
+	var meta struct {
+		NodeID         string            `json:"node_id"`
+		SnapshotID     string            `json:"snapshot_id"`
+		ContentVersion *int              `json:"content_version"`
+		SnapshotIDs    map[string]string `json:"snapshot_ids"`
+	}
+	if err := json.Unmarshal(raw, &meta); err != nil {
+		return nil
+	}
+	if len(meta.SnapshotIDs) > 0 {
+		return meta.SnapshotIDs
+	}
+	if meta.NodeID != "" && meta.SnapshotID != "" && meta.ContentVersion != nil {
+		return map[string]string{meta.NodeID: meta.SnapshotID}
+	}
+	return nil
 }

@@ -17,7 +17,7 @@ describe("Workspace agent panel wiring", () => {
     expect(src).toContain("<AgentPanel");
     // ContextPanel is the else-fallback; the agent panel must be checked
     // before it or it can never win the slot.
-    expect(src.indexOf("<AgentPanel")).toBeLessThan(src.indexOf('sizeClass === "desktop"'));
+    expect(src.indexOf("<AgentPanel")).toBeLessThan(src.indexOf(') : sizeClass === "desktop"'));
     // The three assertions above still pass under a wrong-flag swap (e.g.
     // contextualEditOpen for agentOpen) — none of them names the guard
     // itself. Pin the guard — including agent_available's gate — and the
