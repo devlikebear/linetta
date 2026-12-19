@@ -34,7 +34,7 @@ func antigravitySource(t *testing.T, cliPath string) (*Source, *settings.Store, 
 	}); err != nil {
 		t.Fatal(err)
 	}
-	// Client points tars at the binary, process-wide: put both back.
+	// Client points internal/llm at the binary, process-wide: put both back.
 	t.Setenv(antigravityCLIPathEnv, "")
 	t.Setenv("PATH", os.Getenv("PATH"))
 	return src, st, rec, &built
@@ -77,7 +77,7 @@ func TestAntigravity_isConfiguredByTheBinaryAlone(t *testing.T) {
 	}
 }
 
-func TestAntigravity_mapsToTarsWithASettingsDirOfItsOwn(t *testing.T) {
+func TestAntigravity_mapsToLLMWithASettingsDirOfItsOwn(t *testing.T) {
 	agy := fakeAgy(t)
 	src, _, _, built := antigravitySource(t, agy)
 	if _, _, err := src.Client(context.Background(), ""); err != nil {

@@ -9,6 +9,9 @@ import (
 	"strings"
 )
 
+// The env var and the keychain service keep their tars names: people may have
+// the variable set, and a Codex login already stored under the service name
+// would be lost.
 const (
 	codexRefreshTokenStorageModeEnv  = "TARS_OPENAI_CODEX_REFRESH_TOKEN_STORAGE"
 	codexRefreshTokenStorageAuto     = "auto"

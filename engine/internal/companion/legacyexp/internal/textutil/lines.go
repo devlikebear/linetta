@@ -9,7 +9,7 @@ import (
 
 // EachLine calls fn with every line of r, without its line ending, however
 // long the line is. bufio.Scanner stops at 64KB by default and fails the
-// whole read with "token too long"; a file TARS appends to (a transcript, a
+// whole read with "token too long"; an append-only file (a transcript, a
 // ledger, a JSONL store) has no such limit on what one record holds, so its
 // readers use this instead. A last line with no newline is delivered like
 // any other. Empty lines are delivered too — skipping them is the caller's

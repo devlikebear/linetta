@@ -29,7 +29,7 @@ const (
 
 // HistoryMessage is the Linetta-owned companion transcript row used for UI
 // restoration and scene/project filtering. It intentionally carries metadata
-// that TARS session.Message cannot store.
+// that the model-replay transcript cannot store.
 type HistoryMessage struct {
 	ID        string
 	ProjectID string

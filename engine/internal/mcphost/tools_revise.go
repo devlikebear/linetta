@@ -120,7 +120,7 @@ func (d ToolDeps) reviseScene(ctx context.Context, _ *mcp.CallToolRequest, in re
 		return nil, out, nil
 	}
 
-	result, err := d.ManuscriptEdit.ApplyReplace(ctx, plan, candidateIDs, d.now())
+	result, err := d.ManuscriptEdit.ApplyReplaceByAgent(ctx, plan, candidateIDs, d.now())
 	if err != nil {
 		return toolErr("could not apply the revision: %v", err), reviseSceneOutput{}, nil
 	}

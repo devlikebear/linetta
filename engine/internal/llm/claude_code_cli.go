@@ -49,13 +49,13 @@ var claudeCodeCLIPerfEnv = []struct{ key, value string }{
 
 // ClaudeCodeCLIClient drives a locally installed `claude` CLI rather than an
 // HTTP endpoint. It runs its own tool loop under its own permission policy,
-// so TARS observes what it executed instead of executing tools for it.
+// so Linetta observes what it executed instead of executing tools for it.
 type ClaudeCodeCLIClient struct {
 	cliPath string
 	workDir string
 	model   string
 	// inheritMCP lets a call load the MCP servers Claude Code is configured
-	// with outside TARS (see ProviderOptions.ClaudeCodeInheritMCP).
+	// with outside Linetta (see ProviderOptions.ClaudeCodeInheritMCP).
 	inheritMCP bool
 	// fileEditHook is the command of a PreToolUse hook on Bash that refuses
 	// file edits made through the shell (see WithFileEditHook).
@@ -65,7 +65,7 @@ type ClaudeCodeCLIClient struct {
 // WithFileEditHook returns a copy of the client whose calls that can use
 // the CLI's file tools run command as a PreToolUse hook on Bash. The
 // command reads Claude Code's hook JSON on stdin and exits 2 with a reason
-// on stderr to refuse a shell file edit (`tars claude-hook bash`). An empty
+// on stderr to refuse a shell file edit. An empty
 // command adds no hook.
 func (c *ClaudeCodeCLIClient) WithFileEditHook(command string) *ClaudeCodeCLIClient {
 	if c == nil {
@@ -77,7 +77,7 @@ func (c *ClaudeCodeCLIClient) WithFileEditHook(command string) *ClaudeCodeCLICli
 }
 
 // WithInheritedMCP returns a copy of the client whose calls also load the
-// MCP servers Claude Code is configured with outside TARS when inherit is
+// MCP servers Claude Code is configured with outside Linetta when inherit is
 // true. A client made by NewClaudeCodeCLIClient loads only the servers a
 // call names.
 func (c *ClaudeCodeCLIClient) WithInheritedMCP(inherit bool) *ClaudeCodeCLIClient {
@@ -316,8 +316,8 @@ func (c *ClaudeCodeCLIClient) callArgs(messages []ChatMessage, opts ChatOptions)
 	// Without this flag the CLI also loads every MCP server its user has
 	// configured for their own work: user and project scope, plugins, and
 	// the connectors of their claude.ai account (mail, calendar, drive). A
-	// TARS run is not that person at their terminal, and some runs have
-	// nobody watching, so only the servers TARS named are loaded.
+	// Linetta run is not that person at their terminal, and some runs have
+	// nobody watching, so only the servers Linetta named are loaded.
 	if !c.inheritMCP && !slices.Contains(args, "--strict-mcp-config") {
 		args = append(args, "--strict-mcp-config")
 	}
@@ -727,7 +727,7 @@ func (s *claudeCodeStreamState) response() ChatResponse {
 			Role: "assistant",
 			// Claude Code self-executed any tool_use blocks inside its own
 			// subprocess; surfacing them as Message.ToolCalls would make the
-			// agent loop re-dispatch them through TARS' registry. The audit
+			// agent loop re-dispatch them through the agent's tool registry. The audit
 			// trail lives on ProviderExecutedTools (below).
 			Content:   content,
 			ToolCalls: nil,
@@ -749,7 +749,7 @@ func (s *claudeCodeStreamState) response() ChatResponse {
 // 5 of 6 runs (4 of 6 with --append-system-prompt); with it, Read/Edit/Grep
 // in 6 of 6 and no Bash file writes or cd prefixes.
 const claudeCodeFileToolGuidance = "For files, use Claude Code's own tools: Read to read, Edit or Write to change, Grep and Glob to search. " +
-	"Do not read with cat/head/sed or write with heredocs, sed, echo redirects or python/perl scripts; edits made that way are fragile and invisible to TARS. " +
+	"Do not read with cat/head/sed or write with heredocs, sed, echo redirects or python/perl scripts; edits made that way are fragile and invisible to Linetta. " +
 	"Run Bash only for builds, tests, git and other commands. " +
 	"Your working directory is already the project folder, so do not start commands with cd into it."
 
@@ -773,7 +773,7 @@ func claudeCodeHasFileTools(harness *ClaudeCodeHarnessOptions) bool {
 
 func buildClaudeCodeCLISystemPrompt(messages []ChatMessage, fileTools bool) string {
 	parts := []string{
-		"You are Claude Code running inside TARS.",
+		"You are Claude Code running inside Linetta.",
 		"Ignore any tool-call JSON conventions from upstream prompts and use Claude Code's own local tools when useful.",
 		"Return the final answer as plain text.",
 	}
@@ -924,7 +924,7 @@ func writeClaudeCodeMCPConfigFile(servers []ClaudeCodeMCPServer) (string, func()
 	if err != nil {
 		return "", func() {}, fmt.Errorf("encode mcp config: %w", err)
 	}
-	f, err := os.CreateTemp("", "tars-claude-mcp-*.json")
+	f, err := os.CreateTemp("", "linetta-claude-mcp-*.json")
 	if err != nil {
 		return "", func() {}, fmt.Errorf("create temp file: %w", err)
 	}
@@ -971,12 +971,11 @@ func writeClaudeCodeSettingsFile(deny, allow []string, disableAutoMemory ...bool
 // arbitrary-binary threat model a schema-level guarantee rather than a
 // runtime filter.
 //
-// The two lists have different sources and different trust. deny comes from
-// session overrides, which a repository's .tars files can supply, and from
-// the server's own guards, and can only tighten what Claude Code's
-// self-executed tools may do. allow widens it, so it must come only from the person's own "always allow" choices in
-// TARS' store (ChatOptions.ClaudeCodePermissionAllow); Claude Code applies
-// deny before allow.
+// The two lists need different trust. deny can only tighten what Claude
+// Code's self-executed tools may do. allow widens it, so it must come only
+// from the person's own "always allow" choices
+// (ChatOptions.ClaudeCodePermissionAllow), never from settings a repository
+// can carry; Claude Code applies deny before allow.
 //
 // Entries are trimmed; blank entries are dropped and duplicates are removed
 // while preserving first-seen order so the emitted document is stable. An
@@ -1033,7 +1032,7 @@ func writeClaudeCodeSettings(s claudeCodeSettings) (string, func(), error) {
 	if err != nil {
 		return "", func() {}, fmt.Errorf("encode settings: %w", err)
 	}
-	f, err := os.CreateTemp("", "tars-claude-settings-*.json")
+	f, err := os.CreateTemp("", "linetta-claude-settings-*.json")
 	if err != nil {
 		return "", func() {}, fmt.Errorf("create temp file: %w", err)
 	}
@@ -1051,7 +1050,7 @@ func writeClaudeCodeSettings(s claudeCodeSettings) (string, func(), error) {
 	return path, cleanup, nil
 }
 
-// claudeCodeSkillDirName sanitizes a TARS skill name into a Claude Code
+// claudeCodeSkillDirName sanitizes a skill name into a Claude Code
 // plugin skill directory name: lowercase, only [a-z0-9-], collapsed dashes,
 // trimmed. Returns "" when nothing usable remains so the caller can skip the
 // entry rather than emit a malformed directory.
@@ -1080,11 +1079,11 @@ func claudeCodeSkillDirName(name string) string {
 //
 // Layout (verified against claude 2.1.142):
 //
-//	<tmp>/.claude-plugin/plugin.json     {"name":"tars-skills",...}
+//	<tmp>/.claude-plugin/plugin.json     {"name":"linetta-skills",...}
 //	<tmp>/skills/<dir>/SKILL.md          frontmatter(name,description) + body
 //
 // Claude Code loads this as a session-only plugin; the skills surface as
-// `tars-skills:<name>` in its slash-command / skill registry. Names that
+// `linetta-skills:<name>` in its slash-command / skill registry. Names that
 // sanitize to empty, or collide after sanitization, are skipped (first writer
 // wins) so we never emit a broken plugin.
 func writeClaudeCodeSkillsPluginDir(skills []ClaudeCodeSkill) (string, func(), error) {
@@ -1120,7 +1119,7 @@ func writeClaudeCodeSkillsPluginDir(skills []ClaudeCodeSkill) (string, func(), e
 		return "", func() {}, nil
 	}
 
-	root, err := os.MkdirTemp("", "tars-claude-skills-*")
+	root, err := os.MkdirTemp("", "linetta-claude-skills-*")
 	if err != nil {
 		return "", func() {}, fmt.Errorf("create temp dir: %w", err)
 	}
@@ -1132,9 +1131,9 @@ func writeClaudeCodeSkillsPluginDir(skills []ClaudeCodeSkill) (string, func(), e
 		return "", func() {}, fmt.Errorf("mkdir manifest: %w", err)
 	}
 	manifest := map[string]any{
-		"name":        "tars-skills",
+		"name":        "linetta-skills",
 		"version":     "0.0.1",
-		"description": "TARS session skill catalog (ephemeral, regenerated per call)",
+		"description": "Linetta session skill catalog (ephemeral, regenerated per call)",
 	}
 	manifestBytes, err := json.Marshal(manifest)
 	if err != nil {
@@ -1225,7 +1224,7 @@ func buildClaudeCodeCLIPrompt(messages []ChatMessage) string {
 
 // extractClaudeCodeAssistantBlocks splits an assistant stream-json event into
 // its concatenated text and any tool_use blocks. tool_use input is preserved
-// as a JSON-encoded argument string so TARS callers can route it the same way
+// as a JSON-encoded argument string so callers can route it the same way
 // they handle ToolCall.Arguments from other providers.
 func extractClaudeCodeAssistantBlocks(payload map[string]any) (string, []ToolCall) {
 	message, ok := payload["message"].(map[string]any)

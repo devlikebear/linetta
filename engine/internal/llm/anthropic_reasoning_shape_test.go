@@ -180,9 +180,8 @@ func TestAnthropicRequest_EffortNoneOmittedWhereThinkingCannotBeDisabled(t *test
 }
 
 func TestAnthropicRequest_ThinkingBudgetOnAdaptiveModelBecomesEffort(t *testing.T) {
-	// TARS configs cannot reach this — ResolveLLMTier rejects the pairing —
-	// but a caller building a provider directly through pkg/llm can, and it
-	// must not ship a 400.
+	// A caller can pair a thinking_budget with an adaptive model, and it must
+	// not ship a 400.
 	cases := []struct {
 		budget     int
 		wantEffort string

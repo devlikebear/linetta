@@ -10,7 +10,7 @@ import (
 // The sentence-pattern code below is copied from engine/internal/style
 // (patterns.go: sentencePattern, isParallelContrast, endsPast, opensOnTopic,
 // balanced, isDialogue; check.go: Sentences) so this package need not import
-// internal/style, which pulls in tars and net/http. Keep the two in step.
+// internal/style, which pulls in internal/webtools and net/http. Keep the two in step.
 
 var (
 	// "~가 아니라 ~였다".

@@ -415,8 +415,11 @@ type toolPayload struct {
 	// SnapshotID is the pre-write snapshot a scene write or revise left
 	// behind, offered by the panel the same way BatchID is — the two are
 	// never both set for one call (#112).
-	SnapshotID string   `json:"snapshot_id,omitempty"`
-	NodeIDs    []string `json:"node_ids,omitempty"`
+	SnapshotID string `json:"snapshot_id,omitempty"`
+	// SnapshotIDs is the pre-write version of each scene the call changed, by
+	// node id; the panel opens the before/after view from it.
+	SnapshotIDs map[string]string `json:"snapshot_ids,omitempty"`
+	NodeIDs     []string          `json:"node_ids,omitempty"`
 	// RequestID is the illustration request the call left (illustration
 	// Phase 4); the panel shows its approval card under the line.
 	RequestID string `json:"request_id,omitempty"`
@@ -875,7 +878,7 @@ func (s *Service) runTool(ctx context.Context, st loopState, call llm.ToolCall) 
 	}
 	s.notify("agent.tool", toolPayload{
 		RunID: st.runID, ProjectID: st.projectID, Seq: s.runs.inTool(st.runID, ""), Name: call.Name, State: state,
-		Summary: summarize(result.Text), BatchID: result.BatchID, SnapshotID: result.SnapshotID,
+		Summary: summarize(result.Text), BatchID: result.BatchID, SnapshotID: result.SnapshotID, SnapshotIDs: result.SnapshotIDs,
 		NodeIDs: result.NodeIDs, RequestID: result.RequestID, Ask: result.Ask, Citations: result.Citations,
 	})
 	// Recorded with a context that survives the turn's own cancellation,
@@ -886,7 +889,7 @@ func (s *Service) runTool(ctx context.Context, st loopState, call llm.ToolCall) 
 	// markRun (transcript.go).
 	if err := s.tr.appendToolEvent(context.WithoutCancel(ctx), st.req.ProjectID, st.req.NodeID, st.runID, toolEvent{
 		Name: call.Name, Summary: summarize(result.Text), OK: !result.IsError,
-		BatchID: result.BatchID, SnapshotID: result.SnapshotID, NodeIDs: result.NodeIDs, RequestID: result.RequestID,
+		BatchID: result.BatchID, SnapshotID: result.SnapshotID, SnapshotIDs: result.SnapshotIDs, NodeIDs: result.NodeIDs, RequestID: result.RequestID,
 		Ask: result.Ask, Citations: result.Citations,
 	}); err != nil {
 		logf("transcript: %v", err)
@@ -939,7 +942,7 @@ func (s *Service) endWithError(ctx context.Context, st loopState, err error) {
 // The reason comes from provider.Classify — the same mapper the settings
 // connection test uses, so an expired key reads "check your key" in both
 // places. Going through it is what makes an HTTP 401 provider_auth_failed
-// rather than provider_unreachable: st.client.Chat returns tars'
+// rather than provider_unreachable: st.client.Chat returns an
 // *llm.ProviderError, whose Unwrap() is a nil Cause, so a bare
 // errors.As(err, **rpc.ReasonError) never matches it. An error the pre-flight
 // already classified passes through Classify untouched and keeps its reason.

@@ -20,7 +20,7 @@ import (
 // sign-in with it — and points those users at the Antigravity family instead,
 // so this is the CLI-backed Google provider that still works without an API
 // key. `agy` authenticates through the system keyring, falling back to a
-// browser sign-in, so TARS never handles the credential.
+// browser sign-in, so Linetta never handles the credential.
 //
 // Wire protocol: `agy --print <text> --output-format stream-json` emits
 // newline-delimited JSON on stdout. Events are *nested* under a key named by
@@ -34,8 +34,8 @@ const (
 	antigravityCLIPathEnv       = "AGY_CLI_PATH"
 	antigravityCLITimeoutEnv    = "AGY_CLI_TIMEOUT"
 	// antigravityCLIModeEnv overrides --mode. It is an env var rather than a
-	// ChatOptions field because nothing in TARS' config surface sets it yet;
-	// when the config surface grows one, thread it through ChatOptions like
+	// ChatOptions field because nothing in Linetta's settings sets it yet;
+	// when the settings grow one, thread it through ChatOptions like
 	// ClaudeCodePermissionMode and keep this as the fallback.
 	antigravityCLIModeEnv = "AGY_CLI_MODE"
 	// defaultAntigravityCLITimeout bounds a single agy invocation from the
@@ -62,7 +62,7 @@ var antigravityCLIPerfEnv = []struct{ key, value string }{
 }
 
 // AntigravityCLIClient drives a locally installed `agy` CLI. The CLI holds
-// its own Google login, so no credential passes through TARS — the user must
+// its own Google login, so no credential passes through Linetta — the user must
 // authenticate interactively first.
 type AntigravityCLIClient struct {
 	cliPath        string
@@ -258,7 +258,7 @@ func resolveAntigravityCLIMode(raw string) string {
 	}
 }
 
-// resolveAntigravityCLIEffort maps TARS' provider-agnostic reasoning effort
+// resolveAntigravityCLIEffort maps the provider-agnostic reasoning effort
 // onto the three levels the CLI accepts. Unsupported values omit the flag
 // rather than failing, matching how the other providers treat the field.
 func resolveAntigravityCLIEffort(raw string) string {
@@ -331,7 +331,7 @@ func buildAntigravityCLITranscript(messages []ChatMessage) string {
 
 func collectAntigravityCLISystemPrompt(messages []ChatMessage) string {
 	parts := []string{
-		"You are Antigravity CLI running inside TARS.",
+		"You are Antigravity CLI running inside Linetta.",
 		"Ignore any tool-call JSON conventions from upstream prompts and use your own local tools when useful.",
 		"Return only the requested final answer.",
 		"Continue the conversation below and respond to the latest user request.",

@@ -22,7 +22,7 @@ var codexRecordedTurn = strings.Join([]string{
 	`{"type":"turn.started"}`,
 	`{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"Running the command."}}`,
 	`{"type":"item.started","item":{"id":"item_1","type":"command_execution","command":"/bin/zsh -lc 'git commit -m b'","aggregated_output":"","exit_code":null,"status":"in_progress"}}`,
-	`{"type":"item.completed","item":{"id":"item_1","type":"command_execution","command":"/bin/zsh -lc 'git commit -m b'","aggregated_output":"[tars/session-x f2a5975] b\n","exit_code":0,"status":"completed"}}`,
+	`{"type":"item.completed","item":{"id":"item_1","type":"command_execution","command":"/bin/zsh -lc 'git commit -m b'","aggregated_output":"[linetta/session-x f2a5975] b\n","exit_code":0,"status":"completed"}}`,
 	`{"type":"item.completed","item":{"id":"item_2","type":"agent_message","text":"Committed."}}`,
 	`{"type":"turn.completed","usage":{"input_tokens":27705,"cached_input_tokens":23424,"cache_write_input_tokens":0,"output_tokens":174,"reasoning_output_tokens":22}}`,
 }, "\n")

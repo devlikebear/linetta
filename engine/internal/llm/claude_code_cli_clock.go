@@ -222,7 +222,7 @@ func (c *claudeCodeTurnClock) stop() {
 
 // TurnHold lets work the CLI is waiting on, but that runs outside it, stop
 // the idle clock of a claude-code-cli call. A tool served back to the CLI
-// over MCP is such work: the CLI prints nothing while TARS runs it, and a
+// over MCP is such work: the CLI prints nothing while Linetta runs it, and a
 // long one would otherwise look like a hung process. Pass one hold as
 // ChatOptions.ClaudeCodeTurnHold and call Begin around the work.
 //

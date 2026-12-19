@@ -20,7 +20,7 @@ import (
 // antigravity-acp provider: drives a locally installed `agy` through its
 // Agent Client Protocol server (`agy acp`) instead of the one-shot
 // `agy --print` that antigravity-cli uses. The login is the same — the CLI's
-// own Google sign-in, never a credential TARS holds — but ACP is a
+// own Google sign-in, never a credential Linetta holds — but ACP is a
 // conversation with the agent rather than a stream to read, and that buys
 // what print mode cannot do:
 //
@@ -405,7 +405,7 @@ func (t *antigravityACPTurn) run(ctx context.Context, spec antigravityACPSpec) (
 			"fs":       map[string]any{"readTextFile": false, "writeTextFile": false},
 			"terminal": false,
 		},
-		"clientInfo": map[string]any{"name": "tars", "version": "1"},
+		"clientInfo": map[string]any{"name": "linetta", "version": "1"},
 	}); err != nil {
 		return failed(err)
 	}
@@ -552,7 +552,7 @@ type antigravityACPToolCall struct {
 	Content    json.RawMessage `json:"content"`
 }
 
-// toolCall names the call the way the rest of TARS names tools. An MCP tool
+// toolCall names the call the way the rest of the engine names tools. An MCP tool
 // reaches agy's permission prompt as its built-in call_mcp_tool with the
 // server and tool in the arguments; that becomes mcp__<server>__<tool> with
 // the tool's own arguments, the name Claude Code gives the same tool, so one

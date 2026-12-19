@@ -16,7 +16,10 @@ import (
 const (
 	openAICodexProviderLabel = "openai-codex"
 	codexResponsesBetaHeader = "responses=experimental"
-	codexOriginatorHeader    = "tars"
+	// codexOriginatorHeader names the client to the ChatGPT backend. It still
+	// says "tars": the backend sees this value, and whether it accepts another
+	// name has not been checked with a live call.
+	codexOriginatorHeader = "tars"
 )
 
 type codexCredentialResolver func() (auth.CodexCredential, error)

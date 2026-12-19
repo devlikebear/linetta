@@ -1,0 +1,39 @@
+/* What changed since a version. The pane around it is SidePane.css. */
+.hv-summary {
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 16px; border-bottom: 1px solid var(--line-soft);
+  color: var(--muted); font-size: 12px;
+}
+.hv-count { color: var(--ink); font-weight: 600; white-space: nowrap; }
+.hv-sides { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hv-all { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+
+.hv-diff { padding: 14px 16px 12vh; font-family: var(--font-edit); font-size: 15px; line-height: 1.75; color: var(--ink); }
+.hv-diff p { margin: 0; word-break: keep-all; overflow-wrap: break-word; white-space: pre-wrap; }
+.hv-fold {
+  padding: 10px 0; text-align: center;
+  color: var(--muted-2); font-family: var(--font-mono); font-size: 11px;
+}
+.hv-same { padding: 6px 10px 6px 30px; color: var(--muted); }
+.hv-same p + p { margin-top: .9em; }
+
+.hv-change {
+  position: relative; margin: 4px 0; padding-top: 26px;
+  border: 1px solid var(--line-soft); border-radius: var(--r-sm); overflow: hidden;
+}
+.hv-change.is-active { border-color: var(--accent); }
+.hv-goto {
+  position: absolute; top: 3px; right: 4px;
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 1px 7px; border: 0; border-radius: var(--r-sm);
+  background: transparent; color: var(--muted);
+  font-family: var(--font-mono); font-size: 11px;
+}
+.hv-goto:hover { background: var(--surface-3); color: var(--ink); }
+.hv-text { display: flex; gap: 8px; padding: 6px 10px; }
+.hv-text.is-removed { background: var(--diff-del); color: var(--ink-soft); }
+.hv-text.is-added { background: var(--diff-add); }
+.hv-sign { flex: none; width: 12px; color: var(--muted); font-family: var(--font-mono); user-select: none; }
+.hv-text mark { color: inherit; border-radius: 2px; }
+.hv-text.is-removed mark { background: color-mix(in srgb, var(--danger) 24%, transparent); text-decoration: line-through; }
+.hv-text.is-added mark { background: color-mix(in srgb, var(--ok) 30%, transparent); text-decoration: underline; text-underline-offset: 3px; }

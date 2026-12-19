@@ -9,7 +9,7 @@ import (
 )
 
 // providerService adapts *provider.Source to handlers.ProviderService. The
-// handlers see JSON and strings only, so they never link tars/pkg/llm.
+// handlers see JSON and strings only, so they never link internal/llm.
 type providerService struct {
 	src *provider.Source
 }
@@ -43,7 +43,7 @@ func (p imageProviderService) ListModels(ctx context.Context, id string) ([]stri
 }
 
 // illustrationPainter hands the illustration service the provider's Draw.
-// The two packages share no types so that illustration never links tars.
+// The two packages share no types so that illustration never links internal/llm.
 type illustrationPainter struct {
 	src *provider.Source
 }

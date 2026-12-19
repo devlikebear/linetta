@@ -17,7 +17,7 @@ import (
 // Classify reduces a provider failure to a reason code the UI can translate.
 // A ReasonError passes through untouched. Everything else is read in three
 // passes: the HTTP status, then whether the request ran out of time, then the
-// few phrases tars and the providers use for credential and quota problems.
+// few phrases internal/llm and the providers use for credential and quota problems.
 // What none of them recognises stays unreachable. The English message keeps
 // only the first line, capped, so a provider's JSON body does not ride along
 // into logs verbatim (the v0.8.5 lesson).

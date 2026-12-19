@@ -162,7 +162,7 @@ var providerCapabilities = map[string]map[Capability]bool{
 		CapPromptCacheKey:      true,
 	},
 	// CLI-backed providers run their own tool loop against their own
-	// permission policy. TARS observes what they executed; it does not
+	// permission policy. Linetta observes what they executed; it does not
 	// supply schemas or execute calls, so CapToolCalling is false.
 	"claude-code-cli": {
 		CapStreaming:           true,

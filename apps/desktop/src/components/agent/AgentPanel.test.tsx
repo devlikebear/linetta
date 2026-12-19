@@ -72,7 +72,7 @@ vi.mock("../../lib/i18n", () => ({
   }),
 }));
 
-import { AgentPanel, splitImages, splitSelection, turnReviewScenes } from "./AgentPanel";
+import { AgentPanel, splitImages, splitSelection, turnChanges, turnReviewScenes } from "./AgentPanel";
 
 function row(overrides: Partial<ProviderStatus> = {}): ProviderStatus {
   return {
@@ -2837,6 +2837,35 @@ describe("AgentPanel on the Linetta trial", () => {
     await renderReady();
     expect(screen.queryByTestId("agent-trial-remaining")).toBeNull();
     expect(rpc.trialStatus).not.toHaveBeenCalled();
+  });
+});
+
+describe("turnChanges", () => {
+  const tool = (id: string, over: object) =>
+    ({ kind: "tool", id, name: "linetta_revise_scene", summary: "", state: "ok", ...over }) as never;
+  const user = (id: string) => ({ kind: "user", id, text: "고쳐줘" }) as never;
+  const bot = (id: string) => ({ kind: "assistant", id, text: "고쳤어요" }) as never;
+
+  it("compares each scene with its text from before the turn's first write to it", () => {
+    const got = turnChanges([
+      user("u1"),
+      tool("t1", { snapshotIds: { a: "a1" } }),
+      tool("t2", { snapshotIds: { a: "a2", b: "b1" } }),
+      tool("t3", { state: "error", snapshotIds: { c: "c1" } }),
+      bot("r1"),
+      user("u2"),
+      bot("r2"),
+    ]);
+    expect([...got]).toEqual([["r1", [{ nodeId: "a", snapshotId: "a1" }, { nodeId: "b", snapshotId: "b1" }]]]);
+  });
+
+  it("goes under the last write of a turn cut short, and reads an older conversation's write", () => {
+    const got = turnChanges([
+      user("u1"),
+      tool("t1", { name: "linetta_write_scene", snapshotId: "a1", nodeIds: ["a"] }),
+      tool("t2", { name: "linetta_create_checkpoint", snapshotId: "x1", nodeIds: ["x"] }),
+    ]);
+    expect([...got]).toEqual([["t1", [{ nodeId: "a", snapshotId: "a1" }]]]);
   });
 });
 

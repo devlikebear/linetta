@@ -232,7 +232,7 @@ printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"stop_reaso
 
 // TestClaudeCodeCLIClientChat_ParsesToolUse verifies tool_use content blocks
 // inside assistant messages are mapped into ChatMessage.ToolCalls so the rest
-// of TARS can observe what tools the upstream agent invoked.
+// of Linetta can observe what tools the upstream agent invoked.
 func TestClaudeCodeCLIClientChat_ParsesToolUse(t *testing.T) {
 	dir := t.TempDir()
 	scriptPath := filepath.Join(dir, "claude")
@@ -264,7 +264,7 @@ printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"stop_reaso
 	}
 	// Claude Code self-executed the tool inside its subprocess; the audit
 	// trail lives on ProviderExecutedTools, NOT on Message.ToolCalls.
-	// Message.ToolCalls is reserved for "model wants TARS to execute this"
+	// Message.ToolCalls is reserved for "model wants Linetta to execute this"
 	// semantics, which agent.Loop dispatches to its tool registry — surfacing
 	// claude's tools there would cause double-execution / blocked-tool errors.
 	if len(resp.Message.ToolCalls) != 0 {
@@ -682,7 +682,7 @@ func TestClaudeCodeSkillDirName(t *testing.T) {
 	cases := []struct{ in, want string }{
 		{"github-flow", "github-flow"},
 		{"GitHub Flow", "github-flow"},
-		{"  tars_github.flow  ", "tars-github-flow"},
+		{"  linetta_github.flow  ", "linetta-github-flow"},
 		{"a---b", "a-b"},
 		{"메모", ""},
 		{"-- -- ", ""},
@@ -721,8 +721,8 @@ func TestWriteClaudeCodeSkillsPluginDir_StructureAndCleanup(t *testing.T) {
 	if err := json.Unmarshal(manifestRaw, &manifest); err != nil {
 		t.Fatalf("manifest not valid json: %v", err)
 	}
-	if manifest.Name != "tars-skills" {
-		t.Fatalf("manifest name: got %q want tars-skills", manifest.Name)
+	if manifest.Name != "linetta-skills" {
+		t.Fatalf("manifest name: got %q want linetta-skills", manifest.Name)
 	}
 
 	gf, err := os.ReadFile(filepath.Join(dir, "skills", "github-flow", "SKILL.md"))
@@ -1054,8 +1054,8 @@ printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"stop_reaso
 	}
 }
 
-// Always-allow rules come only from TARS' own store (never from .tars
-// files) and land beside any deny rules; Claude Code applies deny first.
+// Always-allow rules come only from the person's own choices (never from
+// settings a repository can carry) and land beside any deny rules; Claude Code applies deny first.
 func TestWriteClaudeCodeSettingsFile_AllowRules(t *testing.T) {
 	path, cleanup, err := writeClaudeCodeSettingsFile([]string{"Bash(rm:*)"}, []string{" Bash(npm test:*) ", "Edit", "Bash(npm test:*)", ""})
 	if err != nil {
@@ -1195,7 +1195,7 @@ func TestClaudeCodeCLISystemPromptFileToolGuidance(t *testing.T) {
 	}
 }
 
-// A TARS run is not the CLI's user at their terminal: without the flag it
+// A Linetta run is not the CLI's user at their terminal: without the flag it
 // would also load every MCP server that user configured for themselves,
 // their claude.ai connectors (mail, calendar, drive) included.
 func TestClaudeCodeCLICallsLoadOnlyNamedMCPServers(t *testing.T) {
@@ -1218,7 +1218,7 @@ func TestClaudeCodeCLICallsLoadOnlyNamedMCPServers(t *testing.T) {
 	if got := count(client, ChatOptions{}); got != 1 {
 		t.Fatalf("default call has %d --strict-mcp-config, want 1", got)
 	}
-	withServer := ChatOptions{ClaudeCodeMCPServers: []ClaudeCodeMCPServer{{Name: "tars", Transport: "http", URL: "http://127.0.0.1:1/mcp"}}}
+	withServer := ChatOptions{ClaudeCodeMCPServers: []ClaudeCodeMCPServer{{Name: "linetta", Transport: "http", URL: "http://127.0.0.1:1/mcp"}}}
 	if got := count(client, withServer); got != 1 {
 		t.Fatalf("call with its own server has %d --strict-mcp-config, want 1", got)
 	}

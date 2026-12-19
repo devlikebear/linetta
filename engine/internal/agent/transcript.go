@@ -100,8 +100,11 @@ type toolEvent struct {
 	// SnapshotID mirrors toolPayload.SnapshotID (loop.go) — a scene write or
 	// revise's pre-write snapshot, persisted so a reloaded history row still
 	// offers the same undo the live event did (#112).
-	SnapshotID string   `json:"snapshot_id,omitempty"`
-	NodeIDs    []string `json:"node_ids,omitempty"`
+	SnapshotID string `json:"snapshot_id,omitempty"`
+	// SnapshotIDs mirrors toolPayload.SnapshotIDs, so a reopened conversation
+	// still offers what each reply changed.
+	SnapshotIDs map[string]string `json:"snapshot_ids,omitempty"`
+	NodeIDs     []string          `json:"node_ids,omitempty"`
 	// RequestID mirrors toolPayload.RequestID, so a reloaded history row
 	// still shows the illustration request's card.
 	RequestID string `json:"request_id,omitempty"`

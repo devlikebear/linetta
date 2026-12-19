@@ -59,10 +59,10 @@ func bashHookCommand(t *testing.T, doc map[string]any) string {
 
 func TestClaudeCodeFileEditHookGoesToCallsWithFileTools(t *testing.T) {
 	base := &ClaudeCodeCLIClient{cliPath: "claude", workDir: ".", model: "sonnet"}
-	hooked := base.WithFileEditHook("  '/opt/tars/bin/tars' claude-hook bash ")
+	hooked := base.WithFileEditHook("  '/opt/my tools/edit-guard' bash ")
 
 	doc := settingsOf(t, hooked, ChatOptions{})
-	if got := bashHookCommand(t, doc); got != "'/opt/tars/bin/tars' claude-hook bash" {
+	if got := bashHookCommand(t, doc); got != "'/opt/my tools/edit-guard' bash" {
 		t.Fatalf("hook command = %q (settings %v)", got, doc)
 	}
 	// Permission rules stay beside the hook.
@@ -79,7 +79,7 @@ func TestClaudeCodeFileEditHookGoesToCallsWithFileTools(t *testing.T) {
 
 func TestClaudeCodeFileEditHookLeavesOtherCallsAsTheyWere(t *testing.T) {
 	base := &ClaudeCodeCLIClient{cliPath: "claude", workDir: ".", model: "sonnet"}
-	hooked := base.WithFileEditHook("tars claude-hook bash")
+	hooked := base.WithFileEditHook("edit-guard bash")
 
 	// A decision-only call (no tools) gets no hook and so no settings file.
 	if doc := settingsOf(t, hooked, ChatOptions{ClaudeCodeHarness: &ClaudeCodeHarnessOptions{Tools: []string{}}}); doc != nil {
@@ -110,12 +110,12 @@ func TestNewProviderPassesClaudeCodeFileEditHook(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("CLAUDE_CODE_CLI_PATH", stub)
-	client, err := NewProvider(ProviderOptions{Provider: "claude-code-cli", Model: "sonnet", ClaudeCodeFileEditHook: "tars claude-hook bash"})
+	client, err := NewProvider(ProviderOptions{Provider: "claude-code-cli", Model: "sonnet", ClaudeCodeFileEditHook: "edit-guard bash"})
 	if err != nil {
 		t.Fatalf("new provider: %v", err)
 	}
 	cli, ok := client.(*ClaudeCodeCLIClient)
-	if !ok || cli.fileEditHook != "tars claude-hook bash" {
+	if !ok || cli.fileEditHook != "edit-guard bash" {
 		t.Fatalf("client = %#v", client)
 	}
 }

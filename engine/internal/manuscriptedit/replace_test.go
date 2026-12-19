@@ -119,7 +119,7 @@ func TestApplyReplaceAppliesSelectedScenesAndCreatesSnapshots(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LatestForNode: %v", err)
 	}
-	if snap.Reason != snapshot.ReasonManual || !strings.Contains(snap.ContentDoc, "민호") {
+	if snap.Reason != snapshot.ReasonReplaceBefore || !strings.Contains(snap.ContentDoc, "민호") {
 		t.Fatalf("snapshot = %+v, want manual snapshot of old content", snap)
 	}
 }

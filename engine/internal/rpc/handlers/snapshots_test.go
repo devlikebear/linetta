@@ -89,37 +89,7 @@ func TestListForNodeHandler(t *testing.T) {
 	}
 }
 
-func TestCompareSnapshotsHandler_returnsPlaintextForTwoVersions(t *testing.T) {
-	f := newNodeFixture(t)
-	ctx := context.Background()
-	left, _ := f.snaps.Create(ctx, f.nID,
-		`{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"첫 문장"}]},{"type":"paragraph","content":[{"type":"text","text":"삭제될 문장"}]}]}`,
-		snapshot.ReasonManual, 1000)
-	right, _ := f.snaps.Create(ctx, f.nID,
-		`{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"첫 문장"}]},{"type":"paragraph","content":[{"type":"text","text":"새 문장"}]}]}`,
-		snapshot.ReasonAutosave, 2000)
-
-	params, _ := json.Marshal(map[string]string{"left_id": left.ID, "right_id": right.ID})
-	res, err := CompareSnapshots(f.snaps)(ctx, params)
-	if err != nil {
-		t.Fatalf("handler: %v", err)
-	}
-	var got snapshot.CompareResult
-	if err := json.Unmarshal(res, &got); err != nil {
-		t.Fatalf("unmarshal: %v", err)
-	}
-	if got.Left.ID != left.ID || got.Right.ID != right.ID {
-		t.Fatalf("ids = %q/%q, want %q/%q", got.Left.ID, got.Right.ID, left.ID, right.ID)
-	}
-	if !strings.Contains(got.Left.Plaintext, "삭제될 문장") {
-		t.Fatalf("left plaintext = %q", got.Left.Plaintext)
-	}
-	if !strings.Contains(got.Right.Plaintext, "새 문장") {
-		t.Fatalf("right plaintext = %q", got.Right.Plaintext)
-	}
-}
-
-func TestRestoreSnapshotHandler_writesCurrentAsManualThenRestores(t *testing.T) {
+func TestRestoreSnapshotHandler_keepsCurrentThenRestores(t *testing.T) {
 	f := newNodeFixture(t)
 	ctx := context.Background()
 	// Seed current content + an older snapshot.
@@ -143,18 +113,95 @@ func TestRestoreSnapshotHandler_writesCurrentAsManualThenRestores(t *testing.T) 
 	if got.ContentDoc == nil || !strings.Contains(*got.ContentDoc, "옛 본문") {
 		t.Errorf("restore did not apply; doc=%v", got.ContentDoc)
 	}
-	// New manual snapshot capturing the pre-restore "현재" body must exist.
+	// New snapshot capturing the pre-restore "현재" body must exist.
 	entries, err := f.snaps.ListForNode(ctx, f.nID)
 	if err != nil {
 		t.Fatalf("ListForNode: %v", err)
 	}
-	var hasPreRestoreManual bool
+	var hasPreRestore bool
 	for _, e := range entries {
-		if e.Reason == snapshot.ReasonManual && e.CreatedAt == 9999 {
-			hasPreRestoreManual = true
+		if e.Reason == snapshot.ReasonRestoreBefore && e.CreatedAt == 9999 {
+			hasPreRestore = true
 		}
 	}
-	if !hasPreRestoreManual {
-		t.Errorf("missing pre-restore manual snapshot at 9999; got %+v", entries)
+	if !hasPreRestore {
+		t.Errorf("missing pre-restore snapshot at 9999; got %+v", entries)
+	}
+}
+
+func TestCompareSnapshotWithCurrent(t *testing.T) {
+	f := newNodeFixture(t)
+	ctx := context.Background()
+	doc := func(paras ...string) string {
+		var content []any
+		for _, p := range paras {
+			para := map[string]any{"type": "paragraph"}
+			if p != "" {
+				para["content"] = []any{map[string]any{"type": "text", "text": p}}
+			}
+			content = append(content, para)
+		}
+		raw, _ := json.Marshal(map[string]any{"type": "doc", "content": content})
+		return string(raw)
+	}
+	snap, err := f.snaps.Create(ctx, f.nID, doc("첫 문단", "", "옛 문단"), snapshot.ReasonCompanionBefore, 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.nodes.UpdateContent(ctx, f.nID, doc("첫 문단", "", "새 문단"), 2000); err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := CompareSnapshotWithCurrent(f.nodes, f.snaps)(ctx, json.RawMessage(`{"snapshot_id":"`+snap.ID+`"}`))
+	if err != nil {
+		t.Fatalf("handler: %v", err)
+	}
+	var got struct {
+		NodeID    string   `json:"node_id"`
+		Reason    string   `json:"reason"`
+		CreatedAt int64    `json:"created_at"`
+		Before    []string `json:"before"`
+		After     []string `json:"after"`
+	}
+	if err := json.Unmarshal(res, &got); err != nil {
+		t.Fatal(err)
+	}
+	// Blank paragraphs are not numbered, as everywhere paragraphs are cited.
+	if len(got.Before) != 2 || got.Before[1] != "옛 문단" || len(got.After) != 2 || got.After[1] != "새 문단" {
+		t.Fatalf("before %q after %q", got.Before, got.After)
+	}
+	if got.NodeID != f.nID || got.Reason != snapshot.ReasonCompanionBefore || got.CreatedAt != 1000 {
+		t.Errorf("got %+v", got)
+	}
+
+	if _, err := CompareSnapshotWithCurrent(f.nodes, f.snaps)(ctx, json.RawMessage(`{}`)); err == nil {
+		t.Error("no snapshot_id was accepted")
+	}
+}
+
+func TestListForNode_marksVersionsThatHoldNothingNew(t *testing.T) {
+	f := newNodeFixture(t)
+	ctx := context.Background()
+	para := func(s string) string {
+		return `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"` + s + `"}]}]}`
+	}
+	_, _ = f.snaps.Create(ctx, f.nID, para("가"), snapshot.ReasonManual, 1000)
+	_, _ = f.snaps.Create(ctx, f.nID, para("가"), snapshot.ReasonManual, 2000)
+	_, _ = f.snaps.Create(ctx, f.nID, para("나"), snapshot.ReasonManual, 3000)
+	if err := f.nodes.UpdateContent(ctx, f.nID, para("나"), 4000); err != nil {
+		t.Fatal(err)
+	}
+	got, err := f.snaps.ListForNode(ctx, f.nID)
+	if err != nil || len(got) != 3 {
+		t.Fatalf("got %d, %v", len(got), err)
+	}
+	if !got[0].SameAsCurrent || got[0].SameAsOlder {
+		t.Errorf("newest = %+v", got[0])
+	}
+	if got[1].SameAsCurrent || !got[1].SameAsOlder {
+		t.Errorf("middle = %+v", got[1])
+	}
+	if got[2].SameAsCurrent || got[2].SameAsOlder {
+		t.Errorf("oldest = %+v", got[2])
 	}
 }

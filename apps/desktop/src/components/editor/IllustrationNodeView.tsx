@@ -11,7 +11,7 @@ import { useIllustrationImageState } from "../illustration/useIllustrationImage"
  * picture (or the scene) needs nothing else. With pictures left out of sync, a
  * missing one was most likely never carried here, which is not the same as
  * deleted, and turning them back on brings it with the next revision. */
-export function IllustrationNodeView({ node, updateAttributes, selected }: ReactNodeViewProps) {
+export function IllustrationNodeView({ editor, node, updateAttributes, selected }: ReactNodeViewProps) {
   const { t } = useI18n();
   const id = typeof node.attrs.id === "string" ? node.attrs.id : null;
   const caption = typeof node.attrs.caption === "string" ? node.attrs.caption : "";
@@ -47,7 +47,8 @@ export function IllustrationNodeView({ node, updateAttributes, selected }: React
       <input
         className="illustration-node-caption"
         value={caption}
-        placeholder={t("illustration.caption")}
+        placeholder={editor.isEditable ? t("illustration.caption") : ""}
+        readOnly={!editor.isEditable}
         aria-label={t("illustration.caption")}
         onChange={(e) => updateAttributes({ caption: e.target.value })}
         data-testid="illustration-node-caption"

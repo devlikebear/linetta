@@ -1,11 +1,10 @@
-// Package exepath resolves absolute paths to the external executables tars
-// shells out to.
+// Package exepath resolves absolute paths to the external executables the
+// engine shells out to.
 //
-// tars used to name these by absolute path (/usr/bin/git, /bin/sh,
-// /usr/bin/patch) so that exec never received a bare name for the OS to
-// resolve against PATH at run time. Those paths do not exist on every
-// platform, so resolution has to be dynamic — but the guarantee is kept: a
-// caller either gets an absolute path or an error.
+// exec should never receive a bare name for the OS to resolve against PATH at
+// run time, and a fixed absolute path does not exist on every platform. So
+// resolution is dynamic, with a guarantee: a caller either gets an absolute
+// path or an error.
 package exepath
 
 import (

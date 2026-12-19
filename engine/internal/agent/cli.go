@@ -209,7 +209,7 @@ func (b *cliBridge) close() {
 }
 
 // bridgeAuth admits only the CLI this turn started. The token is fresh per
-// turn and travels only in the MCP config tars writes 0600 to a temp file.
+// turn and travels only in the MCP config internal/llm writes 0600 to a temp file.
 // A request carrying an Origin came from a browser — the CLI sends none — so
 // a page that guessed the port is turned away before the token is compared.
 func bridgeAuth(token string, next http.Handler) http.Handler {

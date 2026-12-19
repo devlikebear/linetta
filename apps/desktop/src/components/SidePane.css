@@ -1,0 +1,49 @@
+/* The pane beside the manuscript. Its place in the grid is in App.css. */
+.side-pane { position: relative; min-width: 0; background: var(--paper); }
+
+.side-pane-resizer {
+  position: absolute; top: 0; bottom: 0; left: -4px; z-index: 3;
+  width: 9px; cursor: col-resize; touch-action: none;
+}
+.side-pane-resizer::after {
+  content: ""; position: absolute; top: 0; bottom: 0; left: 4px; width: 2px;
+  background: transparent; transition: background .14s;
+}
+.side-pane-resizer:hover::after,
+.side-pane-resizer:focus-visible::after,
+.side-pane-resizer:active::after { background: var(--accent); }
+.side-pane-resizer:focus { outline: none; }
+
+.side-pane-head { padding: 9px 12px 9px 16px; gap: 12px; }
+.side-pane-tabs { display: flex; gap: 4px; min-width: 0; }
+.side-pane-tabs button {
+  padding: 5px 10px; border: 0; border-radius: var(--r-sm);
+  background: transparent; color: var(--muted);
+  font-size: 13px; font-weight: 500; white-space: nowrap;
+}
+.side-pane-tabs button:hover { color: var(--ink); }
+.side-pane-tabs button.on { background: var(--accent-tint); color: var(--accent-deep); }
+
+.side-pane-bar {
+  display: flex; align-items: center; gap: 6px;
+  padding: 10px 16px; border-bottom: 1px solid var(--line-soft);
+}
+.side-pane-bar select {
+  flex: 1; min-width: 0; height: 30px; padding: 0 8px;
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+  background: var(--surface); color: var(--ink); font-size: 13px;
+}
+.side-pane-icon {
+  display: grid; place-items: center; flex: none; width: 30px; height: 30px;
+  border: 0; border-radius: var(--r-sm); background: transparent; color: var(--ink-soft);
+}
+.side-pane-icon:hover:not(:disabled) { background: var(--surface-3); color: var(--ink); }
+.side-pane-icon:disabled { opacity: .35; }
+.side-pane-note { margin: 0; padding: 18px 16px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+.side-pane-note.is-error { color: var(--danger); }
+
+.reference-col { width: min(680px, 88%); margin: 0 auto; padding: 28px 0 20vh; }
+.reference-col .tiptap-wrap { cursor: auto; }
+/* A note opens over the manuscript's own editor and can be deleted from there,
+   so a marker in the text beside it is only a mark. */
+.reference-col .note-marker { pointer-events: none; }

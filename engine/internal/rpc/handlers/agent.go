@@ -13,7 +13,7 @@ import (
 // AgentController is the slice of the built-in agent the RPC layer needs.
 // An interface with plain types for two reasons: this file compiles on every
 // build tag (the agent itself is //go:build !mobile), and handlers must never
-// link tars/pkg/llm.
+// link internal/llm.
 type AgentController interface {
 	// selection is a passage the writer highlighted in the open scene, or "";
 	// images are pictures attached to the message. ask is a question turn

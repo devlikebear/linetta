@@ -225,7 +225,7 @@ func TestRefreshCodexCredential_PersistAtomic(t *testing.T) {
 		t.Fatalf("expected account id preserved, got %q", parsed.Tokens.AccountID)
 	}
 
-	matches, err := filepath.Glob(filepath.Join(filepath.Dir(path), ".tars-codex-auth-*"))
+	matches, err := filepath.Glob(filepath.Join(filepath.Dir(path), ".linetta-codex-auth-*"))
 	if err != nil {
 		t.Fatalf("glob temp files: %v", err)
 	}

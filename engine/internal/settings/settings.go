@@ -18,7 +18,7 @@ import (
 	"github.com/devlikebear/linetta/engine/internal/paths"
 )
 
-// Provider ids the built-in agent can use (#90). Each maps to a tars pkg/llm
+// Provider ids the built-in agent can use (#90). Each maps to an internal/llm
 // provider name. Codex authenticates with an OAuth login the app performs
 // itself (#92); anthropic, gemini-native and openai take an API key. "openai"
 // is the OpenAI-compatible family: base_url points it at OpenRouter, Ollama,
@@ -29,12 +29,12 @@ import (
 // purpose rather than the "claude-code-cli" pre-1.0 builds wrote: a 1.x
 // settings file still carrying that one keeps falling back to Codex (see
 // ActiveProvider) instead of silently switching an agent that works today to
-// a CLI the writer never chose in this version. tars knows it as
+// a CLI the writer never chose in this version. internal/llm knows it as
 // "claude-code-cli"; provider.Options does the mapping. It exists only in
 // builds that may spawn a subprocess — see ValidProviders.
 //
 // "antigravity" drives the writer's own Antigravity CLI (`agy`) under their
-// own Google login, over the Agent Client Protocol; tars knows it as
+// own Google login, over the Agent Client Protocol; internal/llm knows it as
 // "antigravity-acp". Like claude-code it holds no credential and exists only
 // where a subprocess may run.
 const (

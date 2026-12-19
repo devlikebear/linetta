@@ -1,30 +1,29 @@
 /**
  * The widths the writer dragged the workspace's side panes to. The right slot
  * keeps one width per kind of panel, because what they hold differs so much:
- * a width that suits scene details is too narrow for the agent's tables, and
- * the history view shows two texts side by side.
+ * a width that suits scene details is too narrow for the agent's tables. The
+ * reading pane beside the manuscript has a share of its own (sideShare.ts).
  */
-export type RightPane = "context" | "wide" | "history";
+export type RightPane = "context" | "wide";
 export type Pane = "rail" | RightPane;
 export type PaneWidths = Partial<Record<Pane, number>>;
 
 const KEY = "linetta.workspace.paneWidths.v1";
 
-export const PANE_MIN: Record<Pane, number> = { rail: 200, context: 280, wide: 320, history: 420 };
-const PANE_MAX: Record<Pane, number> = { rail: 480, context: 640, wide: 900, history: 1000 };
+export const PANE_MIN: Record<Pane, number> = { rail: 200, context: 280, wide: 320 };
+const PANE_MAX: Record<Pane, number> = { rail: 480, context: 640, wide: 900 };
 
 /** What the editor keeps however wide the panes are dragged. */
-const EDITOR_MIN = 360;
+export const EDITOR_MIN = 360;
 
 /** The collapsed rail's fixed width, as in `.ws-body.rail-collapsed`. */
 export const COLLAPSED_RAIL = 52;
 
 /** The stylesheet's width for a pane the writer never dragged (`.ws-body`). */
-export function defaultPaneWidth(pane: Pane, viewport: number): number {
+export function defaultPaneWidth(pane: Pane): number {
   if (pane === "rail") return 256;
   if (pane === "context") return 340;
-  if (pane === "wide") return 420;
-  return Math.min(760, Math.max(520, viewport * 0.54));
+  return 420;
 }
 
 /** The widest a pane may be while `other`, the opposite pane, stays put. */
@@ -47,11 +46,11 @@ export function fitPaneWidths(
   viewport: number,
   railCollapsed: boolean,
 ): { rail?: number; right?: number } {
-  const rightNow = stored[right] ?? defaultPaneWidth(right, viewport);
+  const rightNow = stored[right] ?? defaultPaneWidth(right);
   const rail = stored.rail === undefined
     ? undefined
-    : clampPaneWidth("rail", stored.rail, viewport, Math.min(rightNow, defaultPaneWidth(right, viewport)));
-  const railNow = railCollapsed ? COLLAPSED_RAIL : rail ?? defaultPaneWidth("rail", viewport);
+    : clampPaneWidth("rail", stored.rail, viewport, Math.min(rightNow, defaultPaneWidth(right)));
+  const railNow = railCollapsed ? COLLAPSED_RAIL : rail ?? defaultPaneWidth("rail");
   return {
     rail,
     right: stored[right] === undefined ? undefined : clampPaneWidth(right, stored[right], viewport, railNow),

@@ -13,8 +13,8 @@ import (
 // rest is there to compare against.
 const Retention int64 = 90 * 24 * 60 * 60 * 1000
 
-// Entry is one request. The token fields are the provider's own report (tars
-// llm.Usage): Cached is a part of Input, CacheRead and CacheWrite are on top of
+// Entry is one request. The token fields are the provider's own report
+// (llm.Usage): Cached is a part of Input, CacheRead and CacheWrite are on top of
 // it.
 type Entry struct {
 	RunID     string

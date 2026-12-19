@@ -110,7 +110,7 @@ func TestStreamDedup_confirmedRetry_suppressesReplay(t *testing.T) {
 	assertEmit(t, d, "녕", "녕")
 	assertEmit(t, d, "그", "그")
 	assertEmit(t, d, "리고", "리고")
-	// Tars retries from the start (full replay).
+	// The provider retries from the start (full replay).
 	assertSkip(t, d, "안")  // armed
 	assertSkip(t, d, "녕")  // confirmed
 	assertSkip(t, d, "그")  // continued

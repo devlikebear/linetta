@@ -38,7 +38,7 @@ printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"stop_reaso
 }
 
 // A run marked private asks Claude Code to turn its auto-memory off, on the
-// process (over any value TARS itself has) and in the run's own settings
+// process (over any value Linetta itself has) and in the run's own settings
 // file, which ranks above the user's and the project's. Other runs are
 // unchanged.
 func TestClaudeCodeCLIAsksToTurnAutoMemoryOffForThatRun(t *testing.T) {
