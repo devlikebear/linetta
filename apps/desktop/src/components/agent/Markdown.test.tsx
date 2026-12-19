@@ -1,5 +1,6 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import type { AgentCitation } from "../../lib/types";
 import { Markdown } from "./Markdown";
 
 function strongTexts(container: HTMLElement) {
@@ -57,5 +58,67 @@ describe("Markdown", () => {
       "**(할아버지)**이고",
       "**「説話」**は",
     ]);
+  });
+
+  it("renders tables and lists, the table in its own scroll box", () => {
+    const { container } = render(
+      <Markdown text={"| 화 | 상태 |\n|---|---|\n| 1화 | ✅ 완료 |\n\n- 하나\n- 둘\n\n- [x] 끝"} />,
+    );
+
+    expect(container.querySelector(".agent-table > table th")?.textContent).toBe("화");
+    expect(container.querySelectorAll("td")[1]?.textContent).toBe("✅ 완료");
+    expect(container.querySelector("li")?.textContent?.trim()).toBe("하나");
+    expect(container.querySelector<HTMLInputElement>("input[type=checkbox]")?.checked).toBe(true);
+  });
+
+  it("renders the HTML a model mixes into its markdown", () => {
+    const { container } = render(
+      <Markdown
+        text={"| 화 | 메모 |\n|---|---|\n| 1화 | 첫 줄<br>둘째 줄 |\n\n<details><summary>근거</summary>\n\n**본문**\n\n</details>\n\n<table><tr><td>셀</td></tr></table>\n\n<mark>강조</mark>"}
+      />,
+    );
+
+    expect(container.querySelector("td br")).not.toBeNull();
+    expect(container.querySelector("details > summary")?.textContent).toBe("근거");
+    expect(container.querySelector("details strong")?.textContent).toBe("본문");
+    expect(container.querySelectorAll(".agent-table")).toHaveLength(2);
+    expect(container.querySelector("mark")?.textContent).toBe("강조");
+    expect(container.textContent).not.toContain("<");
+  });
+
+  it("drops what could script, style or load from outside the reply", () => {
+    const { container } = render(
+      <Markdown
+        text={'<script>alert(1)</script><style>body{display:none}</style>\n\n<p onclick="x()" style="position:fixed" class="modal">글</p>\n\n<iframe src="https://e.test"></iframe><img src="https://e.test/a.png" alt="그림">\n\n<a href="javascript:alert(1)">링크</a>'}
+      />,
+    );
+
+    expect(container.querySelector("script, style, iframe, img")).toBeNull();
+    expect(container.textContent).not.toMatch(/alert|display/);
+    const p = Array.from(container.querySelectorAll("p")).find((el) => el.textContent === "글");
+    expect(p?.getAttributeNames()).toEqual([]);
+    expect(container.querySelector("a")?.hasAttribute("href")).toBe(false);
+    expect(container.textContent).toContain("그림");
+  });
+
+  it("keeps Korean text in angle brackets", () => {
+    const { container } = render(<Markdown text="<화산귀환>과 3 < 5" />);
+
+    expect(container.textContent).toBe("<화산귀환>과 3 < 5");
+  });
+
+  it("turns only checked sources into chips", () => {
+    const citation = { n: 1 } as AgentCitation;
+    const { container } = render(<Markdown text={'앞[1] 뒤[2] <cite data-cite="3">셋</cite>'} citations={[citation]} />);
+
+    expect(container.querySelectorAll(".agent-cite")).toHaveLength(1);
+    expect(container.textContent).toContain("[2]");
+  });
+
+  it("reads a single tilde as a range, not strikethrough", () => {
+    const { container } = render(<Markdown text="5~9화와 12~13화, ~~취소~~" />);
+
+    expect(container.textContent).toBe("5~9화와 12~13화, 취소");
+    expect(Array.from(container.querySelectorAll("del")).map((el) => el.textContent)).toEqual(["취소"]);
   });
 });

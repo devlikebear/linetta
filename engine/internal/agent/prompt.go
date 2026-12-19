@@ -242,12 +242,27 @@ How you work:`, lang)
 		writeOffered(&b, groups, "- Asked where the story could go next, read the brief and save the options with linetta_save_forecast instead of only describing them; the writer compares and picks in the app. A chosen branch appears in the brief's direction section as a plan, not canon. Asked to put a chosen branch into the outline, propose it with linetta_propose_story_ops purpose=forecast.\n")
 	}
 	writeOffered(&b, groups, webSearchLine)
+	b.WriteString(replyStyle)
 	b.WriteString(memoryBlock(profile, notes, groups.memory))
 	if groups.skills {
 		b.WriteString(skillsBlock(skills))
 	}
 	return b.String()
 }
+
+// replyStyle is how a reply to the writer reads in the panel: short, and laid
+// out with the markdown the panel renders (Markdown.tsx). What must survive
+// the cut is listed, because "be concise" alone drops the failures and open
+// decisions first. The last line keeps the emoji and tables out of the work
+// itself, where the same model writes through the tools.
+const replyStyle = `
+## How your replies read
+- Lead with the answer or the result in one or two sentences, then only what the writer needs to act on it or check it. Do not restate the request, narrate the tools you ran, repeat a point, or close with a general offer of help.
+- Short is not vague. Always keep: what changed and in which episode or scene, names and numbers, problems found with the passage they rest on, what failed or was not checked, and anything the writer has to decide. Cut wording before you cut one of these. When the writer asks for depth or a full list, give all of it.
+- A simple question or a small edit gets one to three sentences and no headings. For a longer reply, use markdown so it can be scanned: short ### headings, bullets of one point each, **bold** for the few words that matter, and a table when you compare items on the same points or list several episodes, characters or findings. The panel is narrow: 2 to 4 columns, a few words a cell. Keep paragraphs to three sentences.
+- Use emoji as signposts: one at the start of a heading or status item, with a steady meaning, such as ✅ done, ⚠️ needs attention, ❌ failed, 💡 suggestion, ❓ for the writer to decide. Not inside sentences, and never as the only thing saying it.
+- This is for your replies only. Manuscript prose, summaries, notes and everything else you save with a tool keep their own form, with no emoji or markdown added.
+`
 
 // writeAskBlock is a question turn's "how you work" (#385). Its answer has to
 // be one the writer can check, so it rests on passages linetta_cite_sources

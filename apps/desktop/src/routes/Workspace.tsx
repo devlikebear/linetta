@@ -51,6 +51,8 @@ import {
   shouldAutoStartOnboarding,
 } from "../components/onboarding/onboardingState";
 import { MOBILE_WORKSPACE_QUERY, useSizeClass } from "../hooks/useSizeClass";
+import { usePaneWidths } from "../hooks/usePaneWidths";
+import { PaneResizer } from "../components/PaneResizer";
 import { reconcileInspector } from "../hooks/inspector";
 import type { InspectorState } from "../hooks/inspector";
 import { useKeyedDebouncedCallback } from "../hooks/useDebouncedCallback";
@@ -168,6 +170,10 @@ export function Workspace() {
   // writer still presses send (story-assist 3.D.3). Read once, lazily, so
   // navigating away and the state clearing afterward does not lose it.
   const [agentInitialDraft] = useState(() => (location.state as { fillStoryWorldPrompt?: string } | null)?.fillStoryWorldPrompt ?? "");
+  const paneWidths = usePaneWidths(
+    versionSheetNodeId ? "history" : (factBookOpen || contextualEditOpen || canonOpen || agentOpen) ? "wide" : "context",
+    railCollapsed,
+  );
   const [proposalInboxOpen, setProposalInboxOpen] = useState(false);
   // "Where the story could go" (story-assist Phase 4).
   const [forecastSheetOpen, setForecastSheetOpen] = useState(false);
@@ -2318,7 +2324,7 @@ export function Workspace() {
 
       <div className={`ws-body${railCollapsed ? " rail-collapsed" : ""}${
         (factBookOpen || contextualEditOpen || canonOpen || agentOpen) ? " right-wide" : ""
-      }${versionSheetNodeId ? " right-history" : ""}`}>
+      }${versionSheetNodeId ? " right-history" : ""}`} style={paneWidths.style}>
         {!railCollapsed && (
           <button
             type="button"
@@ -2362,6 +2368,23 @@ export function Workspace() {
             setProposalInboxOpen(false);
             setForecastSheetOpen(true);
           }}
+        />
+        {/* Hidden by the stylesheet on the compact and iPad tiers. */}
+        {!railCollapsed && (
+          <PaneResizer
+            side="rail"
+            size={paneWidths.rail}
+            label={t("workspace.resizeOutline")}
+            title={t("workspace.resizeHint")}
+          />
+        )}
+        <PaneResizer
+          // One handle per kind of panel, so a drag never carries over.
+          key={paneWidths.right.pane}
+          side="right"
+          size={paneWidths.right}
+          label={t("workspace.resizePanel")}
+          title={t("workspace.resizeHint")}
         />
         <section className={`ws-editor${focus ? " focus-mode" : ""}`} data-tour="workspace-editor">
           <div className="editor-col">
