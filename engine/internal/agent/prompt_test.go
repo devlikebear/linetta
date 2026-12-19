@@ -58,6 +58,28 @@ func TestSystemPrompt_statesTheWritersDirectionIsBinding(t *testing.T) {
 	}
 }
 
+// The reply rules reach every kind of turn, question and trial included: each
+// of them answers in the same panel.
+func TestSystemPrompt_statesHowRepliesReadInEveryTurn(t *testing.T) {
+	for name, groups := range map[string]toolGroups{
+		"writing":  allToolGroups(),
+		"question": allToolGroups().withAsk(true),
+		"trial":    allToolGroups().withTrial(true),
+		"bare":     {},
+	} {
+		got := systemPrompt("ko", agentmemory.Document{}, agentmemory.Document{}, nil, groups)
+		for _, want := range []string{
+			"Lead with the answer",
+			"what failed or was not checked",
+			"This is for your replies only. Manuscript prose",
+		} {
+			if !strings.Contains(got, want) {
+				t.Errorf("%s turn: prompt lacks %q", name, want)
+			}
+		}
+	}
+}
+
 // The standing habit (#98 Task 10). The background self-review is the safety
 // net; this bullet is the agent noticing at the moment it happens, while it
 // still remembers why the procedure worked. Both halves have to be there: a

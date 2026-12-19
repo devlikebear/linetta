@@ -752,14 +752,20 @@ a.btn { text-decoration: none; }
 /* ---- Body grid ---- */
 .ws-body {
   display: grid;
-  grid-template-columns: var(--rail, 256px) 1fr var(--right, 340px);
+  /* --rail-user and --right-user are the widths the writer dragged to
+     (usePaneWidths). The compact and iPad tiers below set --rail and --right
+     themselves, so a dragged width never reaches them. */
+  --rail: var(--rail-user, 256px);
+  --right: var(--right-user, 340px);
+  position: relative;
+  grid-template-columns: var(--rail) minmax(0, 1fr) var(--right);
   min-height: 0;
   overflow: hidden;
 }
 .ws-body.rail-collapsed { --rail: 52px; }
-.ws-body.right-wide { --right: 420px; }
-.ws-body.right-xwide { --right: 468px; }
-.ws-body.right-history { --right: clamp(520px, 54vw, 760px); }
+.ws-body.right-wide { --right: var(--right-user, 420px); }
+.ws-body.right-xwide { --right: var(--right-user, 468px); }
+.ws-body.right-history { --right: var(--right-user, clamp(520px, 54vw, 760px)); }
 
 /* ---- Outline rail ---- */
 .rail {

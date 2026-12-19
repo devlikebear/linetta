@@ -9,6 +9,18 @@
   makes it answer again. With Claude Code or Antigravity, which run their
   own tools, the message goes out as the next turn when this one ends. If
   you stop the turn or it fails, waiting messages return to the composer.
+- Added: drag the edge of the outline or the right panel to change its
+  width. The app remembers it, separately for scene details, for the agent
+  and the other wide panels, and for scene history. Double-click the edge
+  for the default width; the arrow keys work too.
+- Changed: the agent's replies are easier to read. They use the app's sans
+  font, with color on headings, list markers, quotes and tables, and a wide
+  table scrolls on its own. The agent is also told to answer first, keep it
+  short without dropping failures or open decisions, and use tables, lists
+  and emoji where they help.
+- Fixed: HTML in an agent reply, such as a line break inside a table cell
+  or a fold-out section, showed as raw tags. It is now rendered, with
+  scripts, styles and remote images removed.
 
 ## v1.30.0 - 2026-12-17
 

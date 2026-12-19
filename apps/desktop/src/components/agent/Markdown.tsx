@@ -1,14 +1,28 @@
-import ReactMarkdown from "react-markdown";
+import ReactMarkdown, { type Options } from "react-markdown";
+import rehypeRaw from "rehype-raw";
+import rehypeSanitize, { defaultSchema, type Options as Schema } from "rehype-sanitize";
 import remarkCjkFriendly from "remark-cjk-friendly";
 import remarkGfm from "remark-gfm";
 import type { AgentCitation } from "../../lib/types";
 
+const SCHEMA: Schema = {
+  ...defaultSchema,
+  tagNames: [...(defaultSchema.tagNames ?? []), "cite", "mark", "small", "u"],
+  attributes: { ...defaultSchema.attributes, cite: ["dataCite"] },
+  // Their text is code, not something to read.
+  strip: ["script", "style", "title"],
+};
+
+// Sanitizing comes last: it has to see what the raw HTML turned into.
+const REHYPE_PLUGINS: Options["rehypePlugins"] = [rehypeRaw, [rehypeSanitize, SCHEMA]];
+
 /**
  * Renders the agent's prose as markdown. The model replies in markdown
  * (**bold**, ### headings, > quotes, lists, ---), so showing it verbatim
- * would leak the syntax. react-markdown does not render raw HTML by
- * default, so model output cannot inject markup. Links open in the
- * default browser rather than navigating the app away.
+ * would leak the syntax. Models also mix HTML into it (<br> in a table cell,
+ * <details>, whole <table>s), so raw HTML is parsed and then cut to SCHEMA:
+ * model output can format a reply but not script or style the app. Links open
+ * in the default browser rather than navigating the app away.
  *
  * remark-cjk-friendly relaxes CommonMark's flanking rule, which otherwise
  * leaves the ** literal in `**설화(할아버지)**이고`: Korean and Japanese
@@ -40,7 +54,17 @@ export function Markdown({
     <div className="agent-md">
       <ReactMarkdown
         remarkPlugins={byNumber.size > 0 ? [remarkGfm, remarkCjkFriendly, citeRefs(new Set(byNumber.keys()))] : [remarkGfm, remarkCjkFriendly]}
+        rehypePlugins={REHYPE_PLUGINS}
         components={{
+          // Wide tables scroll inside the bubble instead of stretching it.
+          table: ({ node: _node, ...props }) => (
+            <div className="agent-table">
+              <table {...props} />
+            </div>
+          ),
+          // A reply's picture could only be a remote one, which the app never
+          // loads: its description stands in for it.
+          img: ({ alt }) => (alt ? <em>{alt}</em> : null),
           a: ({ node: _node, ...props }) => <a {...props} target="_blank" rel="noreferrer" />,
           cite: ({ node: _node, ...props }) => {
             const n = Number((props as Record<string, unknown>)["data-cite"]);
