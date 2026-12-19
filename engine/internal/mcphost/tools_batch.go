@@ -184,7 +184,7 @@ func (d ToolDeps) createCheckpoint(ctx context.Context, _ *mcp.CallToolRequest, 
 	if n.ContentDoc != nil {
 		doc = *n.ContentDoc
 	}
-	snap, created, err := d.Snapshots.CreateIfChanged(ctx, n.ID, doc, snapshot.ReasonManual, d.now())
+	snap, created, err := d.Snapshots.CreateIfChanged(ctx, n.ID, doc, snapshot.ReasonCompanionBefore, d.now())
 	if err != nil {
 		return toolErr("could not save a checkpoint: %v", err), createCheckpointOutput{}, nil
 	}

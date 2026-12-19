@@ -12,7 +12,6 @@ describe("pane widths", () => {
     const stored = { context: 300, wide: 600 };
     expect(fitPaneWidths(stored, "context", 1600, false).right).toBe(300);
     expect(fitPaneWidths(stored, "wide", 1600, false).right).toBe(600);
-    expect(fitPaneWidths(stored, "history", 1600, false).right).toBeUndefined();
   });
 
   it("keeps room for the editor when the window is smaller than the dragged widths", () => {
@@ -35,7 +34,7 @@ describe("pane widths", () => {
   it("remembers widths and ignores a damaged record", () => {
     savePaneWidths({ rail: 300, wide: 500 });
     expect(loadPaneWidths()).toEqual({ rail: 300, wide: 500 });
-    for (const bad of ["{", "null", '{"rail":"wide","other":3}']) {
+    for (const bad of ["{", "null", '{"rail":"wide","history":700}']) {
       window.localStorage.setItem("linetta.workspace.paneWidths.v1", bad);
       expect(loadPaneWidths()).toEqual({});
     }

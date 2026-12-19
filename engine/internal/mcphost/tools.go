@@ -492,7 +492,7 @@ func (d ToolDeps) RestoreSnapshot(ctx context.Context, snapshotID string) (node.
 	if n.ContentDoc != nil {
 		curDoc = *n.ContentDoc
 	}
-	if _, _, err := d.Snapshots.CreateIfChanged(ctx, n.ID, curDoc, snapshot.ReasonManual, d.now()); err != nil {
+	if _, _, err := d.Snapshots.CreateIfChanged(ctx, n.ID, curDoc, snapshot.ReasonRestoreBefore, d.now()); err != nil {
 		return node.Node{}, fmt.Errorf("could not snapshot before restoring: %w", err)
 	}
 	if err := d.Nodes.UpdateContent(ctx, n.ID, snap.ContentDoc, d.now()); err != nil {

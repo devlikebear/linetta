@@ -321,6 +321,10 @@ func (d ToolDeps) writeScene(ctx context.Context, _ *mcp.CallToolRequest, in wri
 		}
 		if created {
 			snapshotID = snap.ID
+		} else if latest, err := d.Snapshots.LatestForNode(ctx, n.ID); err == nil {
+			// A checkpoint or an earlier version already holds this exact
+			// text, so that one is the pre-write version.
+			snapshotID = latest.ID
 		}
 	}
 

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { MouseEvent as ReactMouseEvent } from "react";
+import type { CSSProperties, MouseEvent as ReactMouseEvent } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import { Search, Command as CommandIcon, Maximize2, ArrowLeft, BookOpen, Library, Replace, Menu, Keyboard, Bot, Cloud, Image as ImageIcon } from "lucide-react";
+import { Search, Command as CommandIcon, Maximize2, ArrowLeft, BookOpen, Library, Replace, Menu, Keyboard, Bot, Cloud, Columns2, Image as ImageIcon } from "lucide-react";
 import { organizeEpisode } from "../lib/organizeEpisode";
 import { agent as agentApi, syncApi, nodes, projects, snapshots, entities as entitiesApi, mentions as mentionsApi, threads as threadsApi, beats as beatsApi, settings as settingsApi, exportApi, notes as notesApi, gitSync, stats as statsApi, diagnostics as diagnosticsApi, publishApi, vaultApi, illustrations as illustrationsApi, illustrationRequests as illustrationRequestsApi } from "../lib/rpc";
 import { reasonMessage, rpcErrorMessage, saveErrorMessage } from "../lib/rpcMessage";
@@ -14,7 +14,10 @@ import { buildMentionExtension, type MentionPickerState } from "../components/ed
 import { MentionPicker } from "../components/editor/MentionPicker";
 import { EntitySheet } from "../components/EntitySheet";
 import { ThreadSheet } from "../components/ThreadSheet";
-import { VersionSheet } from "../components/VersionSheet";
+import { HistoryView } from "../components/HistoryView";
+import { ReferenceView } from "../components/ReferenceView";
+import { SidePane, type SidePaneView } from "../components/SidePane";
+import { readSideShare, saveSideShare } from "../lib/sideShare";
 import { ExportDialog, type ExportScope } from "../components/ExportDialog";
 import { TiptapEditor, type TiptapHandle, type TiptapSelectionMenuPayload } from "../components/editor/Tiptap";
 import { autoMentionDoc, countAutoMentionCandidates } from "../lib/editor/autoMention";
@@ -89,6 +92,9 @@ const SAVE_DEBOUNCE_MS = 800;
 const AUTO_MENTION_SCAN_MS = 1500;
 const IDLE_CHECKPOINT_MS = 120_000;
 const LAST_OPENED_THROTTLE_MS = 5000;
+// Below this a mouse-only window has no room for the manuscript, the side pane
+// and a right-hand panel at once. Same width as the side pane rule in App.css.
+const THREE_COLUMN_QUERY = "(min-width: 1360px)";
 function seedRailCollapsed(): boolean {
   if (typeof window === "undefined" || !window.matchMedia) return false;
   // Collapsed on touch/mobile tiers so the first workspace view is the editor.
@@ -144,7 +150,18 @@ export function Workspace() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  const [versionSheetNodeId, setVersionSheetNodeId] = useState<string | null>(null);
+  // The read-only pane beside the manuscript: another scene, or what changed
+  // in this one since a version.
+  const [sidePane, setSidePane] = useState<SidePaneView | null>(null);
+  const [referenceNodeId, setReferenceNodeId] = useState<string | null>(null);
+  const [historyRequest, setHistoryRequest] = useState<{ nodeId: string; snapshotId: string; nonce: number } | null>(null);
+  // Bumped when this screen leaves a version behind, so the list keeps up.
+  const [versionsKept, setVersionsKept] = useState(0);
+  const [sideShare, setSideShare] = useState(readSideShare);
+  const changeSideShare = useCallback((share: number) => {
+    setSideShare(share);
+    saveSideShare(share);
+  }, []);
   const [zenOpen, setZenOpen] = useState(false);
   const zenOpenRef = useRef(false);
   useEffect(() => {
@@ -171,8 +188,9 @@ export function Workspace() {
   // navigating away and the state clearing afterward does not lose it.
   const [agentInitialDraft] = useState(() => (location.state as { fillStoryWorldPrompt?: string } | null)?.fillStoryWorldPrompt ?? "");
   const paneWidths = usePaneWidths(
-    versionSheetNodeId ? "history" : (factBookOpen || contextualEditOpen || canonOpen || agentOpen) ? "wide" : "context",
+    (factBookOpen || contextualEditOpen || canonOpen || agentOpen) ? "wide" : "context",
     railCollapsed,
+    sidePane !== null && window.matchMedia(THREE_COLUMN_QUERY).matches,
   );
   const [proposalInboxOpen, setProposalInboxOpen] = useState(false);
   // "Where the story could go" (story-assist Phase 4).
@@ -1224,9 +1242,26 @@ export function Workspace() {
     idleDirtyRef.current = false;
     try {
       await snapshots.createAuto(currentLoad.node.id, JSON.stringify(doc));
+      setVersionsKept((n) => n + 1);
     } catch {
       /* benign: idle checkpoints are best-effort */
     }
+  }, []);
+  // The text a scene opened with, kept as a version at the first edit. The
+  // idle checkpoint alone misses most sessions: a writer who moves on to the
+  // next scene within two minutes would leave nothing to go back to.
+  const openingKeptRef = useRef("");
+  const keepOpeningText = useCallback(() => {
+    const current = loadRef.current;
+    if (!current) return;
+    const key = `${current.node.id}:${current.node.content_version ?? current.node.updated_at}`;
+    if (openingKeptRef.current === key) return;
+    openingKeptRef.current = key;
+    if (current.node.word_count === 0) return;
+    snapshots
+      .createAuto(current.node.id, JSON.stringify(current.initialDoc))
+      .then(() => setVersionsKept((n) => n + 1))
+      .catch(() => { /* benign: the same best effort as the idle checkpoint */ });
   }, []);
   const { markActivity, cancel: cancelIdleCheckpoint } = useIdleTimer(
     IDLE_CHECKPOINT_MS,
@@ -1273,6 +1308,7 @@ export function Workspace() {
       try {
         await sceneSaveQueue.save(load.node.id, JSON.stringify(doc));
         await snapshots.createManual(load.node.id, JSON.stringify(doc));
+        setVersionsKept((n) => n + 1);
         setSaveStatus({ kind: "saved", at: Date.now() });
         if (rev === editRevisionRef.current) setEditorDirty(false);
         showToast(t("workspace.toast.snapshotSaved"));
@@ -1536,6 +1572,63 @@ export function Workspace() {
   }, [applyReveal]);
 
 
+  /** Opens the side pane on a view. Another scene defaults to the one read last,
+   *  or the scene before this one: what a writer most often checks against. */
+  const openSidePane = useCallback((view: SidePaneView) => {
+    const current = loadRef.current;
+    if (view === "reference" && current) {
+      setReferenceNodeId((prev) => {
+        if (prev) return prev;
+        const { prev: before, next: after } = leafNeighbors(current.tree, current.node.id);
+        return (before ?? after)?.id ?? null;
+      });
+    }
+    setSidePane(view);
+  }, []);
+
+  const openBeside = useCallback((nodeId: string) => {
+    setReferenceNodeId(nodeId);
+    setSidePane("reference");
+  }, []);
+
+  /** Shows what changed in a scene, since `snapshotId` when one is given. */
+  const openHistory = useCallback(async (nodeId: string, snapshotId?: string) => {
+    if (loadRef.current?.node.id !== nodeId) {
+      try {
+        await navigateToNode({ id: nodeId } as NodeRow);
+      } catch {
+        showToast(t("workspace.toast.noSceneToNavigate"));
+        return;
+      }
+    }
+    setHistoryRequest((prev) => (snapshotId ? { nodeId, snapshotId, nonce: (prev?.nonce ?? 0) + 1 } : null));
+    setSidePane("history");
+  }, [navigateToNode, showToast, t]);
+
+  useEffect(() => {
+    setReferenceNodeId(null);
+    setHistoryRequest(null);
+    setSidePane(null);
+  }, [projectId]);
+
+  // Where there is no room for both, whichever was opened last is the one on
+  // screen: opening a right-hand panel closes the side pane.
+  const rightPanel = factBookOpen ? "factBook"
+    : contextualEditOpen ? "contextual"
+    : entitySheetId ? "entity"
+    : threadSheetId ? "thread"
+    : canonOpen ? "canon"
+    : proposalInboxOpen ? "proposals"
+    : forecastSheetOpen ? "forecast"
+    : agentOpen && agentAvailable ? "agent"
+    : null;
+  useEffect(() => {
+    if (!rightPanel) return;
+    if (sizeClass !== "desktop" || !window.matchMedia(THREE_COLUMN_QUERY).matches) setSidePane(null);
+    // Only a panel opening counts, not the window being resized under one.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rightPanel]);
+
   const runSelectionAskAgent = useCallback(() => {
     if (!selectionMenu || selectionMenu.kind !== "selection" || !load) return;
     setSelectionMenu(null);
@@ -1635,6 +1728,12 @@ export function Workspace() {
     walk(load?.tree ?? [], "");
     return out;
   }, [load?.tree, language]);
+  const sceneChoices = useMemo(
+    () => flatten(load?.tree ?? [])
+      .filter((n) => n.kind === "leaf")
+      .map((n) => ({ id: n.id, label: [sceneLabels.get(n.id), n.title].filter(Boolean).join(" · ") })),
+    [load?.tree, sceneLabels],
+  );
   // What the export dialog offers (#383): the whole work, each container
   // above the open scene from the top down, then the scene itself.
   const exportScopes = useMemo<ExportScope[]>(() => {
@@ -1848,7 +1947,14 @@ export function Workspace() {
       label: t("workspace.command.sceneVersions"),
       hint: t("workspace.command.sceneVersionsHint"),
       keywords: ["history", "rollback", "diff", "version", "restore", "히스토리", "버전", "복원", "비교"],
-      run: () => setVersionSheetNodeId(load.node.id),
+      run: () => openHistory(load.node.id),
+    });
+    cmds.push({
+      id: "open-beside",
+      section: sectionView,
+      label: t("workspace.command.openBeside"),
+      keywords: ["split", "reference", "compare", "side", "멀티", "분할", "나란히", "옆 창"],
+      run: () => openSidePane("reference"),
     });
     cmds.push({
       id: "proposals-open",
@@ -2034,7 +2140,7 @@ export function Workspace() {
       run: () => setShortcutsOpen(true),
     });
     return cmds;
-  }, [load, navigateToNode, navigate, promptDialog, enterZen, focus, railCollapsed, outlinePreset, handleCreateSceneFromOutline, handleCreateChapterFromOutline, requestInlineRenameNode, handleMoveSceneFromOutline, handleDeleteSceneFromOutline, copyNodeText, showToast, language, t, toggleFactBook, toggleContextualEdit, toggleCanon, gitSyncAvailable, toggleAgent, agentAvailable, flushPendingSave, publishAvailable, openPublish, vaultAvailable, openVault, organizeOpenEpisode]);
+  }, [load, navigateToNode, navigate, promptDialog, enterZen, focus, railCollapsed, outlinePreset, handleCreateSceneFromOutline, handleCreateChapterFromOutline, requestInlineRenameNode, handleMoveSceneFromOutline, handleDeleteSceneFromOutline, copyNodeText, showToast, language, t, toggleFactBook, toggleContextualEdit, toggleCanon, gitSyncAvailable, toggleAgent, agentAvailable, flushPendingSave, publishAvailable, openPublish, vaultAvailable, openVault, organizeOpenEpisode, openHistory, openSidePane]);
 
   // Breadcrumb chain: ancestor container labels + the current scene label.
   const crumbChain = useMemo(() => {
@@ -2118,7 +2224,7 @@ export function Workspace() {
       contextualEditOpen ||
       entitySheetId !== null ||
       threadSheetId !== null ||
-      versionSheetNodeId !== null ||
+      sidePane !== null ||
       zenOpen ||
       paletteOpen ||
       searchOpen ||
@@ -2143,7 +2249,7 @@ export function Workspace() {
     shortcutsOpen,
     threadSheetId,
     tourOpen,
-    versionSheetNodeId,
+    sidePane,
     zenOpen,
   ]);
 
@@ -2165,9 +2271,12 @@ export function Workspace() {
 
   const currentNodeLabel = displayNodeLabel(language, load.node.label);
   const currentSceneTitle = load.node.title || currentNodeLabel;
+  const collapseRailOnTouch = () => {
+    if (window.matchMedia(MOBILE_WORKSPACE_QUERY).matches || sizeClass === "ipad") setRailCollapsed(true);
+  };
   const handleOutlineSelect = (n: TreeNode) => {
     navigateToNode(n);
-    if (window.matchMedia(MOBILE_WORKSPACE_QUERY).matches || sizeClass === "ipad") setRailCollapsed(true);
+    collapseRailOnTouch();
   };
 
   return (
@@ -2251,6 +2360,16 @@ export function Workspace() {
           <div className="ws-sep" />
           <button
             type="button"
+            className={`ws-tool${sidePane ? " is-active" : ""}`}
+            onClick={() => (sidePane ? setSidePane(null) : openSidePane("reference"))}
+            title={t("sidePane.open")}
+            aria-pressed={sidePane !== null}
+            data-testid="ws-tool-side-pane"
+          >
+            <Columns2 size={15} /> {t("sidePane.label")}
+          </button>
+          <button
+            type="button"
             className={`ws-tool${contextualEditOpen ? " is-active" : ""}`}
             onClick={toggleContextualEdit}
             title={t("workspace.command.contextualEdit")}
@@ -2324,7 +2443,9 @@ export function Workspace() {
 
       <div className={`ws-body${railCollapsed ? " rail-collapsed" : ""}${
         (factBookOpen || contextualEditOpen || canonOpen || agentOpen) ? " right-wide" : ""
-      }${versionSheetNodeId ? " right-history" : ""}`} style={paneWidths.style}>
+      }${sidePane && sizeClass === "desktop" ? ` side-split${rightPanel ? " with-right" : ""}` : ""}`}
+        style={{ ...paneWidths.style, "--side-main": `${100 - sideShare * 100}fr`, "--side": `${sideShare * 100}fr` } as CSSProperties}
+      >
         {!railCollapsed && (
           <button
             type="button"
@@ -2351,6 +2472,8 @@ export function Workspace() {
           onDeleteNode={handleDeleteSceneFromOutline}
           onSetStatus={handleSetNodeStatus}
           onSetFlashback={handleSetFlashback}
+          onOpenBeside={(node) => { collapseRailOnTouch(); openBeside(node.id); }}
+          onShowHistory={(node) => { collapseRailOnTouch(); void openHistory(node.id); }}
           onPublish={publishAvailable ? (node) => { void openPublish(node.id); } : undefined}
           publishStates={publishStates}
           representatives={representatives}
@@ -2378,14 +2501,17 @@ export function Workspace() {
             title={t("workspace.resizeHint")}
           />
         )}
-        <PaneResizer
-          // One handle per kind of panel, so a drag never carries over.
-          key={paneWidths.right.pane}
-          side="right"
-          size={paneWidths.right}
-          label={t("workspace.resizePanel")}
-          title={t("workspace.resizeHint")}
-        />
+        {/* With only the side pane open there is no right column to size. */}
+        {(!sidePane || rightPanel) && (
+          <PaneResizer
+            // One handle per kind of panel, so a drag never carries over.
+            key={paneWidths.right.pane}
+            side="right"
+            size={paneWidths.right}
+            label={t("workspace.resizePanel")}
+            title={t("workspace.resizeHint")}
+          />
+        )}
         <section className={`ws-editor${focus ? " focus-mode" : ""}`} data-tour="workspace-editor">
           <div className="editor-col">
             {conflictNodeId && (
@@ -2442,6 +2568,7 @@ export function Workspace() {
               initialDoc={load.initialDoc}
               onChange={(doc) => {
                 editRevisionRef.current += 1;
+                keepOpeningText();
                 debouncedSave(load.node.id, doc);
                 idleDirtyRef.current = true;
                 setEditorDirty(true);
@@ -2513,23 +2640,61 @@ export function Workspace() {
             )}
           </div>
         </section>
-        {versionSheetNodeId && load ? (
-          <VersionSheet
-            nodeId={versionSheetNodeId}
+        {sidePane && (
+          <SidePane
+            view={sidePane}
+            onViewChange={openSidePane}
+            share={sideShare}
+            onShareChange={changeSideShare}
             onClose={() => {
-              setVersionSheetNodeId(null);
+              setSidePane(null);
               focusEditor();
             }}
-            onRestored={(updatedNode) => {
-              debouncedSave.cancel(updatedNode.id);
-              sceneSaveQueue.seed(updatedNode.id, updatedNode.content_version ?? 0);
-              const docStr = updatedNode.content_doc ?? `{"type":"doc","content":[{"type":"paragraph"}]}`;
-              setLoad((prev) => prev ? { ...prev, node: updatedNode, initialDoc: JSON.parse(docStr) } : prev);
-              setCharCount(updatedNode.word_count);
-              showToast(t("workspace.toast.versionRestored"));
-            }}
-          />
-        ) : factBookOpen && load ? (
+          >
+            {sidePane === "reference" ? (
+              <ReferenceView
+                scenes={sceneChoices}
+                nodeId={referenceNodeId}
+                currentNodeId={load.node.id}
+                savedAt={saveCompletedAt}
+                flush={flushPendingSave}
+                extensions={sceneExtensions}
+                onSelect={setReferenceNodeId}
+                onOpen={(id) => { void navigateToNode({ id } as NodeRow); }}
+                onMentionDoubleClick={(id) => {
+                  setContextualEditOpen(false);
+                  setEntitySheetId(id);
+                }}
+              />
+            ) : (
+              <HistoryView
+                nodeId={load.node.id}
+                versionsKey={`${load.node.content_version ?? 0}:${versionsKept}`}
+                savedAt={saveCompletedAt}
+                request={historyRequest}
+                flush={flushPendingSave}
+                confirm={confirmDialog}
+                onReveal={(paragraph) => {
+                  // On a phone the pane lies over the manuscript.
+                  if (sizeClass === "compact") setSidePane(null);
+                  applyReveal({ nodeId: load.node.id, paragraphFrom: paragraph });
+                }}
+                onRestored={(updatedNode) => {
+                  debouncedSave.cancel(updatedNode.id);
+                  sceneSaveQueue.seed(updatedNode.id, updatedNode.content_version ?? 0);
+                  // The writer may have gone to another scene meanwhile; the
+                  // restored one is read again when it is next opened.
+                  if (loadRef.current?.node.id !== updatedNode.id) return;
+                  const docStr = updatedNode.content_doc ?? `{"type":"doc","content":[{"type":"paragraph"}]}`;
+                  setLoad((prev) => prev ? { ...prev, node: updatedNode, initialDoc: JSON.parse(docStr) } : prev);
+                  setCharCount(updatedNode.word_count);
+                  showToast(t("workspace.toast.versionRestored"));
+                }}
+              />
+            )}
+          </SidePane>
+        )}
+        {factBookOpen && load ? (
           <FactBookPanel
             projectId={load.project.id}
             nodeId={load.node.id}
@@ -2685,13 +2850,16 @@ export function Workspace() {
             onExternalDraftApplied={clearAgentDraftRequest}
             onOpenImageSettings={openImageSettings}
             onRevealPassage={(target) => { void revealPassage(target); }}
+            sceneLabels={sceneLabels}
+            onShowChanges={(nodeId, snapshotId) => { void openHistory(nodeId, snapshotId); }}
             onClose={() => {
               setAgentOpen(false);
               focusEditor();
             }}
           />
         ) : sizeClass === "desktop" ? (
-          <ContextPanel
+          // With the side pane open the manuscript and the pane share the room.
+          !sidePane && <ContextPanel
             project={load.project}
             node={load.node}
             charCount={charCount}
@@ -2783,6 +2951,7 @@ export function Workspace() {
           extensions={sceneExtensions}
           onChange={(doc) => {
             editRevisionRef.current += 1;
+            keepOpeningText();
             debouncedSave(load.node.id, doc);
             idleDirtyRef.current = true;
             // ZEN previously never marked the buffer dirty, which let an MCP

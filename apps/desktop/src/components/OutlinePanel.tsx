@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
-import { AlertTriangle, Check, ChevronLeft, History, Compass, Copy, FilePlus2, FolderPlus, Globe, Layers, MoreHorizontal, Pencil, Stethoscope, Trash2, ArrowUp, ArrowDown } from "lucide-react";
+import { AlertTriangle, Check, ChevronLeft, Columns2, FileDiff, History, Compass, Copy, FilePlus2, FolderPlus, Globe, Layers, MoreHorizontal, Pencil, Stethoscope, Trash2, ArrowUp, ArrowDown } from "lucide-react";
 import type { TreeNode } from "../hooks/useFirstLeaf";
 import { flatten, sumLeafChars } from "../hooks/useFirstLeaf";
 import type { NodeStatus, PublishEpisodeState } from "../lib/types";
@@ -45,6 +45,10 @@ interface Props {
   onSetStatus?: (node: TreeNode, status: NodeStatus) => void;
   /** Marks a scene as a flashback, or not (longform Phase 8). Scenes only. */
   onSetFlashback?: (node: TreeNode, flashback: boolean) => void;
+  /** Shows a scene in the side pane, next to the manuscript. Scenes only. */
+  onOpenBeside?: (node: TreeNode) => void;
+  /** Opens a scene with what changed in it since its versions. Scenes only. */
+  onShowHistory?: (node: TreeNode) => void;
   /** Opens the publish dialog for the node's episode. Absent on builds that
    *  cannot publish. */
   onPublish?: (node: TreeNode) => void;
@@ -99,6 +103,8 @@ export function OutlinePanel({
   onDeleteNode,
   onSetStatus,
   onSetFlashback,
+  onOpenBeside,
+  onShowHistory,
   onPublish,
   publishStates,
   representatives,
@@ -142,7 +148,7 @@ export function OutlinePanel({
         onDeleteNode ||
         onSetStatus ||
         canPublish(node) ||
-        (node.kind === "leaf" && (onMoveSceneUp || onMoveSceneDown || onDeleteScene || onSetFlashback)),
+        (node.kind === "leaf" && (onMoveSceneUp || onMoveSceneDown || onDeleteScene || onSetFlashback || onOpenBeside || onShowHistory)),
     );
 
   useEffect(() => {
@@ -392,6 +398,16 @@ export function OutlinePanel({
           style={{ left: menu.x, top: menu.y }}
           onClick={(e) => e.stopPropagation()}
         >
+          {onOpenBeside && menu.node.kind === "leaf" && (
+            <button type="button" role="menuitem" onClick={() => runAction(onOpenBeside)}>
+              <Columns2 size={13} /> {t("workspace.openBeside")}
+            </button>
+          )}
+          {onShowHistory && menu.node.kind === "leaf" && (
+            <button type="button" role="menuitem" onClick={() => runAction(onShowHistory)}>
+              <FileDiff size={13} /> {t("workspace.showHistory")}
+            </button>
+          )}
           {onRename && (
             <button type="button" role="menuitem" onClick={startRename}>
               <Pencil size={13} /> {t("workspace.rename")}

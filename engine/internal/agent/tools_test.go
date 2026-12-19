@@ -192,6 +192,30 @@ func TestWriteMetadata_readsAnIllustrationRequest(t *testing.T) {
 	}
 }
 
+// The panel's before/after view needs the pre-write version of every scene a
+// call changed, whichever of the two shapes the tool reports it in.
+func TestSceneSnapshots(t *testing.T) {
+	cases := []struct {
+		name string
+		out  map[string]any
+		want map[string]string
+	}{
+		{"revise", map[string]any{"applied": 2, "snapshot_ids": map[string]any{"n1": "s1", "n2": "s2"}}, map[string]string{"n1": "s1", "n2": "s2"}},
+		{"write", map[string]any{"node_id": "n1", "snapshot_id": "s1", "content_version": 4}, map[string]string{"n1": "s1"}},
+		{"checkpoint", map[string]any{"node_id": "n1", "snapshot_id": "s1", "created": true}, nil},
+		{"read", map[string]any{"node_id": "n1", "content_version": 4}, nil},
+	}
+	for _, c := range cases {
+		got := sceneSnapshots(&mcp.CallToolResult{StructuredContent: c.out})
+		if fmt.Sprint(got) != fmt.Sprint(c.want) {
+			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
+		}
+	}
+	if got := sceneSnapshots(&mcp.CallToolResult{}); got != nil {
+		t.Errorf("no structured content gave %v", got)
+	}
+}
+
 func toolTurn(sizes ...int) []llm.ChatMessage {
 	msgs := []llm.ChatMessage{{Role: "system", Content: "s"}, {Role: "user", Content: "u"}}
 	for i, size := range sizes {

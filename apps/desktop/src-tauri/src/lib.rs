@@ -208,7 +208,7 @@ const RENDERER_ENGINE_METHODS: &[&str] = &[
     "skills.read",
     "skills.restore",
     "skills.write",
-    "snapshots.compare",
+    "snapshots.compare_current",
     "snapshots.create_auto",
     "snapshots.create_manual",
     "snapshots.list_for_node",

@@ -82,11 +82,23 @@ type Entry struct {
 	Reason     string `json:"reason"`
 	CreatedAt  int64  `json:"created_at"`
 	DocPreview string `json:"doc_preview"`
+	// SameAsCurrent says the version reads exactly like the scene does now,
+	// so there is nothing to compare or restore.
+	SameAsCurrent bool `json:"same_as_current,omitempty"`
+	// SameAsOlder says the next older version already holds this text.
+	SameAsOlder bool `json:"same_as_older,omitempty"`
 }
 
 // ListForNode returns every snapshot for the node ordered newest-first.
 // doc_preview is computed in Go (cannot do it inline in SQL for Tiptap JSON).
 func (r *Repo) ListForNode(ctx context.Context, nodeID string) ([]Entry, error) {
+	// Read before the rows are opened: the store has a single connection.
+	var currentDoc sql.NullString
+	if err := r.s.DB().QueryRowContext(ctx, `SELECT content_doc FROM nodes WHERE id = ?`, nodeID).
+		Scan(&currentDoc); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
+	}
+	current := PlaintextFromDoc(currentDoc.String)
 	rows, err := r.s.DB().QueryContext(ctx, `
 SELECT id, content_doc, reason, created_at
   FROM node_snapshots
@@ -97,6 +109,7 @@ SELECT id, content_doc, reason, created_at
 	}
 	defer rows.Close()
 	var out []Entry
+	newer := ""
 	for rows.Next() {
 		var (
 			id, doc, reason string
@@ -105,11 +118,17 @@ SELECT id, content_doc, reason, created_at
 		if err := rows.Scan(&id, &doc, &reason, &createdAt); err != nil {
 			return nil, err
 		}
+		text := PlaintextFromDoc(doc)
+		if len(out) > 0 && text == newer {
+			out[len(out)-1].SameAsOlder = true
+		}
+		newer = text
 		out = append(out, Entry{
-			ID:         id,
-			Reason:     reason,
-			CreatedAt:  createdAt,
-			DocPreview: trimRunes(PlaintextFromDoc(doc), 200),
+			ID:            id,
+			Reason:        reason,
+			CreatedAt:     createdAt,
+			DocPreview:    trimRunes(text, 200),
+			SameAsCurrent: text == current,
 		})
 	}
 	return out, rows.Err()

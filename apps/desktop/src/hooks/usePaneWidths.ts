@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import {
   COLLAPSED_RAIL,
+  EDITOR_MIN,
   PANE_MIN,
   clampPaneWidth,
   defaultPaneWidth,
@@ -23,10 +24,12 @@ export interface PaneSize {
   commit: (width: number | undefined) => void;
 }
 
-/** The workspace's draggable pane widths: what to draw and how far each goes. */
-export function usePaneWidths(right: RightPane, railCollapsed: boolean) {
+/** The workspace's draggable pane widths: what to draw and how far each goes.
+ *  `split` says a reading pane shares the editor's room, so the dragged panes
+ *  leave enough for both. */
+export function usePaneWidths(right: RightPane, railCollapsed: boolean, split = false) {
   const [stored, setStored] = useState<PaneWidths>(loadPaneWidths);
-  const [viewport, setViewport] = useState(() => window.innerWidth);
+  const [windowWidth, setViewport] = useState(() => window.innerWidth);
   useEffect(() => {
     const update = () => setViewport(window.innerWidth);
     window.addEventListener("resize", update);
@@ -43,9 +46,10 @@ export function usePaneWidths(right: RightPane, railCollapsed: boolean) {
     });
   }, []);
 
+  const viewport = split ? windowWidth - EDITOR_MIN : windowWidth;
   const fitted = fitPaneWidths(stored, right, viewport, railCollapsed);
-  const railWidth = fitted.rail ?? defaultPaneWidth("rail", viewport);
-  const rightWidth = fitted.right ?? defaultPaneWidth(right, viewport);
+  const railWidth = fitted.rail ?? defaultPaneWidth("rail");
+  const rightWidth = fitted.right ?? defaultPaneWidth(right);
   const size = (pane: Pane, width: number, other: number): PaneSize => ({
     pane,
     width: Math.round(width),

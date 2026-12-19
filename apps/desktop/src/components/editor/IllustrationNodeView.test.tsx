@@ -21,7 +21,7 @@ import { forgetImagesOmitted } from "../../lib/vault";
 import { IllustrationNodeView } from "./IllustrationNodeView";
 
 function renderNode() {
-  const props = { node: { attrs: { id: "i1", caption: "" } }, updateAttributes: vi.fn(), selected: false };
+  const props = { editor: { isEditable: true }, node: { attrs: { id: "i1", caption: "" } }, updateAttributes: vi.fn(), selected: false };
   render(<IllustrationNodeView {...(props as unknown as ReactNodeViewProps)} />);
 }
 

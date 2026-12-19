@@ -136,7 +136,7 @@ describe("restored tool row parity with the engine's toolEvent", () => {
   it("finds the Go struct's tags (guards against the extraction silently breaking)", async () => {
     // Without this, a broken extraction makes every assertion below pass
     // vacuously — the exact failure mode this file exists to prevent.
-    expect(await toolEventTags()).toHaveLength(9);
+    expect(await toolEventTags()).toHaveLength(10);
     expect(await citedSourceTags()).toHaveLength(7);
   });
 
@@ -149,7 +149,7 @@ describe("restored tool row parity with the engine's toolEvent", () => {
     const row: Record<string, unknown> = {};
     const citation = await engineCitation();
     for (const tag of tags) {
-      row[tag] = tag === "ok" ? true : tag === "node_ids" ? ["n1"] : tag === "citations" ? [citation] : `${tag}-value`;
+      row[tag] = tag === "ok" ? true : tag === "node_ids" ? ["n1"] : tag === "citations" ? [citation] : tag === "snapshot_ids" ? { n1: "s1" } : `${tag}-value`;
     }
 
     const parsed = parseToolEvent(JSON.stringify(row));
@@ -158,6 +158,7 @@ describe("restored tool row parity with the engine's toolEvent", () => {
     expect(parsed?.ok).toBe(true);
     expect(parsed?.batch_id).toBe("batch_id-value");
     expect(parsed?.snapshot_id).toBe("snapshot_id-value");
+    expect(parsed?.snapshot_ids).toEqual({ n1: "s1" });
     expect(parsed?.request_id).toBe("request_id-value");
     expect(parsed?.citations, "a restored row lost its sources").toEqual([citation]);
   });
@@ -185,7 +186,7 @@ describe("restored tool row parity with the engine's toolEvent", () => {
     // a restored linetta_request_illustration line still shows, `ask` the
     // questions a restored linetta_ask_writer line still shows, and
     // `citations` the sources a restored linetta_cite_sources line carries.
-    for (const needed of ["name", "ok", "batch_id", "snapshot_id", "request_id", "ask", "citations"]) {
+    for (const needed of ["name", "ok", "batch_id", "snapshot_id", "snapshot_ids", "request_id", "ask", "citations"]) {
       expect(tags, `the panel reads ${needed} off a restored tool row`).toContain(needed);
     }
   });

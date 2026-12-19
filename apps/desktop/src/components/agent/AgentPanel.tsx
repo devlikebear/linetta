@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
-import { Bot, ImagePlus, Quote, Send, Square, X } from "lucide-react";
+import { Bot, FileDiff, ImagePlus, Quote, Send, Square, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { agent as agentApi, proposals as proposalsApi, providers as providersApi, settings as settingsApi } from "../../lib/rpc";
 import type { AgentAsk, AgentCitation, AgentHistoryRow, AgentPrompt, AgentRunStatus, PassageTarget, ProposalsChangedPayload, ProviderStatus } from "../../lib/types";
@@ -93,6 +93,8 @@ type Line =
       /** The scenes the call touched; a scene write or revise's are what the
        *  reply's review status line names. */
       nodeIds?: string[];
+      /** The pre-write version of each scene the call changed, by scene id. */
+      snapshotIds?: Record<string, string>;
       undoing?: boolean;
       undone?: boolean;
       undoError?: string;
@@ -164,6 +166,8 @@ interface AgentToolPayload extends AgentEventBase {
    *  which only linetta_apply_story_ops sets (#112). A call carries at most
    *  one of the two. */
   snapshot_id?: string;
+  /** The pre-write version of each scene the call changed, by scene id. */
+  snapshot_ids?: Record<string, string>;
   /** The scenes the call touched, as opaque node ids. The panel would like to
    *  name the scene on the line ("씀 · 4-2 씬"), but ids are not labels and
    *  this component has no tree to resolve them against — a lookup per tool
@@ -243,6 +247,7 @@ interface RestoredToolEvent {
   ok: boolean;
   batch_id?: string;
   snapshot_id?: string;
+  snapshot_ids?: Record<string, string>;
   request_id?: string;
   ask?: AgentAsk;
   citations?: AgentCitation[];
@@ -262,18 +267,25 @@ export function parseToolEvent(content: string): RestoredToolEvent | null {
     return null;
   }
   if (!parsed || typeof parsed !== "object") return null;
-  const { name, ok, batch_id: batchId, snapshot_id: snapshotId, request_id: requestId, ask, citations, node_ids: nodeIds } = parsed as Record<string, unknown>;
+  const { name, ok, batch_id: batchId, snapshot_id: snapshotId, snapshot_ids: snapshotIds, request_id: requestId, ask, citations, node_ids: nodeIds } = parsed as Record<string, unknown>;
   if (typeof name !== "string" || typeof ok !== "boolean") return null;
   return {
     name,
     ok,
     batch_id: typeof batchId === "string" ? batchId : undefined,
     snapshot_id: typeof snapshotId === "string" ? snapshotId : undefined,
+    snapshot_ids: readSnapshotIds(snapshotIds),
     request_id: typeof requestId === "string" ? requestId : undefined,
     ask: Array.isArray((ask as AgentAsk | undefined)?.questions) ? (ask as AgentAsk) : undefined,
     citations: readCitations(citations),
     node_ids: Array.isArray(nodeIds) ? nodeIds.filter((n): n is string => typeof n === "string") : undefined,
   };
+}
+
+function readSnapshotIds(raw: unknown): Record<string, string> | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const entries = Object.entries(raw).filter((e): e is [string, string] => typeof e[1] === "string");
+  return entries.length > 0 ? Object.fromEntries(entries) : undefined;
 }
 
 /** The sources on a tool row or event, keeping only entries a card can be
@@ -367,6 +379,7 @@ function linesFromHistory(rows: AgentHistoryRow[], liveRunId?: string): Line[] {
           state: ev.ok ? "ok" : "error",
           batchId: ev.batch_id,
           snapshotId: ev.snapshot_id,
+          snapshotIds: ev.snapshot_ids,
           requestId: ev.request_id,
           ask: ev.ask,
           citations: ev.citations,
@@ -505,6 +518,10 @@ interface Props {
   onOpenImageSettings?: () => void;
   /** Opens a scene at a source a question's answer cites (#385). */
   onRevealPassage?: (target: PassageTarget) => void;
+  /** Every scene's name, by id, for the buttons that show what a reply changed. */
+  sceneLabels?: ReadonlyMap<string, string>;
+  /** Opens a scene beside its text from before a reply changed it. */
+  onShowChanges?: (nodeId: string, snapshotId: string) => void;
 }
 
 /** Writing or asking about the manuscript (#385). A question turn holds only
@@ -592,6 +609,52 @@ export function turnReviewScenes(lines: readonly Line[]): Map<string, string[]> 
   return out;
 }
 
+export interface SceneChange {
+  nodeId: string;
+  /** The scene's version from before the turn first wrote to it. */
+  snapshotId: string;
+}
+
+/** What each turn changed, keyed by the line its before/after buttons go under:
+ *  the turn's last reply, or its last write when it was cut short without one.
+ *  A scene written several times in a turn is compared with its text from
+ *  before the first, so the writer sees the turn's whole effect. */
+export function turnChanges(lines: readonly Line[]): Map<string, SceneChange[]> {
+  const out = new Map<string, SceneChange[]>();
+  let reply: string | null = null;
+  let write: string | null = null;
+  let changes: SceneChange[] = [];
+  const close = () => {
+    const at = reply ?? write;
+    if (at && changes.length > 0) out.set(at, changes);
+    reply = write = null;
+    changes = [];
+  };
+  for (const line of lines) {
+    if (line.kind === "user") {
+      close();
+    } else if (line.kind === "assistant") {
+      reply = line.id;
+    } else if (line.kind === "tool" && line.state === "ok") {
+      // A conversation from before snapshot_ids has the one scene a
+      // write_scene names, and its version.
+      const saved = line.snapshotIds
+        ?? (line.name === "linetta_write_scene" && line.snapshotId && line.nodeIds?.length === 1
+          ? { [line.nodeIds[0]]: line.snapshotId }
+          : {});
+      for (const [nodeId, snapshotId] of Object.entries(saved)) {
+        write = line.id;
+        if (!changes.some((c) => c.nodeId === nodeId)) changes.push({ nodeId, snapshotId });
+      }
+    }
+  }
+  close();
+  return out;
+}
+
+/** A revision across a whole work can touch hundreds of scenes. */
+const MAX_CHANGE_BUTTONS = 5;
+
 export function AgentPanel({
   onClose,
   projectId,
@@ -604,6 +667,8 @@ export function AgentPanel({
   onOpenImageSettings,
   onOpenProposals,
   onRevealPassage,
+  sceneLabels,
+  onShowChanges,
 }: Props) {
   const { t, language } = useI18n();
   // "Ready" means the active row is both configured AND consented. A
@@ -1158,6 +1223,7 @@ export function AgentPanel({
               ask: payload.ask ?? l.ask,
               citations: readCitations(payload.citations) ?? l.citations,
               nodeIds: payload.node_ids ?? l.nodeIds,
+              snapshotIds: readSnapshotIds(payload.snapshot_ids) ?? l.snapshotIds,
             }
           : l,
       ),
@@ -1561,6 +1627,27 @@ export function AgentPanel({
   const askPrompts = prompts.filter((p) => p.slots.includes("ask"));
   const sourcesAt = turnSources(lines);
   const reviewAt = turnReviewScenes(lines);
+  const changesAt = turnChanges(lines);
+  const changeButtons = (lineId: string) => {
+    // A scene deleted since has nothing to open.
+    const changes = changesAt.get(lineId)?.filter((c) => sceneLabels?.has(c.nodeId)) ?? [];
+    if (!onShowChanges || changes.length === 0) return null;
+    return (
+      <div className="agent-changes" data-testid="agent-changes">
+        {changes.slice(0, MAX_CHANGE_BUTTONS).map((c) => (
+          <button key={c.nodeId} type="button" onClick={() => onShowChanges(c.nodeId, c.snapshotId)}>
+            <FileDiff size={13} aria-hidden="true" />
+            <span>{t("agentPanel.changes", { scene: sceneLabels?.get(c.nodeId) ?? "" })}</span>
+          </button>
+        ))}
+        {changes.length > MAX_CHANGE_BUTTONS ? (
+          <span className="agent-changes-more">
+            {t("agentPanel.changes.more", { count: changes.length - MAX_CHANGE_BUTTONS })}
+          </span>
+        ) : null}
+      </div>
+    );
+  };
   const citeTitle = (c: AgentCitation) => `${sourcePlace(language, c)} — “${c.quote}”`;
   const revealSource = onRevealPassage ? (c: AgentCitation) => onRevealPassage(sourceTarget(c)) : undefined;
 
@@ -1919,6 +2006,7 @@ export function AgentPanel({
                   <div className="msg-bubble">
                     <Markdown text={text} citations={sources} onCite={revealSource} citeTitle={citeTitle} />
                   </div>
+                  {changeButtons(line.id)}
                   {sources ? <SourceCards citations={sources} onReveal={onRevealPassage} /> : null}
                   {reviewScenes ? <ReviewStatus projectId={projectId} nodeIds={reviewScenes} /> : null}
                   {line.usage ? (
@@ -2046,6 +2134,7 @@ export function AgentPanel({
                     </span>
                   ) : null}
                 </div>
+                {changeButtons(line.id)}
                 {line.requestId ? (
                   <IllustrationRequestCard requestId={line.requestId} onOpenSettings={onOpenImageSettings} />
                 ) : null}
