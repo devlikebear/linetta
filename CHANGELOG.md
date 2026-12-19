@@ -9,6 +9,9 @@
 - Fixed: the engine's debug log no longer contains the text sent to a model or
   its answers, which could include your manuscript. It keeps only the
   provider, the status and the length.
+- Fixed: when a provider fails to summarize a scene, the engine no longer
+  prints the provider's error text, which could quote the scene. The reason is
+  still in the activity log.
 
 ## v1.31.0 - 2026-12-19
 

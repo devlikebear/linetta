@@ -3,6 +3,8 @@ package summarizer
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -200,6 +202,49 @@ func TestModel_failedRequestIsLoggedAndFallsBack(t *testing.T) {
 	if len(ev) != 1 || ev[0].OK || !strings.Contains(ev[0].Detail, "rate limited") {
 		t.Fatalf("events = %+v", ev)
 	}
+}
+
+// A provider may quote the request in its error, and the request is the
+// scene. The activity log, beside the manuscript in the writer's own database,
+// keeps the reason; stderr, which the system may collect, does not.
+func TestModel_failedRequestKeepsTheErrorTextOffStderr(t *testing.T) {
+	f := newModelFixture(t)
+	f.on.Store(true)
+	const quoted = "해진은 탑의 문을 열었다"
+	f.model.answer = func(context.Context, ModelRequest) (ModelResult, error) {
+		return ModelResult{}, errors.New("openai status 400: invalid input: " + quoted)
+	}
+	out := captureStderr(t, func() { f.save(t, longScene, 1100) })
+	if strings.Contains(out, quoted) || strings.Contains(out, "invalid input") {
+		t.Fatalf("stderr carries the provider's error text: %q", out)
+	}
+	if !strings.Contains(out, f.nodeID) {
+		t.Fatalf("stderr = %q, want a line saying scene %s failed", out, f.nodeID)
+	}
+	ev := f.events.all()
+	if len(ev) != 1 || !strings.Contains(ev[0].Detail, quoted) {
+		t.Fatalf("events = %+v, want the reason kept in the activity log", ev)
+	}
+}
+
+// captureStderr returns what run writes to os.Stderr. run must leave no
+// goroutine behind that still writes there.
+func captureStderr(t *testing.T, run func()) string {
+	t.Helper()
+	file, err := os.Create(filepath.Join(t.TempDir(), "stderr"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	old := os.Stderr
+	os.Stderr = file
+	defer func() { os.Stderr = old }()
+	run()
+	out, err := os.ReadFile(file.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(out)
 }
 
 // Engine shutdown cancels a request in flight, waits for it, and writes
