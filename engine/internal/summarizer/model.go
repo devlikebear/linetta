@@ -111,7 +111,9 @@ func (s *Summarizer) summarizeLeafWithModel(ctx context.Context, projectID, node
 		err = errors.New("the provider returned an empty summary")
 	}
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "summarizer: provider summary %s: %v\n", nodeID, err)
+		// The error can quote the request, which is the scene's text, so its
+		// words stay in the writer's own database and off stderr.
+		fmt.Fprintf(os.Stderr, "summarizer: provider summary %s failed; the activity log has the reason\n", nodeID)
 		s.recordError(ctx, nodeID, err.Error())
 		s.recordEvent(ctx, Event{Tool: ToolSummarizeScene, ProjectID: projectID, NodeID: nodeID, Detail: err.Error()})
 		return false
