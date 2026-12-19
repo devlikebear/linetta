@@ -672,16 +672,6 @@ func providerAuthConfig(opts ProviderOptions) auth.ProviderAuthConfig {
 	return config
 }
 
-func truncateForLog(value string, max int) string {
-	if max <= 0 {
-		return ""
-	}
-	if len(value) <= max {
-		return value
-	}
-	return value[:max] + "...(truncated)"
-}
-
 func firstNonEmptyTrimmed(values ...string) string {
 	for _, v := range values {
 		if trimmed := strings.TrimSpace(v); trimmed != "" {

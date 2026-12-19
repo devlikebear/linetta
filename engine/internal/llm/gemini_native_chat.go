@@ -245,7 +245,7 @@ func (c *GeminiNativeClient) chatStreamingResponse(ctx context.Context, contents
 			}
 			if part.Text != "" && !part.Thought {
 				builder.WriteString(part.Text)
-				zlog.Debug().Str("provider", "gemini-native").Int("delta_len", len(part.Text)).Str("delta", truncateForLog(part.Text, 4000)).Msg("llm stream delta")
+				logLLMStreamDelta("gemini-native", "llm stream delta", part.Text)
 				onDelta(part.Text)
 			}
 			if part.FunctionCall == nil || strings.TrimSpace(part.FunctionCall.Name) == "" {

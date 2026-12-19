@@ -6,6 +6,9 @@
   gives Claude Code, Codex and Antigravity and in its prompt cache keys. The
   first agent turns after this update may miss the provider's prompt cache
   once.
+- Fixed: the engine's debug log no longer contains the text sent to a model or
+  its answers, which could include your manuscript. It keeps only the
+  provider, the status and the length.
 
 ## v1.31.0 - 2026-12-19
 

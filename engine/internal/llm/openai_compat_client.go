@@ -307,7 +307,7 @@ func (c *OpenAICompatibleClient) chatStreaming(ctx context.Context, req *http.Re
 		builder.WriteString(content)
 		if reasoningContent != "" {
 			reasoningContentBuf.WriteString(reasoningContent)
-			zlog.Debug().Str("provider", c.label).Int("delta_len", len(reasoningContent)).Str("delta", truncateForLog(reasoningContent, 4000)).Msg("llm stream reasoning delta")
+			logLLMStreamDelta(c.label, "llm stream reasoning delta", reasoningContent)
 			if opts.OnReasoningDelta != nil {
 				opts.OnReasoningDelta(reasoningContent)
 			}
@@ -332,7 +332,7 @@ func (c *OpenAICompatibleClient) chatStreaming(ctx context.Context, req *http.Re
 			toolCallsByIndex[tc.Index] = prev
 		}
 		if content != "" {
-			zlog.Debug().Str("provider", c.label).Int("delta_len", len(content)).Str("delta", truncateForLog(content, 4000)).Msg("llm stream delta")
+			logLLMStreamDelta(c.label, "llm stream delta", content)
 			opts.OnDelta(content)
 		}
 	}

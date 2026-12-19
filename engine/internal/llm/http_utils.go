@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/devlikebear/linetta/engine/internal/llm/internal/secrets"
 	zlog "github.com/rs/zerolog/log"
 )
 
@@ -16,7 +15,6 @@ const (
 	defaultHTTPTimeout = 30 * time.Second
 	sseBufferSize      = 1024
 	sseMaxBufferSize   = 1024 * 1024
-	maxDebugPayloadLen = 100000
 )
 
 func checkHTTPStatus(resp *http.Response, label string) error {
@@ -43,6 +41,10 @@ func createSSEScanner(r io.Reader) *bufio.Scanner {
 	return scanner
 }
 
+// The logs below say that a body was sent or received and how long it was,
+// never what it said: the body is the writer's manuscript. Keep it that way
+// when adding a log line anywhere in this package.
+
 func logLLMRequestPayload(provider string, payload []byte) {
 	if len(payload) == 0 {
 		return
@@ -51,11 +53,7 @@ func logLLMRequestPayload(provider string, payload []byte) {
 }
 
 func logLLMResponsePayload(provider string, status int, payload string) {
-	evt := zlog.Debug().Str("provider", strings.TrimSpace(provider)).Int("status", status).Int("payload_len", len(payload))
-	if strings.TrimSpace(payload) != "" {
-		evt = evt.Str("payload", truncateForLog(secrets.RedactText(payload), maxDebugPayloadLen))
-	}
-	evt.Msg("llm response payload")
+	zlog.Debug().Str("provider", strings.TrimSpace(provider)).Int("status", status).Int("payload_len", len(payload)).Msg("llm response payload")
 }
 
 func logLLMStreamPayload(provider, payload string) {
@@ -66,9 +64,9 @@ func logLLMStreamPayload(provider, payload string) {
 }
 
 func logLLMPayload(provider, message, payload string) {
-	evt := zlog.Debug().Str("provider", strings.TrimSpace(provider)).Int("payload_len", len(payload))
-	if strings.TrimSpace(payload) != "" {
-		evt = evt.Str("payload", truncateForLog(secrets.RedactText(payload), maxDebugPayloadLen))
-	}
-	evt.Msg(strings.TrimSpace(message))
+	zlog.Debug().Str("provider", strings.TrimSpace(provider)).Int("payload_len", len(payload)).Msg(message)
+}
+
+func logLLMStreamDelta(provider, message, delta string) {
+	zlog.Debug().Str("provider", strings.TrimSpace(provider)).Int("delta_len", len(delta)).Msg(message)
 }
