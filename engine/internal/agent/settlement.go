@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/devlikebear/tars/pkg/llm"
+	"github.com/devlikebear/linetta/engine/internal/llm"
 )
 
 // SettlementLedger is what the agent needs of the settlement record. An

@@ -8,8 +8,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/devlikebear/linetta/engine/internal/llm"
 	"github.com/devlikebear/linetta/engine/internal/provider"
-	"github.com/devlikebear/tars/pkg/llm"
 )
 
 // passTurnsOver is how many responses a pass may spend past its tool calls.

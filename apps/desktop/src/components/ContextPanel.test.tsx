@@ -73,6 +73,7 @@ afterEach(() => {
 });
 
 beforeEach(() => {
+  window.localStorage.clear();
   mocks.settingsGet.mockResolvedValue({ language: "ko" });
   mocks.continuityOpenCounts.mockResolvedValue({ counts: {} });
 });
@@ -131,6 +132,17 @@ function renderContextPanel(props: Partial<ComponentProps<typeof ContextPanel>> 
   );
 }
 
+/** The work's records are on the second tab. */
+function openWorkTab() {
+  fireEvent.click(screen.getByRole("tab", { name: /^(작품|Work)$/ }));
+}
+
+/** The episode length rules sit closed at the end of it. */
+function openLengthSettings() {
+  openWorkTab();
+  (screen.getByTestId("length-settings") as HTMLDetailsElement).open = true;
+}
+
 describe("ContextPanel", () => {
   const webnovel: Project = { ...project, outline_preset: "webnovel" };
   const saved = { id: "mine", name: "내 공모전", char_count_basis: "without_spaces" as const, episode_char_target: 3500 };
@@ -152,6 +164,7 @@ describe("ContextPanel", () => {
     mocks.projectsUpdate.mockResolvedValueOnce(applied);
     const onProjectChanged = vi.fn();
     renderContextPanel({ project: webnovel, onProjectChanged });
+    openLengthSettings();
 
     const select = screen.getByTestId("char-count-preset-select") as HTMLSelectElement;
     expect(select.value).toBe("builtin:standard-with-spaces");
@@ -171,6 +184,7 @@ describe("ContextPanel", () => {
     const applied = { ...webnovel, episode_char_min: 5000, episode_char_target: 5300 };
     mocks.projectsUpdate.mockResolvedValueOnce(applied);
     renderContextPanel({ project: webnovel });
+    openLengthSettings();
 
     expect(screen.getByRole("option", { name: "최소 회차 · 공백 포함 5,000자 이상" })).toBeTruthy();
     await userEvent.selectOptions(screen.getByTestId("char-count-preset-select"), "builtin:minimum-with-spaces");
@@ -190,6 +204,7 @@ describe("ContextPanel", () => {
     const ruled = { ...webnovel, episode_char_min: 5000, episode_char_target: 5300 };
     mocks.projectsUpdate.mockResolvedValue(ruled);
     renderContextPanel({ project: { ...webnovel, episode_char_target: 5300 } });
+    openLengthSettings();
 
     const min = screen.getByRole("textbox", { name: "최소" });
     expect((min as HTMLInputElement).value).toBe("");
@@ -197,6 +212,7 @@ describe("ContextPanel", () => {
     await waitFor(() => expect(mocks.projectsUpdate).toHaveBeenCalledWith({ id: webnovel.id, episode_char_min: 5000 }));
 
     cleanupAndRender({ project: ruled });
+    openLengthSettings();
     const filled = screen.getByRole("textbox", { name: "최소" }) as HTMLInputElement;
     expect(filled.value).toBe("5000");
     await userEvent.clear(filled);
@@ -206,6 +222,7 @@ describe("ContextPanel", () => {
 
   it("refuses bounds that leave the target outside them, without asking the engine", async () => {
     renderContextPanel({ project: { ...webnovel, episode_char_target: 5000 } });
+    openLengthSettings();
 
     const max = screen.getByRole("textbox", { name: "최대" }) as HTMLInputElement;
     await userEvent.type(max, "4000{Enter}");
@@ -218,11 +235,13 @@ describe("ContextPanel", () => {
   it("shows a hand-set rule as custom and lists the writer's saved presets", async () => {
     mocks.settingsGet.mockResolvedValue({ language: "ko", char_count_presets: [saved] });
     renderContextPanel({ project: { ...webnovel, char_count_basis: "without_spaces", episode_char_target: 3500 } });
+    openLengthSettings();
 
     const select = screen.getByTestId("char-count-preset-select") as HTMLSelectElement;
     await waitFor(() => expect(select.value).toBe("user:mine"));
     expect(screen.getByRole("option", { name: "내 공모전 · 공백 제외 3,500자" })).toBeTruthy();
     cleanupAndRender({ project: { ...webnovel, episode_char_target: 4321 } });
+    openLengthSettings();
     await waitFor(() => expect((screen.getByTestId("char-count-preset-select") as HTMLSelectElement).value).toBe(""));
   });
 
@@ -232,6 +251,7 @@ describe("ContextPanel", () => {
       char_count_presets: patch.char_count_presets,
     }));
     renderContextPanel({ project: { ...webnovel, char_count_basis: "without_spaces", episode_char_target: 3500 } });
+    openLengthSettings();
 
     await userEvent.click(screen.getByTestId("char-count-preset-save"));
     await userEvent.type(screen.getByTestId("char-count-preset-name"), "  내 공모전 ");
@@ -252,6 +272,7 @@ describe("ContextPanel", () => {
     mocks.settingsGet.mockResolvedValue({ language: "ko", char_count_presets: [saved] });
     mocks.settingsSet.mockResolvedValue({ language: "ko", char_count_presets: [] });
     renderContextPanel({ project: { ...webnovel, char_count_basis: "without_spaces", episode_char_target: 3500 } });
+    openLengthSettings();
 
     await userEvent.click(await screen.findByTestId("char-count-preset-delete"));
 
@@ -263,6 +284,7 @@ describe("ContextPanel", () => {
   it("keeps the name field open and says so when saving a preset fails", async () => {
     mocks.settingsSet.mockRejectedValue(new Error("disk full"));
     renderContextPanel({ project: webnovel });
+    openLengthSettings();
 
     await userEvent.click(screen.getByTestId("char-count-preset-save"));
     await userEvent.type(screen.getByTestId("char-count-preset-name"), "연재처");
@@ -277,6 +299,7 @@ describe("ContextPanel", () => {
     mocks.projectsUpdate.mockResolvedValueOnce(recounted);
     const onProjectChanged = vi.fn();
     renderContextPanel({ onProjectChanged });
+    openLengthSettings();
 
     const select = screen.getByTestId("char-count-basis") as HTMLSelectElement;
     expect(select.value).toBe("with_spaces");
@@ -286,29 +309,27 @@ describe("ContextPanel", () => {
     expect(mocks.projectsUpdate).toHaveBeenCalledWith({ id: project.id, char_count_basis: "without_spaces" });
   });
 
-  it("places the writer's direction section at the top of the panel, wired to the open project and scene", async () => {
+  it("places the writer's direction section before the scene plan, wired to the open project and scene", async () => {
     renderContextPanel();
     const section = await screen.findByTestId("direction-section");
     expect(section).toHaveAttribute("data-project-id", "project-1");
     expect(section).toHaveAttribute("data-node-id", "scene-1");
 
-    const scroll = document.querySelector(".panel-scroll");
-    expect(scroll?.firstElementChild).toBe(section);
+    const plan = screen.getByRole("heading", { name: "이 씬의 계획" });
+    expect(section.compareDocumentPosition(plan) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("persists the direction section's collapse state to localStorage and restores it on remount", async () => {
-    window.localStorage.removeItem("linetta:direction:collapsed");
     const { unmount } = renderContextPanel();
     const section = await screen.findByTestId("direction-section");
-    expect(section).toHaveAttribute("data-collapsed", "false");
+    expect(section).toHaveAttribute("data-collapsed", "true");
 
     fireEvent.click(screen.getByRole("button", { name: "toggle-direction" }));
-    await waitFor(() => expect(window.localStorage.getItem("linetta:direction:collapsed")).toBe("1"));
+    await waitFor(() => expect(window.localStorage.getItem("linetta:direction:collapsed")).toBe("0"));
     unmount();
 
     renderContextPanel();
-    expect(await screen.findByTestId("direction-section")).toHaveAttribute("data-collapsed", "true");
-    window.localStorage.removeItem("linetta:direction:collapsed");
+    expect(await screen.findByTestId("direction-section")).toHaveAttribute("data-collapsed", "false");
   });
 
   it("shows and saves project overview and synopsis as separate fields", async () => {
@@ -322,11 +343,11 @@ describe("ContextPanel", () => {
       project: { ...project, outline: "기존 개요", synopsis: "기존 시놉시스" },
       onProjectChanged,
     });
+    openWorkTab();
 
-    const overview = screen.getByLabelText("작품 개요");
-    const synopsis = screen.getByLabelText("작품 시놉시스");
+    fireEvent.click(screen.getByRole("button", { name: "작품 개요 편집" }));
+    const overview = screen.getByRole("textbox", { name: "작품 개요" });
     expect(overview).toHaveValue("기존 개요");
-    expect(synopsis).toHaveValue("기존 시놉시스");
 
     fireEvent.change(overview, { target: { value: "새 개요" } });
     await act(async () => {
@@ -335,6 +356,9 @@ describe("ContextPanel", () => {
     });
     expect(projects.update).toHaveBeenCalledWith({ id: "project-1", outline: "새 개요" });
 
+    fireEvent.click(screen.getByRole("button", { name: "작품 시놉시스 편집" }));
+    const synopsis = screen.getByRole("textbox", { name: "작품 시놉시스" });
+    expect(synopsis).toHaveValue("기존 시놉시스");
     fireEvent.change(synopsis, { target: { value: "새 시놉시스" } });
     await act(async () => {
       vi.advanceTimersByTime(650);
@@ -353,6 +377,7 @@ describe("ContextPanel", () => {
       project: { ...project, synopsis: "기존 시놉시스" },
       onProjectChanged,
     });
+    openWorkTab();
 
     // Rewriting needs the writer's provider, so with AI summaries off (the
     // default) there is no button for it. Clearing never needed one.
@@ -374,6 +399,7 @@ describe("ContextPanel", () => {
     vi.mocked(projects.rewriteSynopsis).mockResolvedValue({ ...project, synopsis: "새로 쓴 시놉시스" });
 
     renderContextPanel({ project: { ...project, synopsis: "내가 쓴 시놉시스" }, onProjectChanged });
+    openWorkTab();
 
     await user.click(await screen.findByTestId("synopsis-rewrite"));
     expect(projects.rewriteSynopsis).not.toHaveBeenCalled();
@@ -381,7 +407,7 @@ describe("ContextPanel", () => {
 
     await user.click(screen.getByTestId("synopsis-rewrite-go"));
     await waitFor(() => expect(projects.rewriteSynopsis).toHaveBeenCalledWith("project-1"));
-    expect(screen.getByLabelText("작품 시놉시스")).toHaveValue("새로 쓴 시놉시스");
+    expect(screen.getByText("새로 쓴 시놉시스")).toBeInTheDocument();
     expect(onProjectChanged).toHaveBeenLastCalledWith({ ...project, synopsis: "새로 쓴 시놉시스" });
   });
 
@@ -391,6 +417,7 @@ describe("ContextPanel", () => {
     vi.mocked(projects.rewriteSynopsis).mockRejectedValue({ code: -32602, message: "nothing", data: { reason: "synopsis_nothing_to_summarize" } });
 
     renderContextPanel({ project: { ...project, synopsis: "" } });
+    openWorkTab();
 
     await user.click(await screen.findByTestId("synopsis-rewrite"));
     expect(await screen.findByRole("alert")).toHaveTextContent("아직 시놉시스를 쓸 요약이 없습니다");
@@ -405,6 +432,7 @@ describe("ContextPanel", () => {
       project: { ...project, outline_preset: "webnovel", episode_char_target: 5000 },
       onProjectChanged,
     });
+    openLengthSettings();
 
     const target = screen.getByLabelText("회차 목표");
     expect(target).toHaveValue("5000");
@@ -530,5 +558,28 @@ describe("ContextPanel", () => {
 
     await waitFor(() => expect(mocks.continuityOpenCounts).toHaveBeenCalled());
     expect(screen.queryByTestId("continuity-open-badge")).not.toBeInTheDocument();
+  });
+
+  it("keeps the scene and the work on separate tabs and remembers the open one", async () => {
+    const { unmount } = renderContextPanel();
+    expect(screen.getByTestId("plot-panel")).toBeVisible();
+    expect(screen.getByTestId("stats-section")).not.toBeVisible();
+
+    const scene = screen.getByRole("tab", { name: "이 씬" });
+    scene.focus();
+    fireEvent.keyDown(scene, { key: "ArrowRight" });
+    expect(screen.getByRole("tab", { name: "작품" })).toHaveFocus();
+    expect(screen.getByTestId("stats-section")).toBeVisible();
+    expect(screen.getByTestId("plot-panel")).not.toBeVisible();
+    unmount();
+
+    renderContextPanel();
+    expect(screen.getByRole("tab", { name: "작품" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("says what the length rule is while its settings are closed", () => {
+    renderContextPanel({ project: { ...webnovel, episode_char_target: 6000 } });
+    openWorkTab();
+    expect(screen.getByText("회차 목표 6,000자 · 공백 포함")).toBeVisible();
   });
 });

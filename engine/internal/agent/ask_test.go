@@ -10,7 +10,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/devlikebear/linetta/engine/internal/companion"
-	"github.com/devlikebear/tars/pkg/llm"
+	"github.com/devlikebear/linetta/engine/internal/llm"
 )
 
 const askArgs = `{"questions":[

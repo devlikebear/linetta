@@ -11,9 +11,9 @@ import (
 	"github.com/devlikebear/linetta/engine/internal/agentmemory"
 	"github.com/devlikebear/linetta/engine/internal/agentskills"
 	"github.com/devlikebear/linetta/engine/internal/companion"
+	"github.com/devlikebear/linetta/engine/internal/llm"
 	"github.com/devlikebear/linetta/engine/internal/settings"
 	"github.com/devlikebear/linetta/engine/internal/storycontext"
-	"github.com/devlikebear/tars/pkg/llm"
 )
 
 type fakeScope struct {
@@ -54,6 +54,28 @@ func TestSystemPrompt_statesTheWritersDirectionIsBinding(t *testing.T) {
 	for _, want := range []string{"Writer's Direction", "cannot edit it"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("prompt missing %q; got:\n%s", want, got)
+		}
+	}
+}
+
+// The reply rules reach every kind of turn, question and trial included: each
+// of them answers in the same panel.
+func TestSystemPrompt_statesHowRepliesReadInEveryTurn(t *testing.T) {
+	for name, groups := range map[string]toolGroups{
+		"writing":  allToolGroups(),
+		"question": allToolGroups().withAsk(true),
+		"trial":    allToolGroups().withTrial(true),
+		"bare":     {},
+	} {
+		got := systemPrompt("ko", agentmemory.Document{}, agentmemory.Document{}, nil, groups)
+		for _, want := range []string{
+			"Lead with the answer",
+			"what failed or was not checked",
+			"This is for your replies only. Manuscript prose",
+		} {
+			if !strings.Contains(got, want) {
+				t.Errorf("%s turn: prompt lacks %q", name, want)
+			}
 		}
 	}
 }

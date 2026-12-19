@@ -9,8 +9,8 @@ import (
 	"testing"
 
 	"github.com/devlikebear/linetta/engine/internal/companion"
+	"github.com/devlikebear/linetta/engine/internal/llm"
 	"github.com/devlikebear/linetta/engine/internal/rpc"
-	"github.com/devlikebear/tars/pkg/llm"
 )
 
 // errorFor returns the agent.error payload for a run, or nil if that run

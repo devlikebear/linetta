@@ -15,9 +15,9 @@ import (
 
 	"github.com/devlikebear/linetta/engine/internal/agentmemory"
 	"github.com/devlikebear/linetta/engine/internal/companion"
+	"github.com/devlikebear/linetta/engine/internal/llm"
 	"github.com/devlikebear/linetta/engine/internal/mcphost"
 	"github.com/devlikebear/linetta/engine/internal/settings"
-	"github.com/devlikebear/tars/pkg/llm"
 )
 
 // fakeReviewLedger is the review record: scene versions, each scene's row, the

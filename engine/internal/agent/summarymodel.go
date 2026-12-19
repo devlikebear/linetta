@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/devlikebear/linetta/engine/internal/llm"
 	"github.com/devlikebear/linetta/engine/internal/provider"
 	"github.com/devlikebear/linetta/engine/internal/summarizer"
-	"github.com/devlikebear/tars/pkg/llm"
 )
 
 // SummaryModel is the summarizer's way to the writer's provider (#135). It

@@ -3,7 +3,7 @@ package agent
 import (
 	"sync"
 
-	"github.com/devlikebear/tars/pkg/llm"
+	"github.com/devlikebear/linetta/engine/internal/llm"
 )
 
 // The writer's style notes and the latest scene summaries reach this agent

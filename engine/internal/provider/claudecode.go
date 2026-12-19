@@ -13,9 +13,9 @@ import (
 	"time"
 
 	"github.com/devlikebear/linetta/engine/internal/clidetect"
+	"github.com/devlikebear/linetta/engine/internal/llm"
 	"github.com/devlikebear/linetta/engine/internal/rpc"
 	"github.com/devlikebear/linetta/engine/internal/settings"
-	"github.com/devlikebear/tars/pkg/llm"
 )
 
 // The Claude Code CLI provider ("claude-code"). Linetta does not talk to an

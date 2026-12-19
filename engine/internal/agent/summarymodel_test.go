@@ -5,11 +5,11 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/devlikebear/linetta/engine/internal/llm"
 	"github.com/devlikebear/linetta/engine/internal/provider"
 	"github.com/devlikebear/linetta/engine/internal/rpc"
 	"github.com/devlikebear/linetta/engine/internal/settings"
 	"github.com/devlikebear/linetta/engine/internal/summarizer"
-	"github.com/devlikebear/tars/pkg/llm"
 )
 
 // countingProviders records whether a client was even asked for.

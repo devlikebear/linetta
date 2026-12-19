@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	tarstools "github.com/devlikebear/tars/pkg/tools"
+	"github.com/devlikebear/linetta/engine/internal/webtools"
 
 	"github.com/devlikebear/linetta/engine/internal/mcphost"
 )
@@ -59,12 +59,12 @@ func webSearchAvailable() bool { return findAside() != "" }
 type asideWebSearch struct {
 	find func() string
 	// tool builds tars' web_search for the binary found. A seam for tests.
-	tool func(path string) tarstools.Tool
+	tool func(path string) webtools.Tool
 }
 
 func newAsideWebSearch() mcphost.WebSearcher {
-	return asideWebSearch{find: findAside, tool: func(path string) tarstools.Tool {
-		return tarstools.NewWebSearchToolWithOptions(tarstools.WebSearchOptions{
+	return asideWebSearch{find: findAside, tool: func(path string) webtools.Tool {
+		return webtools.NewWebSearchToolWithOptions(webtools.WebSearchOptions{
 			Enabled:   true,
 			Provider:  "aside",
 			AsidePath: path,

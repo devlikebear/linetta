@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/devlikebear/linetta/engine/internal/clidetect"
-	"github.com/devlikebear/tars/pkg/llm"
+	"github.com/devlikebear/linetta/engine/internal/llm"
 )
 
 // The Antigravity CLI provider ("antigravity"). Like claude-code, Linetta runs

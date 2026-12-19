@@ -44,8 +44,18 @@ export function DirectionSection({ projectId, nodeId, collapsed, onToggleCollaps
   const [goal, setGoal] = useState("");
   const [keepText, setKeepText] = useState("");
   const [avoidText, setAvoidText] = useState("");
+  // The scene intent as the engine last had it: Save shows only past it.
+  const [savedIntent, setSavedIntent] = useState("");
   const [busy, setBusy] = useState<"focus" | "keepAsIs" | "intent" | null>(null);
   const [error, setError] = useState<unknown>(null);
+
+  const showIntent = (intent: { goal?: string; keep?: string[]; avoid?: string[] }) => {
+    const next = [intent.goal ?? "", (intent.keep ?? []).join("\n"), (intent.avoid ?? []).join("\n")];
+    setGoal(next[0]);
+    setKeepText(next[1]);
+    setAvoidText(next[2]);
+    setSavedIntent(JSON.stringify(next));
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -59,17 +69,13 @@ export function DirectionSection({ projectId, nodeId, collapsed, onToggleCollaps
 
   useEffect(() => {
     if (!nodeId) {
-      setGoal("");
-      setKeepText("");
-      setAvoidText("");
+      showIntent({});
       return;
     }
     let cancelled = false;
     directionApi.getSceneIntent(nodeId).then((state) => {
       if (cancelled) return;
-      setGoal(state.intent.goal ?? "");
-      setKeepText((state.intent.keep ?? []).join("\n"));
-      setAvoidText((state.intent.avoid ?? []).join("\n"));
+      showIntent(state.intent);
     }).catch((e) => { if (!cancelled) setError(e); });
     return () => { cancelled = true; };
   }, [nodeId]);
@@ -102,13 +108,17 @@ export function DirectionSection({ projectId, nodeId, collapsed, onToggleCollaps
 
   const saveIntent = () => run("intent", async () => {
     if (!nodeId) return;
-    const saved = await directionApi.setSceneIntent(nodeId, goal, toItems(keepText), toItems(avoidText));
-    setGoal(saved.goal ?? "");
-    setKeepText((saved.keep ?? []).join("\n"));
-    setAvoidText((saved.avoid ?? []).join("\n"));
+    showIntent(await directionApi.setSceneIntent(nodeId, goal, toItems(keepText), toItems(avoidText)));
   });
 
   const working = busy != null;
+  const focusDirty = focusBody !== (focus?.present ? focus.body : "");
+  const intentDirty = JSON.stringify([goal, keepText, avoidText]) !== (savedIntent || JSON.stringify(["", "", ""]));
+  const stale = Boolean(focus?.present && focus.stale);
+  // One line on the closed section, so closing it hides nothing that is set.
+  const preview = stale
+    ? t("direction.preview.stale")
+    : [focusBody, goal, keepText, avoidText].map((v) => v.trim().replace(/\n+/g, ", ")).filter(Boolean).join(" · ") || t("direction.preview.empty");
   const focusOverLimit = runeLength(focusBody) > MAX_FOCUS_RUNES;
 
   const goalOverLimit = runeLength(goal) > MAX_GOAL_RUNES;
@@ -131,22 +141,25 @@ export function DirectionSection({ projectId, nodeId, collapsed, onToggleCollaps
       open={collapsed === undefined ? true : !collapsed}
       onToggle={(e) => onToggleCollapsed?.(!(e.currentTarget as HTMLDetailsElement).open)}
     >
-      <summary>{t("direction.title")}</summary>
+      <summary>
+        {t("direction.title")}
+        <span className={`sec-preview${stale ? " is-alert" : ""}`}>{preview}</span>
+      </summary>
       {error != null && <p role="alert">{rpcErrorMessage(error, t)}</p>}
 
       <div className="direction-block">
         <label>{t("direction.focus.title")}
           <textarea
-            rows={3}
+            rows={1}
             value={focusBody}
             disabled={working}
             placeholder={t("direction.focus.placeholder")}
             onChange={(e) => setFocusBody(e.target.value)}
           />
         </label>
-        <p className="direction-hint">{runeLength(focusBody)}/{MAX_FOCUS_RUNES}</p>
+        {focusDirty && <p className="direction-hint">{runeLength(focusBody)}/{MAX_FOCUS_RUNES}</p>}
         {focusOverLimit && <p role="alert" className="direction-hint">{t("direction.limit.focus")}</p>}
-        {focus?.present && focus.stale && (
+        {focus?.present && stale && (
           <div className="direction-stale" role="status">
             <span>
               {focus.episodes_since === -1
@@ -158,11 +171,13 @@ export function DirectionSection({ projectId, nodeId, collapsed, onToggleCollaps
             </button>
           </div>
         )}
-        <div className="direction-actions">
-          <button type="button" className="btn accent sm" disabled={working || focusOverLimit} onClick={() => void saveFocus()}>
-            {busy === "focus" ? t("common.saving") : t("common.save")}
-          </button>
-        </div>
+        {focusDirty && (
+          <div className="direction-actions">
+            <button type="button" className="btn accent sm" disabled={working || focusOverLimit} onClick={() => void saveFocus()}>
+              {busy === "focus" ? t("common.saving") : t("common.save")}
+            </button>
+          </div>
+        )}
       </div>
 
       {nodeId && (
@@ -179,7 +194,7 @@ export function DirectionSection({ projectId, nodeId, collapsed, onToggleCollaps
           </label>
           <label>{t("direction.scene.keep")}
             <textarea
-              rows={3}
+              rows={1}
               value={keepText}
               disabled={working}
               placeholder={t("direction.scene.keepPlaceholder")}
@@ -188,7 +203,7 @@ export function DirectionSection({ projectId, nodeId, collapsed, onToggleCollaps
           </label>
           <label>{t("direction.scene.avoid")}
             <textarea
-              rows={3}
+              rows={1}
               value={avoidText}
               disabled={working}
               placeholder={t("direction.scene.avoidPlaceholder")}
@@ -196,11 +211,13 @@ export function DirectionSection({ projectId, nodeId, collapsed, onToggleCollaps
             />
           </label>
           {intentOverLimit && <p role="alert" className="direction-hint">{intentLimitReason}</p>}
-          <div className="direction-actions">
-            <button type="button" className="btn accent sm" disabled={working || intentOverLimit} onClick={() => void saveIntent()}>
-              {busy === "intent" ? t("common.saving") : t("common.save")}
-            </button>
-          </div>
+          {intentDirty && (
+            <div className="direction-actions">
+              <button type="button" className="btn accent sm" disabled={working || intentOverLimit} onClick={() => void saveIntent()}>
+                {busy === "intent" ? t("common.saving") : t("common.save")}
+              </button>
+            </div>
+          )}
         </div>
       )}
     </details>

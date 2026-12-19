@@ -752,24 +752,30 @@ a.btn { text-decoration: none; }
 /* ---- Body grid ---- */
 .ws-body {
   display: grid;
-  grid-template-columns: var(--rail, 256px) 1fr var(--right, 340px);
+  /* --rail-user and --right-user are the widths the writer dragged to
+     (usePaneWidths). The compact and iPad tiers below set --rail and --right
+     themselves, so a dragged width never reaches them. */
+  --rail: var(--rail-user, 256px);
+  --right: var(--right-user, 340px);
+  position: relative;
+  grid-template-columns: var(--rail) minmax(0, 1fr) var(--right);
   min-height: 0;
   overflow: hidden;
 }
 .ws-body.rail-collapsed { --rail: 52px; }
-.ws-body.right-wide { --right: 420px; }
-.ws-body.right-xwide { --right: 468px; }
+.ws-body.right-wide { --right: var(--right-user, 420px); }
+.ws-body.right-xwide { --right: var(--right-user, 468px); }
 /* The side pane, on windows wide enough to be split (Workspace adds the class
    on the desktop tier only). It shares the manuscript's room by --side, and a
    right-hand panel keeps its own column beyond it. */
 @media (min-width: 861px) {
-  .ws-body.side-split { grid-template-columns: var(--rail, 256px) minmax(0, var(--side-main, 50fr)) minmax(0, var(--side, 50fr)); }
-  .ws-body.side-split.with-right { grid-template-columns: var(--rail, 256px) minmax(0, var(--side-main, 50fr)) minmax(0, var(--side, 50fr)) var(--right, 340px); }
+  .ws-body.side-split { grid-template-columns: var(--rail) minmax(0, var(--side-main, 50fr)) minmax(0, var(--side, 50fr)); }
+  .ws-body.side-split.with-right { grid-template-columns: var(--rail) minmax(0, var(--side-main, 50fr)) minmax(0, var(--side, 50fr)) var(--right); }
 }
 /* Too narrow for three: the side pane takes the panel's place, and closing it
    brings the panel back. Narrower still, panels are sheets (below). */
 @media (min-width: 861px) and (max-width: 1359px) {
-  .ws-body.side-split.with-right { grid-template-columns: var(--rail, 256px) minmax(0, 1fr) var(--right, 340px); }
+  .ws-body.side-split.with-right { grid-template-columns: var(--rail) minmax(0, 1fr) var(--right); }
   .ws-body.side-split.with-right > .side-pane { grid-column: 3; grid-row: 1; }
   .ws-body.side-split.with-right > .side-pane ~ * { grid-column: 3; grid-row: 1; visibility: hidden; }
   .ws-body.side-split.with-right > .side-pane > .side-pane-resizer { display: none; }
@@ -1116,23 +1122,6 @@ details.sec[open] > summary { margin-bottom: 10px; }
 .save-pill.saving { color: var(--muted); }
 .save-pill.saving .d { background: var(--muted); }
 
-/* ---- Project overview / synopsis ---- */
-.project-text-edit {
-  width: 100%;
-  min-height: 126px;
-  max-height: 240px;
-  resize: vertical;
-  font-family: var(--font-serif);
-  font-size: 12.5px;
-  line-height: 1.6;
-  padding: 11px 12px;
-  border: 1px solid var(--line-soft);
-  border-radius: var(--r-sm);
-  background: var(--surface);
-  color: var(--ink-soft);
-  outline: none;
-}
-.project-text-edit:focus { border-color: var(--accent); }
 .sec-actions { display: inline-flex; align-items: center; gap: 5px; }
 .sec-actions button {
   display: inline-flex;
@@ -1152,22 +1141,6 @@ details.sec[open] > summary { margin-bottom: 10px; }
 .sec-confirm .sd { flex-basis: 100%; margin: 0; }
 .sec-actions button:disabled { opacity: 0.45; }
 
-/* ---- Mentioned entities ---- */
-.ent-row {
-  display: flex; align-items: center; gap: 10px; width: 100%;
-  padding: 8px 6px; border: 0; background: transparent; border-radius: var(--r-sm); text-align: left;
-}
-.ent-row:hover { background: var(--surface-3); }
-.ent-av {
-  width: 30px; height: 30px; border-radius: 50%; flex: none;
-  display: grid; place-items: center;
-  font-family: var(--font-serif); font-size: 14px; color: var(--on-accent);
-  background: var(--av, var(--muted));
-}
-.ent-info { flex: 1; min-width: 0; }
-.ent-name { font-size: 13.5px; color: var(--ink); font-family: var(--font-serif); }
-.ent-role { font-size: 11px; color: var(--muted); font-family: var(--font-mono); }
-.ent-kind-ic { color: var(--muted-2); }
 
 /* ---- Plot ---- */
 .plot-toggle { display: flex; align-items: center; gap: 6px; width: 100%; border: 0; background: transparent; padding: 0; font-family: var(--font-mono); font-size: 12px; color: var(--ink-soft); margin-bottom: 8px; }
