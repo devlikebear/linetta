@@ -141,7 +141,7 @@ func TestGeminiLive_EffortAndImplicitCache(t *testing.T) {
 	if model == "" {
 		model = "gemini-3.8-flash"
 	}
-	long := strings.Repeat("TARS implicit cache probe: a sentence from a long design document. ", 500) + "\nReply with the single word: ok"
+	long := strings.Repeat("Linetta implicit cache probe: a sentence from a long design document. ", 500) + "\nReply with the single word: ok"
 
 	for _, kind := range []struct{ provider, baseURL string }{
 		{"gemini-native", "https://generativelanguage.googleapis.com/v1beta"},

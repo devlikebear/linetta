@@ -10,7 +10,7 @@ import (
 )
 
 // MemoryStore is the slice of agentmemory.Repo these handlers need. An
-// interface, not the repo: handlers must never link tars/pkg/llm, and keeping
+// interface, not the repo: handlers must never link internal/llm, and keeping
 // the dependency abstract is how that stays true by construction.
 type MemoryStore interface {
 	Load(ctx context.Context, scope agentmemory.Scope, projectID string) (agentmemory.Document, error)

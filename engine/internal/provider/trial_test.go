@@ -45,7 +45,7 @@ func TestResolveTrial_borrowsThePublishConnection(t *testing.T) {
 	}
 	opts := Options(r)
 	if opts.Provider != "anthropic" {
-		t.Errorf("tars provider = %q, want anthropic", opts.Provider)
+		t.Errorf("llm provider = %q, want anthropic", opts.Provider)
 	}
 	if opts.BaseURL != "https://works.example.com/api/trial" {
 		t.Errorf("BaseURL = %q", opts.BaseURL)
@@ -57,7 +57,7 @@ func TestResolveTrial_borrowsThePublishConnection(t *testing.T) {
 		t.Errorf("Model = %q, want %q", opts.Model, TrialModel)
 	}
 	if opts.MaxTokens != anthropicOutputCeiling {
-		t.Errorf("MaxTokens = %d, want %d: tars' default cuts a scene rewrite off", opts.MaxTokens, anthropicOutputCeiling)
+		t.Errorf("MaxTokens = %d, want %d: the default cuts a scene rewrite off", opts.MaxTokens, anthropicOutputCeiling)
 	}
 	if strings.Contains(r.String(), "lwk_secret") {
 		t.Errorf("String leaks the token: %s", r.String())

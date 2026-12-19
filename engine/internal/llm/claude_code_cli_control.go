@@ -207,7 +207,7 @@ func (r *claudeCodeRunEnd) observe(payload map[string]any) bool {
 }
 
 // claudeCodeControlHandler answers the control requests the CLI sends. Only
-// can_use_tool is expected: TARS registers no hooks or SDK MCP servers.
+// can_use_tool is expected: Linetta registers no hooks or SDK MCP servers.
 func claudeCodeControlHandler(permission ClaudeCodePermissionHandler) ccproto.Handler {
 	return func(ctx context.Context, subtype string, raw json.RawMessage) (any, error) {
 		if subtype != "can_use_tool" || permission == nil {

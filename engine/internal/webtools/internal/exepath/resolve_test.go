@@ -75,9 +75,9 @@ func TestResolveFindsNameOnPath(t *testing.T) {
 	}
 }
 
-// TestResolveRejectsRelativePathLookup guards the reason these paths were
-// hardcoded to begin with: a PATH entry relative to the working directory must
-// never yield the executable tars runs.
+// TestResolveRejectsRelativePathLookup guards the package's
+// guarantee: a PATH entry relative to the working directory must
+// never yield the executable the engine runs.
 func TestResolveRejectsRelativePathLookup(t *testing.T) {
 	dir := t.TempDir()
 	relativeDir := "bin"

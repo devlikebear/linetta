@@ -56,7 +56,7 @@ type PaintResult struct {
 }
 
 // Painter draws with the writer's image provider. It is declared here with
-// plain types because this package must not link tars/pkg/llm
+// plain types because this package must not link internal/llm
 // (scripts/validate-story-core-deps.sh); engineapp adapts the provider to it.
 type Painter interface {
 	Paint(ctx context.Context, req PaintRequest) (PaintResult, error)

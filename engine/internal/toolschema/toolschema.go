@@ -1,13 +1,13 @@
 // Package toolschema holds the wire-level description of a callable tool:
 // the shape a tool registry advertises and a model client sends.
 //
-// It is a leaf on purpose. Both pkg/tools (which produces schemas from a
-// registry) and pkg/llm (which puts them on the wire) need these two types,
+// It is a leaf on purpose. Both a tool registry (which produces schemas) and
+// internal/llm (which puts them on the wire) need these two types,
 // and if either package owned them the other would have to import it -- so
 // an application that only wants a tool registry would link every provider
 // client, or one that only wants a model client would link the tool
-// implementations. linetta's dependency gate caught exactly the first case
-// when the definitions moved from internal/llm into pkg/llm. pkg/llm keeps
+// implementations. The dependency gate (scripts/validate-story-core-deps.sh)
+// rejects the first case. internal/llm keeps
 // ToolSchema and ToolFunctionSchema as aliases of these, so existing code
 // reads and compiles as before.
 package toolschema

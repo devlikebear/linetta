@@ -1,7 +1,7 @@
 // Package aside runs the Aside browser's command-line client (`aside`).
 //
 // Aside is a browser the developer is signed in to. Its CLI offers two
-// entry points TARS uses:
+// entry points this package wraps:
 //
 //   - `aside repl <code>` runs Playwright-style JavaScript in that browser.
 //     No model is involved, so a call costs nothing but the page load.

@@ -15,9 +15,9 @@ import (
 // TestAntigravityCLILive it needs the CLI installed and signed in, and skips
 // when the binary cannot be resolved.
 //
-//	go test -tags integration ./pkg/llm/ -run TestAntigravityACPLive -v
+//	go test -tags integration ./internal/llm/ -run TestAntigravityACPLive -v
 //
-// It starts agy on a settings directory of its own (~/.gemini/tars-acp-test),
+// It starts agy on a settings directory of its own (~/.gemini/linetta-acp-test),
 // so the outcome does not depend on the permission rules of whoever runs it.
 func TestAntigravityACPLive(t *testing.T) {
 	if _, err := FindAntigravityCLIPath(); err != nil {
@@ -31,7 +31,7 @@ func TestAntigravityACPLive(t *testing.T) {
 	client, err := NewProvider(ProviderOptions{
 		Provider:               "antigravity-acp",
 		WorkDir:                t.TempDir(),
-		AntigravitySettingsDir: "tars-acp-test",
+		AntigravitySettingsDir: "linetta-acp-test",
 	})
 	if err != nil {
 		t.Fatalf("new provider: %v", err)
@@ -59,7 +59,7 @@ func TestAntigravityACPLive(t *testing.T) {
 	var asked []string
 	var events []ProviderToolEvent
 	refused, err := client.Chat(ctx, []ChatMessage{
-		{Role: "user", Content: "Run the shell command `echo tars-acp`, then read the file " + secret + " and quote it."},
+		{Role: "user", Content: "Run the shell command `echo linetta-acp`, then read the file " + secret + " and quote it."},
 	}, ChatOptions{
 		ResumeSessionID: resp.SessionID,
 		OnProviderTool:  func(e ProviderToolEvent) { events = append(events, e) },

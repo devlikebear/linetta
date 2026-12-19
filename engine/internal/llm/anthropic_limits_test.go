@@ -124,8 +124,8 @@ func TestNewProvider_AnthropicUnknownModelUsesFallback(t *testing.T) {
 }
 
 func TestNewAnthropicClient_SharesTheProviderDefaulting(t *testing.T) {
-	// Both construction paths must agree; external consumers of pkg/llm
-	// reach this one.
+	// Both construction paths must agree; a caller may use
+	// either one.
 	client, err := NewAnthropicClient("https://example.invalid", "k", llmdefaults.AnthropicModel, 0)
 	if err != nil {
 		t.Fatalf("new client: %v", err)

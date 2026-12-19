@@ -1,7 +1,7 @@
 // Package agentskills owns the SKILL.md documents an agent writes for itself
 // and the writer can read, edit and revert.
 //
-// It must never import tars/pkg/llm. mcphost and storycontext import this
+// It must never import internal/llm. mcphost and storycontext import this
 // package, and scripts/validate-story-core-deps.sh forbids a model client in
 // their dependency graph — which is also why the background review that calls
 // a model lives in internal/agent and reaches this package through an

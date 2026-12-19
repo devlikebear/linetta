@@ -17,7 +17,7 @@ import (
 // haiku turn with user customizations switched off (--safe-mode, strict MCP,
 // Bash only), which keeps a run to about a cent.
 //
-//	go test -tags integration ./pkg/llm/ -run TestClaudeCodeCLIControlLive -v
+//	go test -tags integration ./internal/llm/ -run TestClaudeCodeCLIControlLive -v
 
 func newLiveClaudeCodeClient(t *testing.T) (Client, string) {
 	t.Helper()
@@ -82,7 +82,7 @@ func TestClaudeCodeCLIControlLive_DenyKeepsToolFromRunning(t *testing.T) {
 		{Role: "user", Content: "Run exactly this shell command with the Bash tool: touch denied.txt"},
 	}, liveControlOptions(dir, func(_ context.Context, req ClaudeCodePermissionRequest) (ClaudeCodePermissionDecision, error) {
 		rec.add(req)
-		return ClaudeCodePermissionDecision{Message: "denied by the TARS integration test"}, nil
+		return ClaudeCodePermissionDecision{Message: "denied by the Linetta integration test"}, nil
 	}))
 	if err != nil {
 		t.Fatalf("chat: %v", err)

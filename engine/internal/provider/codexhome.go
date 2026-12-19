@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 )
 
-// resolveCodexHome decides which directory tars should read Codex's auth.json
+// resolveCodexHome decides which directory internal/llm should read Codex's auth.json
 // from. Linetta's own login always wins; a Codex CLI login is honoured only
 // when Linetta has none, so somebody who already ran `codex login` does not
 // have to log in twice.
@@ -17,7 +17,7 @@ import (
 //
 // This is a read-side convenience as far as codexauth is concerned — Linetta's
 // own login always writes into Linetta's own directory — but it is NOT
-// read-only for the system. tars refreshes an expired token with
+// read-only for the system. internal/llm refreshes an expired token with
 // PersistSource: true, rewriting whatever path it resolved from CodexHome. So
 // while the fallback is active, a token refresh rewrites the Codex CLI's own
 // ~/.codex/auth.json. The privacy policy says so; two loose ends it creates —

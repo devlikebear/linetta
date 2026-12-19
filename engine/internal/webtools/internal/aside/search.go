@@ -20,7 +20,7 @@ const (
 var Engines = []string{EngineGoogle, EngineNaver, EngineDuckDuckGo}
 
 // ErrBlocked reports that the engine answered with a bot check instead of
-// results. TARS never tries to get past one: the developer can open the
+// results. This package never tries to get past one: the developer can open the
 // page in Aside and answer it themselves.
 var ErrBlocked = errors.New("the search engine asked for a human check")
 
@@ -33,7 +33,7 @@ type SearchResult struct {
 
 // resultMarker prefixes the script's single line of JSON so it can be told
 // apart from the tab notices aside prints around it.
-const resultMarker = "__TARS_ASIDE_RESULTS__"
+const resultMarker = "__LINETTA_ASIDE_RESULTS__"
 
 // NormalizeEngine returns the engine for name, defaulting to Google.
 func NormalizeEngine(name string) (string, error) {

@@ -13,6 +13,10 @@
   model-provider layer, the web fetch and search tools and the reader for old
   memory logs it took from TARS v0.77.1 now live in the engine itself; nothing
   changes for writers, and saved Codex sign-ins keep working.
+- Changed: the engine now calls itself Linetta, not TARS, in the prompts it
+  gives Claude Code, Codex and Antigravity and in its prompt cache keys. The
+  first agent turns after this update may miss the provider's prompt cache
+  once.
 
 ## v1.30.0 - 2026-12-17
 

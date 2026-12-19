@@ -20,7 +20,7 @@ func fakeSearchTool(seen *string, res webtools.Result) func(string) webtools.Too
 	}
 }
 
-func TestAsideWebSearchHandsTheQueryToTarsAndReturnsItsText(t *testing.T) {
+func TestAsideWebSearchHandsTheQueryToTheToolAndReturnsItsText(t *testing.T) {
 	var seen string
 	ok := webtools.JSONTextResult(map[string]any{"provider": "aside:naver", "count": 1}, false)
 	s := asideWebSearch{find: func() string { return "/bin/aside" }, tool: fakeSearchTool(&seen, ok)}
@@ -33,7 +33,7 @@ func TestAsideWebSearchHandsTheQueryToTarsAndReturnsItsText(t *testing.T) {
 	}
 }
 
-func TestAsideWebSearchReportsTarsMessageAndAMissingCLI(t *testing.T) {
+func TestAsideWebSearchReportsTheToolsMessageAndAMissingCLI(t *testing.T) {
 	var seen string
 	blocked := webtools.JSONTextResult(map[string]any{"message": "the search engine asked for a human check"}, true)
 	s := asideWebSearch{find: func() string { return "/bin/aside" }, tool: fakeSearchTool(&seen, blocked)}

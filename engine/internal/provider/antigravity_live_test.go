@@ -30,7 +30,7 @@ func TestAntigravityLiveBridge(t *testing.T) {
 	bridge := httptest.NewServer(mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return srv }, nil))
 	defer bridge.Close()
 	inner, err := llm.NewProvider(llm.ProviderOptions{
-		Provider:               tarsAntigravityProvider,
+		Provider:               llmAntigravityProvider,
 		Model:                  os.Getenv("LINETTA_AGY_MODEL"),
 		WorkDir:                t.TempDir(),
 		AntigravitySettingsDir: antigravitySettingsDir,

@@ -8,7 +8,7 @@ import (
 
 // Dedup filters OnDelta callbacks against two upstream-provider quirks:
 //
-//  1. **Tars stream retry.** The openai-codex provider in tars retries the
+//  1. **Provider stream retry.** The openai-codex provider in internal/llm retries the
 //     entire SSE stream on certain transient errors, replaying every OnDelta
 //     callback from the start. Detected by prefix matching against the
 //     accumulated buf.
@@ -138,7 +138,7 @@ func (d *Dedup) Observe(text string) (Action, string) {
 			}
 			return ActionSkip, ""
 		}
-		// Divergence during confirmed retry: tars's retried response diverged
+		// Divergence during confirmed retry: the retried response diverged
 		// from the first attempt past the matched prefix. Truncate, append,
 		// surface a reset so the frontend replaces its running text.
 		d.buf = d.buf[:d.cursor] + text

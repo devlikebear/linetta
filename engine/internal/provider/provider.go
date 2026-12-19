@@ -1,6 +1,6 @@
-// Package provider turns the writer's settings into a tars llm.Client for the
+// Package provider turns the writer's settings into an llm.Client for the
 // built-in agent (#90). It is the only package besides internal/agent allowed
-// to import tars/pkg/llm — scripts/validate-story-core-deps.sh enforces that,
+// to import internal/llm — scripts/validate-story-core-deps.sh enforces that,
 // so the story core and the MCP tool layer stay model-free for every agent.
 package provider
 
@@ -17,13 +17,14 @@ import (
 	"github.com/devlikebear/linetta/engine/internal/settings"
 )
 
-// codexRefreshStorageEnv is read by tars when it refreshes a Codex token. Its
+// codexRefreshStorageEnv is read by internal/llm when it refreshes a Codex token. Its
 // macOS default shells out to the `security` CLI, which a sandboxed App Store
 // build cannot do, so every build uses the file store: auth.json at 0600 in
-// Linetta's data directory, the way the Codex CLI itself keeps it.
+// Linetta's data directory, the way the Codex CLI itself keeps it. The name is
+// from tars, where the code came from; see internal/llm/internal/auth.
 const codexRefreshStorageEnv = "TARS_OPENAI_CODEX_REFRESH_TOKEN_STORAGE"
 
-// codexAuthFile is the credential file tars reads under CodexHome.
+// codexAuthFile is the credential file internal/llm reads under CodexHome.
 const codexAuthFile = "auth.json"
 
 // Resolved is one provider's effective configuration: settings plus the key
@@ -86,8 +87,8 @@ func (r Resolved) String() string {
 // Consented reports whether the writer agreed to send text to this provider.
 func (r Resolved) Consented() bool { return r.ConsentedAt > 0 }
 
-// Options is the tars-facing shape of a Resolved provider. Model stays empty
-// when unset so tars applies its own default; Linetta keeps no model catalog.
+// Options is the internal/llm shape of a Resolved provider. Model stays empty
+// when unset so internal/llm applies its own default; Linetta keeps no model catalog.
 func Options(r Resolved) llm.ProviderOptions {
 	opts := llm.ProviderOptions{
 		Provider: r.ID,
@@ -100,19 +101,19 @@ func Options(r Resolved) llm.ProviderOptions {
 	case settings.ProviderClaudeCode:
 		// No key and no base URL: the CLI signs in on its own and talks
 		// only to Anthropic.
-		opts.Provider = tarsClaudeCodeProvider
+		opts.Provider = llmClaudeCodeProvider
 		opts.BaseURL = ""
 		opts.WorkDir = r.WorkDir
 	case settings.ProviderAntigravity:
 		// Same as above, signed in with Google, and with a settings
 		// directory of Linetta's own: see antigravity.go.
-		opts.Provider = tarsAntigravityProvider
+		opts.Provider = llmAntigravityProvider
 		opts.BaseURL = ""
 		opts.WorkDir = r.WorkDir
 		opts.AntigravitySettingsDir = antigravitySettingsDir
 	case settings.ProviderLinettaTrial:
 		// The site's trial proxy speaks the Anthropic Messages shape and
-		// passes it through to Anthropic, so the trial rides tars' Anthropic
+		// passes it through to Anthropic, so the trial rides the Anthropic
 		// client with the publish token as its key.
 		opts.Provider = settings.ProviderAnthropic
 		opts.Model = TrialModel
@@ -127,9 +128,9 @@ func Options(r Resolved) llm.ProviderOptions {
 }
 
 // anthropicOutputCeiling is the output limit Linetta asks Anthropic for, in
-// place of the 16000 tars gives a client that names none.
+// place of the 16000 internal/llm gives a client that names none.
 //
-// tars keeps its default low for callers that do not stream. The agent does,
+// internal/llm keeps its default low for callers that do not stream. The agent does,
 // and its unit of work is a scene: a response that rewrites three of them in
 // one go, with the model's thinking billed against the same limit, runs past
 // 16000 and is cut off mid tool call — which ends the turn with nothing
@@ -143,12 +144,12 @@ const anthropicOutputCeiling = 64000
 //
 // An explicit limit reaches the provider as written, and Anthropic rejects one
 // above the model's own — so a model this list does not name gets no explicit
-// limit at all and keeps tars' conservative default, rather than a request
+// limit at all and keeps internal/llm's conservative default, rather than a request
 // that fails outright. That includes anything reached through a gateway under
 // a name of its own.
 //
 // This is the one place Linetta knows model names. It mirrors the families in
-// tars' internal/llmdefaults, which pkg/llm does not export; a family missing
+// internal/llm/internal/llmdefaults, which internal/llm does not export; a family missing
 // here costs only the old, lower limit.
 var anthropicLargeOutputFamilies = []string{
 	"claude-fable-5",
@@ -164,7 +165,7 @@ var anthropicLargeOutputFamilies = []string{
 }
 
 // anthropicMaxTokens is the explicit output limit for model, or 0 to leave the
-// choice to tars.
+// choice to internal/llm.
 func anthropicMaxTokens(model string) int {
 	normalized := strings.ToLower(strings.TrimSpace(model))
 	for _, family := range anthropicLargeOutputFamilies {
@@ -181,12 +182,12 @@ func IsTrial(id string) bool { return id == settings.ProviderLinettaTrial }
 
 // TrialModel is the model the trial runs on. The site overwrites the model of
 // every request with the one it serves, so this name only has to match it
-// closely enough for tars to shape the request: adaptive thinking, and the
+// closely enough for internal/llm to shape the request: adaptive thinking, and the
 // output ceiling above.
 const TrialModel = "claude-haiku-5-5"
 
 // trialAPIPath is the base the trial's Anthropic client calls under the
-// connected site's address; tars appends /v1/messages (linetta-artworks
+// connected site's address; the client appends /v1/messages (linetta-artworks
 // docs/api.md, "Linetta 체험").
 const trialAPIPath = "/api/trial"
 
@@ -361,9 +362,9 @@ func (s *Source) client(ctx context.Context, id string, pass bool) (llm.Client, 
 	}
 	switch r.ID {
 	case settings.ProviderClaudeCode:
-		pointTarsAt(claudeCodeCLIPathEnv, r.CLIPath)
+		pointLLMAt(claudeCodeCLIPathEnv, r.CLIPath)
 	case settings.ProviderAntigravity:
-		pointTarsAt(antigravityCLIPathEnv, r.CLIPath)
+		pointLLMAt(antigravityCLIPathEnv, r.CLIPath)
 	}
 	if IsSelfExecuting(r.ID) {
 		if r.WorkDir != "" {

@@ -21,11 +21,11 @@ import (
 // browser's CLI: `aside repl` opens a search engine's results page in a
 // background tab of the writer's own browser, reads the results off it and
 // closes the tab. No model is involved and no search key is needed, so it is
-// offered whenever Aside is installed — on a Mac, where Aside runs. tars'
-// web_search tool does the reading; this file finds the binary and adapts the
+// offered whenever Aside is installed — on a Mac, where Aside runs. The
+// internal/webtools web_search tool does the reading; this file finds the binary and adapts the
 // tool to mcphost.WebSearcher.
 
-// asidePathEnv overrides where the aside binary is looked up (tars' name).
+// asidePathEnv overrides where the aside binary is looked up.
 const asidePathEnv = "ASIDE_CLI_PATH"
 
 // findAside returns the aside binary, or "". A desktop app opened from the
@@ -58,7 +58,7 @@ func webSearchAvailable() bool { return findAside() != "" }
 // asideWebSearch is the mcphost.WebSearcher the agent's tools use.
 type asideWebSearch struct {
 	find func() string
-	// tool builds tars' web_search for the binary found. A seam for tests.
+	// tool builds the web_search tool for the binary found. A seam for tests.
 	tool func(path string) webtools.Tool
 }
 

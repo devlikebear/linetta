@@ -15,7 +15,7 @@ import (
 // SkillStore and SkillHistory are the slices of *agentskills.Store and
 // *agentskills.History these handlers need. Interfaces, not the concrete
 // types, for the same reason MemoryStore is one (memory.go): handlers must
-// never link tars/pkg/llm, and keeping the dependency abstract is how that
+// never link internal/llm, and keeping the dependency abstract is how that
 // stays true by construction rather than by anyone remembering.
 type SkillStore interface {
 	List(scope agentskills.Scope, projectID string) ([]agentskills.Skill, []agentskills.Diagnostic, error)

@@ -12,8 +12,8 @@ import (
 )
 
 // The claude CLI has no command that lists models, so a picker for
-// claude-code-cli has to assemble one. These are the pieces, shared by the
-// TARS server and any app that drives the CLI through this package: the
+// claude-code-cli has to assemble one. These are the pieces, for any
+// caller that drives the CLI through this package: the
 // built-in catalog, the options the CLI itself cached, a filter for a live
 // Anthropic Models API list, and the merge that orders them.
 

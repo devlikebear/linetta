@@ -126,7 +126,7 @@ func TestSetMemoryNotifies(t *testing.T) {
 // no-work path is tested against the real thing. The stub keeps the paths
 // where a fake is the right tool (forcing a Save failure).
 //
-// This does not put tars/pkg/llm into the handlers test binary: neither
+// This does not put internal/llm into the handlers test binary: neither
 // internal/store nor internal/project links it, and
 // scripts/validate-story-core-deps.sh checks ./internal/rpc/handlers with
 // `go list -test -deps` on every run.

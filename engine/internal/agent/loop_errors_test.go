@@ -31,7 +31,7 @@ func (r *recorder) errorFor(runID string) *errorPayload {
 }
 
 // httpFailingClient fails every Chat with a real *llm.ProviderError — the
-// shape tars' newHTTPError builds from a non-2xx response. Two properties of
+// shape internal/llm's newHTTPError builds from a non-2xx response. Two properties of
 // it are the whole point of the first test below: its Message field IS the
 // raw response body, and its Unwrap() returns a nil Cause, so a bare
 // errors.As(err, **rpc.ReasonError) never matches it.
@@ -310,7 +310,7 @@ func (timeoutErr) Timeout() bool   { return true }
 func (timeoutErr) Temporary() bool { return true }
 
 // A provider that took too long is not a network the writer has to go and
-// fix. This is the shape a Gemini stream that outlived tars' 30-second client
+// fix. This is the shape a Gemini stream that outlived the 30-second client
 // timeout arrives in: no status, the transport error as the cause. It must
 // not read "check your internet connection", and the cause must be on record
 // somewhere the panel's reason code is not.

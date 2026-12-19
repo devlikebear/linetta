@@ -1,7 +1,7 @@
 // Package codexauth logs a writer into their ChatGPT account so the built-in
 // agent can call Codex on their subscription (#92).
 //
-// tars already reads the credential file and refreshes an expired token by
+// internal/llm already reads the credential file and refreshes an expired token by
 // itself; the only thing missing was the first login. So this package performs
 // the OAuth PKCE dance and writes the same auth.json the Codex CLI writes —
 // deliberately the same format, so the two tools can share one file.

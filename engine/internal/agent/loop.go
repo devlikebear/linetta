@@ -939,7 +939,7 @@ func (s *Service) endWithError(ctx context.Context, st loopState, err error) {
 // The reason comes from provider.Classify — the same mapper the settings
 // connection test uses, so an expired key reads "check your key" in both
 // places. Going through it is what makes an HTTP 401 provider_auth_failed
-// rather than provider_unreachable: st.client.Chat returns tars'
+// rather than provider_unreachable: st.client.Chat returns an
 // *llm.ProviderError, whose Unwrap() is a nil Cause, so a bare
 // errors.As(err, **rpc.ReasonError) never matches it. An error the pre-flight
 // already classified passes through Classify untouched and keeps its reason.

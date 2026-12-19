@@ -87,7 +87,7 @@ func TestClaudeCode_isConfiguredByTheBinaryAlone(t *testing.T) {
 	}
 }
 
-func TestClaudeCode_mapsToTarsAndPointsItAtTheBinary(t *testing.T) {
+func TestClaudeCode_mapsToLLMAndPointsItAtTheBinary(t *testing.T) {
 	cli := fakeCLI(t)
 	src, _, _, built := claudeCodeSource(t, cli)
 	if _, _, err := src.Client(context.Background(), ""); err != nil {
@@ -275,7 +275,7 @@ func TestUpdateCLI_runsUpdateOnTheDetectedBinaryAndReportsTheVersion(t *testing.
 	if err := os.WriteFile(bin, []byte("#!/bin/sh\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	// UpdateCLI points tars at the binary, process-wide: put both back.
+	// UpdateCLI points internal/llm at the binary, process-wide: put both back.
 	t.Setenv(claudeCodeCLIPathEnv, "")
 	t.Setenv("PATH", os.Getenv("PATH"))
 	src := NewSource(nil, t.TempDir()).WithCLIDetector(func(context.Context) string { return bin })

@@ -109,9 +109,9 @@ func TestClient_codexChosenModelIsSentAsWritten(t *testing.T) {
 	}
 }
 
-// No list, no guess: the model is left empty for tars' own default rather
+// No list, no guess: the model is left empty for internal/llm's own default rather
 // than the turn failing before it starts.
-func TestClient_codexListFailureLeavesTheModelToTars(t *testing.T) {
+func TestClient_codexListFailureLeavesTheModelToLLM(t *testing.T) {
 	f := &countingFetcher{err: errors.New("dial tcp: connection refused")}
 	_, build := codexSource(t, strPtr("gpt-5.3-codex-spark"), f)
 	if got := build(); got != "" {

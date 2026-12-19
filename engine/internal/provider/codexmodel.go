@@ -17,7 +17,7 @@ import (
 const codexModelsTTL = 30 * time.Minute
 
 // codexModelsTimeout bounds the list call a turn waits on. Past it the turn
-// goes ahead on tars' own default rather than not at all.
+// goes ahead on internal/llm's own default rather than not at all.
 const codexModelsTimeout = 10 * time.Second
 
 // codexModelCache remembers the last list one Codex login answered with, in
@@ -49,7 +49,7 @@ func (c *codexModelCache) put(home string, models []string, now time.Time) {
 // field is empty, or still holds the default 1.x stored for everyone — the
 // account's own list decides: the stored legacy default if this account
 // still lists it (another plan may), otherwise the first model listed. If
-// the list cannot be had, the model is left empty and tars applies its own
+// the list cannot be had, the model is left empty and internal/llm applies its own
 // default, which is still better than a slug known to be refused.
 func (s *Source) codexModel(ctx context.Context, r Resolved) string {
 	if !settings.UsesOpenAICodexDefaultModel(r.Model) {
@@ -62,7 +62,7 @@ func (s *Source) codexModel(ctx context.Context, r Resolved) string {
 		defer cancel()
 		fetched, err := s.fetcher.FetchModels(ctx, Options(Resolved{ID: r.ID, BaseURL: r.BaseURL, CodexHome: r.CodexHome}))
 		if err != nil || len(fetched) == 0 {
-			log.Printf("provider: listing Codex models for the default failed; leaving the model to tars: %v", Classify(r.ID, err))
+			log.Printf("provider: listing Codex models for the default failed; using the built-in default: %v", Classify(r.ID, err))
 			return ""
 		}
 		s.codexCache.put(r.CodexHome, fetched, time.Now())

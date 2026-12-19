@@ -133,7 +133,7 @@ func runTrialTurn(t *testing.T, app *App) *notificationLog {
 }
 
 // A turn on the trial goes to the connected site's trial proxy with the
-// publish token, through tars' real Anthropic client, holding the trial's
+// publish token, through the real Anthropic client, holding the trial's
 // twenty tools.
 func TestAgentRun_onTheTrialGoesToTheSiteWithThePublishToken(t *testing.T) {
 	site := newTrialSite(t)
