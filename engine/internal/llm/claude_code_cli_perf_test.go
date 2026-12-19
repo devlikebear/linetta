@@ -69,7 +69,7 @@ func TestClaudeCodeCLIChat_InjectsStartupEnvToProcess(t *testing.T) {
 	script := "#!/bin/sh\nenv > " + shellQuote(envPath) + "\n" +
 		`printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"num_turns":1,"session_id":"s","stop_reason":"end_turn","usage":{},"result":"ok"}'` + "\n"
 	ccWriteStub(t, scriptPath, script)
-	t.Setenv("CLAUDE_CODE_CLI_PATH", scriptPath)
+	useCLIStub(t, "CLAUDE_CODE_CLI_PATH", scriptPath)
 
 	client := ccNewClient(t, dir)
 	if _, err := client.Chat(context.Background(), ccUserMsg(), ChatOptions{}); err != nil {
@@ -104,7 +104,7 @@ func TestClaudeCodeCLIChat_TimesOut(t *testing.T) {
 	// shell stub's own startup against the deadline and flake under load.)
 	script := "#!/bin/sh\nsleep 30\n"
 	ccWriteStub(t, scriptPath, script)
-	t.Setenv("CLAUDE_CODE_CLI_PATH", scriptPath)
+	useCLIStub(t, "CLAUDE_CODE_CLI_PATH", scriptPath)
 	t.Setenv("CLAUDE_CODE_CLI_TIMEOUT", "1s")
 
 	client := ccNewClient(t, dir)
@@ -181,7 +181,7 @@ func TestClaudeCodeCLIChat_RetriesTransientFailureOnce(t *testing.T) {
 		`if [ "$n" -lt 2 ]; then echo "boom" >&2; exit 1; fi` + "\n" +
 		`printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"num_turns":1,"session_id":"s2","stop_reason":"end_turn","usage":{},"result":"recovered"}'` + "\n"
 	ccWriteStub(t, scriptPath, script)
-	t.Setenv("CLAUDE_CODE_CLI_PATH", scriptPath)
+	useCLIStub(t, "CLAUDE_CODE_CLI_PATH", scriptPath)
 
 	client := ccNewClient(t, dir)
 	resp, err := client.Chat(context.Background(), ccUserMsg(), ChatOptions{})
@@ -203,7 +203,7 @@ func TestClaudeCodeCLIChat_TransientFailureStopsAfterOneRetry(t *testing.T) {
 	// Always fail: should attempt exactly twice (initial + one retry).
 	script := "#!/bin/sh\nprintf x >> " + shellQuote(countPath) + "\necho boom >&2\nexit 1\n"
 	ccWriteStub(t, scriptPath, script)
-	t.Setenv("CLAUDE_CODE_CLI_PATH", scriptPath)
+	useCLIStub(t, "CLAUDE_CODE_CLI_PATH", scriptPath)
 
 	client := ccNewClient(t, dir)
 	if _, err := client.Chat(context.Background(), ccUserMsg(), ChatOptions{}); err == nil {

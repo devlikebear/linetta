@@ -70,7 +70,7 @@ case "$count" in
   *) printf '%s\n' '{"type":"result","is_error":true,"result":"limit reached","session_id":"sess-cost","total_cost_usd":0.8,"usage":{}}' ;;
 esac
 `)
-	t.Setenv("CLAUDE_CODE_CLI_PATH", scriptPath)
+	useCLIStub(t, "CLAUDE_CODE_CLI_PATH", scriptPath)
 	client := ccNewClient(t, dir)
 
 	first, err := client.Chat(context.Background(), ccUserMsg(), ChatOptions{PersistSession: true})

@@ -24,7 +24,7 @@ printf '%s\n' '{"type":"result","subtype":"success","duration_ms":12,"duration_a
 	if err := os.WriteFile(scriptPath, []byte(script), 0o755); err != nil {
 		t.Fatalf("write cli stub: %v", err)
 	}
-	t.Setenv("CLAUDE_CODE_CLI_PATH", scriptPath)
+	useCLIStub(t, "CLAUDE_CODE_CLI_PATH", scriptPath)
 
 	client, err := NewProvider(ProviderOptions{
 		Provider: "claude-code-cli",
@@ -96,7 +96,7 @@ printf '%s\n' '{"type":"result","subtype":"success","duration_ms":12,"is_error":
 	if err := os.WriteFile(scriptPath, []byte(script), 0o755); err != nil {
 		t.Fatalf("write cli stub: %v", err)
 	}
-	t.Setenv("CLAUDE_CODE_CLI_PATH", scriptPath)
+	useCLIStub(t, "CLAUDE_CODE_CLI_PATH", scriptPath)
 	t.Setenv("ANTHROPIC_API_KEY", "must-not-reach-harness")
 	t.Setenv("SSH_AUTH_SOCK", "/tmp/must-not-reach-harness.sock")
 
@@ -162,7 +162,7 @@ func TestClaudeCodeCLIChat_CallerCancellationKillsProcessTree(t *testing.T) {
 	if err := os.WriteFile(scriptPath, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("CLAUDE_CODE_CLI_PATH", scriptPath)
+	useCLIStub(t, "CLAUDE_CODE_CLI_PATH", scriptPath)
 	client, err := NewClaudeCodeCLIClient(dir, "sonnet")
 	if err != nil {
 		t.Fatal(err)
@@ -209,7 +209,7 @@ printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"stop_reaso
 	if err := os.WriteFile(scriptPath, []byte(script), 0o755); err != nil {
 		t.Fatalf("write cli stub: %v", err)
 	}
-	t.Setenv("CLAUDE_CODE_CLI_PATH", scriptPath)
+	useCLIStub(t, "CLAUDE_CODE_CLI_PATH", scriptPath)
 
 	client, err := NewProvider(ProviderOptions{
 		Provider: "claude-code-cli",
@@ -246,7 +246,7 @@ printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"stop_reaso
 	if err := os.WriteFile(scriptPath, []byte(script), 0o755); err != nil {
 		t.Fatalf("write cli stub: %v", err)
 	}
-	t.Setenv("CLAUDE_CODE_CLI_PATH", scriptPath)
+	useCLIStub(t, "CLAUDE_CODE_CLI_PATH", scriptPath)
 
 	client, err := NewProvider(ProviderOptions{
 		Provider: "claude-code-cli",
@@ -310,7 +310,7 @@ printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"stop_reaso
 	if err := os.WriteFile(scriptPath, []byte(script), 0o755); err != nil {
 		t.Fatalf("write cli stub: %v", err)
 	}
-	t.Setenv("CLAUDE_CODE_CLI_PATH", scriptPath)
+	useCLIStub(t, "CLAUDE_CODE_CLI_PATH", scriptPath)
 
 	client, err := NewProvider(ProviderOptions{
 		Provider: "claude-code-cli",
@@ -379,7 +379,7 @@ printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"stop_reaso
 	if err := os.WriteFile(scriptPath, []byte(script), 0o755); err != nil {
 		t.Fatalf("write cli stub: %v", err)
 	}
-	t.Setenv("CLAUDE_CODE_CLI_PATH", scriptPath)
+	useCLIStub(t, "CLAUDE_CODE_CLI_PATH", scriptPath)
 
 	client, err := NewProvider(ProviderOptions{
 		Provider: "claude-code-cli",
@@ -439,7 +439,7 @@ printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"stop_reaso
 	if err := os.WriteFile(scriptPath, []byte(script), 0o755); err != nil {
 		t.Fatalf("write cli stub: %v", err)
 	}
-	t.Setenv("CLAUDE_CODE_CLI_PATH", scriptPath)
+	useCLIStub(t, "CLAUDE_CODE_CLI_PATH", scriptPath)
 
 	client, err := NewProvider(ProviderOptions{
 		Provider: "claude-code-cli",
@@ -539,7 +539,7 @@ printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"stop_reaso
 	if err := os.WriteFile(scriptPath, []byte(script), 0o755); err != nil {
 		t.Fatalf("write cli stub: %v", err)
 	}
-	t.Setenv("CLAUDE_CODE_CLI_PATH", scriptPath)
+	useCLIStub(t, "CLAUDE_CODE_CLI_PATH", scriptPath)
 
 	client, err := NewProvider(ProviderOptions{
 		Provider: "claude-code-cli",
@@ -654,7 +654,7 @@ printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"stop_reaso
 			if err := os.WriteFile(scriptPath, []byte(script), 0o755); err != nil {
 				t.Fatalf("write cli stub: %v", err)
 			}
-			t.Setenv("CLAUDE_CODE_CLI_PATH", scriptPath)
+			useCLIStub(t, "CLAUDE_CODE_CLI_PATH", scriptPath)
 
 			client, err := NewProvider(ProviderOptions{
 				Provider: "claude-code-cli",
@@ -806,7 +806,7 @@ printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"stop_reaso
 	if err := os.WriteFile(scriptPath, []byte(script), 0o755); err != nil {
 		t.Fatalf("write cli stub: %v", err)
 	}
-	t.Setenv("CLAUDE_CODE_CLI_PATH", scriptPath)
+	useCLIStub(t, "CLAUDE_CODE_CLI_PATH", scriptPath)
 
 	client, err := NewProvider(ProviderOptions{Provider: "claude-code-cli", Model: "sonnet", WorkDir: dir})
 	if err != nil {
@@ -965,7 +965,7 @@ printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"stop_reaso
 	if err := os.WriteFile(scriptPath, []byte(script), 0o755); err != nil {
 		t.Fatalf("write cli stub: %v", err)
 	}
-	t.Setenv("CLAUDE_CODE_CLI_PATH", scriptPath)
+	useCLIStub(t, "CLAUDE_CODE_CLI_PATH", scriptPath)
 
 	client, err := NewProvider(ProviderOptions{
 		Provider: "claude-code-cli",
@@ -1032,7 +1032,7 @@ printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"stop_reaso
 	if err := os.WriteFile(scriptPath, []byte(script), 0o755); err != nil {
 		t.Fatalf("write cli stub: %v", err)
 	}
-	t.Setenv("CLAUDE_CODE_CLI_PATH", scriptPath)
+	useCLIStub(t, "CLAUDE_CODE_CLI_PATH", scriptPath)
 
 	client, err := NewProvider(ProviderOptions{
 		Provider: "claude-code-cli",
@@ -1104,7 +1104,7 @@ func TestClaudeCodeCLIClientChat_SettingsCarryAllowRules(t *testing.T) {
 	if err := os.WriteFile(scriptPath, []byte(script), 0o755); err != nil {
 		t.Fatalf("write stub: %v", err)
 	}
-	t.Setenv("CLAUDE_CODE_CLI_PATH", scriptPath)
+	useCLIStub(t, "CLAUDE_CODE_CLI_PATH", scriptPath)
 	client, err := NewProvider(ProviderOptions{Provider: "claude-code-cli", Model: "sonnet", WorkDir: dir})
 	if err != nil {
 		t.Fatalf("new provider: %v", err)
@@ -1244,7 +1244,7 @@ func TestNewProviderPassesClaudeCodeInheritMCP(t *testing.T) {
 	if err := os.WriteFile(stub, []byte("#!/bin/sh\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("CLAUDE_CODE_CLI_PATH", stub)
+	useCLIStub(t, "CLAUDE_CODE_CLI_PATH", stub)
 	for _, inherit := range []bool{false, true} {
 		client, err := NewProvider(ProviderOptions{Provider: "claude-code-cli", Model: "sonnet", ClaudeCodeInheritMCP: inherit})
 		if err != nil {

@@ -33,7 +33,7 @@ printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"stop_reaso
 	if err := os.WriteFile(scriptPath, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("CLAUDE_CODE_CLI_PATH", scriptPath)
+	useCLIStub(t, "CLAUDE_CODE_CLI_PATH", scriptPath)
 	return envPath, settingsPath
 }
 

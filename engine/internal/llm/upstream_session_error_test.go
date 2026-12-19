@@ -42,7 +42,7 @@ func ccSessionThenHang(t *testing.T) Client {
 	ccWriteStub(t, scriptPath, "#!/bin/sh\n"+
 		`printf '%s\n' '{"type":"system","subtype":"init","session_id":"sess-saved"}'`+"\n"+
 		"sleep 30\n")
-	t.Setenv("CLAUDE_CODE_CLI_PATH", scriptPath)
+	useCLIStub(t, "CLAUDE_CODE_CLI_PATH", scriptPath)
 	t.Setenv("CLAUDE_CODE_CLI_TIMEOUT", "1s")
 	return ccNewClient(t, dir)
 }
@@ -107,7 +107,7 @@ func TestClaudeCodeCLIChat_ErrorResultKeepsSavedSessionID(t *testing.T) {
 	ccWriteStub(t, scriptPath, "#!/bin/sh\n"+
 		`printf '%s\n' '{"type":"system","subtype":"init","session_id":"sess-saved"}'`+"\n"+
 		`printf '%s\n' '{"type":"result","is_error":true,"result":"API Error: overloaded","session_id":"sess-saved"}'`+"\n")
-	t.Setenv("CLAUDE_CODE_CLI_PATH", scriptPath)
+	useCLIStub(t, "CLAUDE_CODE_CLI_PATH", scriptPath)
 	client := ccNewClient(t, dir)
 	_, err := client.Chat(context.Background(), ccUserMsg(), ChatOptions{PersistSession: true})
 	if err == nil || !strings.Contains(err.Error(), "overloaded") {

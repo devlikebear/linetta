@@ -44,7 +44,7 @@ func TestClaudeCodeCLIChat_TimeoutReportsSpentUsage(t *testing.T) {
 	dir := t.TempDir()
 	scriptPath := filepath.Join(dir, "claude")
 	ccWriteStub(t, scriptPath, "#!/bin/sh\n"+ccSplitResponses+"sleep 30\n")
-	t.Setenv("CLAUDE_CODE_CLI_PATH", scriptPath)
+	useCLIStub(t, "CLAUDE_CODE_CLI_PATH", scriptPath)
 	t.Setenv("CLAUDE_CODE_CLI_TIMEOUT", "1s")
 
 	_, err := ccNewClient(t, dir).Chat(context.Background(), ccUserMsg(), ChatOptions{})
@@ -73,7 +73,7 @@ func TestClaudeCodeCLIChat_ErrorResultReportsResultUsage(t *testing.T) {
 	scriptPath := filepath.Join(dir, "claude")
 	ccWriteStub(t, scriptPath, "#!/bin/sh\n"+ccSplitResponses+
 		`printf '%s\n' '{"type":"result","is_error":true,"result":"API Error: overloaded","total_cost_usd":0.42,"usage":{"input_tokens":70,"output_tokens":60,"cache_read_input_tokens":11000,"cache_creation_input_tokens":1300}}'`+"\n")
-	t.Setenv("CLAUDE_CODE_CLI_PATH", scriptPath)
+	useCLIStub(t, "CLAUDE_CODE_CLI_PATH", scriptPath)
 
 	_, err := ccNewClient(t, dir).Chat(context.Background(), ccUserMsg(), ChatOptions{})
 	got, ok := PartialUsageFromError(err)
@@ -92,7 +92,7 @@ func TestClaudeCodeCLIChat_SuccessUsesResultUsage(t *testing.T) {
 	scriptPath := filepath.Join(dir, "claude")
 	ccWriteStub(t, scriptPath, "#!/bin/sh\n"+ccSplitResponses+
 		`printf '%s\n' '{"type":"result","is_error":false,"result":"done","total_cost_usd":0.5,"usage":{"input_tokens":1,"output_tokens":2}}'`+"\n")
-	t.Setenv("CLAUDE_CODE_CLI_PATH", scriptPath)
+	useCLIStub(t, "CLAUDE_CODE_CLI_PATH", scriptPath)
 
 	resp, err := ccNewClient(t, dir).Chat(context.Background(), ccUserMsg(), ChatOptions{})
 	if err != nil {

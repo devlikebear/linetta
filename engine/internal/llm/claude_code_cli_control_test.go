@@ -50,7 +50,7 @@ const okInitReply = `{"type":"control_response","response":{"subtype":"success",
 func newControlStubClient(t *testing.T, initReply string) (Client, string) {
 	t.Helper()
 	dir := t.TempDir()
-	t.Setenv("CLAUDE_CODE_CLI_PATH", controlStub(t, dir, initReply))
+	useCLIStub(t, "CLAUDE_CODE_CLI_PATH", controlStub(t, dir, initReply))
 	// A provider that never closes stdin would otherwise hang for 5 minutes.
 	t.Setenv("CLAUDE_CODE_CLI_TIMEOUT", "10s")
 	client, err := NewProvider(ProviderOptions{Provider: "claude-code-cli", Model: "sonnet", WorkDir: dir})
@@ -253,7 +253,7 @@ func TestClaudeCodeCLIChat_WithoutPermissionHandlerKeepsPrintMode(t *testing.T) 
 	if err := os.WriteFile(scriptPath, []byte(script), 0o755); err != nil {
 		t.Fatalf("write cli stub: %v", err)
 	}
-	t.Setenv("CLAUDE_CODE_CLI_PATH", scriptPath)
+	useCLIStub(t, "CLAUDE_CODE_CLI_PATH", scriptPath)
 	client, err := NewProvider(ProviderOptions{Provider: "claude-code-cli", Model: "sonnet", WorkDir: dir})
 	if err != nil {
 		t.Fatalf("new provider: %v", err)
@@ -350,7 +350,7 @@ cat > /dev/null
 	if err := os.WriteFile(scriptPath, []byte(script), 0o755); err != nil {
 		t.Fatalf("write cli stub: %v", err)
 	}
-	t.Setenv("CLAUDE_CODE_CLI_PATH", scriptPath)
+	useCLIStub(t, "CLAUDE_CODE_CLI_PATH", scriptPath)
 	t.Setenv("CLAUDE_CODE_CLI_TIMEOUT", "10s")
 	client, err := NewProvider(ProviderOptions{Provider: "claude-code-cli", Model: "sonnet", WorkDir: dir})
 	if err != nil {

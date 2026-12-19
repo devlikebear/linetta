@@ -21,7 +21,7 @@ printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"stop_reaso
 	if err := os.WriteFile(scriptPath, []byte(script), 0o755); err != nil {
 		t.Fatalf("write cli stub: %v", err)
 	}
-	t.Setenv("CLAUDE_CODE_CLI_PATH", scriptPath)
+	useCLIStub(t, "CLAUDE_CODE_CLI_PATH", scriptPath)
 	client, err := NewProvider(ProviderOptions{Provider: "claude-code-cli", Model: "sonnet", WorkDir: dir})
 	if err != nil {
 		t.Fatalf("new provider: %v", err)
@@ -54,7 +54,7 @@ printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"stop_reaso
 	if err := os.WriteFile(scriptPath, []byte(script), 0o755); err != nil {
 		t.Fatalf("write cli stub: %v", err)
 	}
-	t.Setenv("CLAUDE_CODE_CLI_PATH", scriptPath)
+	useCLIStub(t, "CLAUDE_CODE_CLI_PATH", scriptPath)
 	client, err := NewProvider(ProviderOptions{Provider: "claude-code-cli", Model: "sonnet", WorkDir: workspace})
 	if err != nil {
 		t.Fatalf("new provider: %v", err)
@@ -96,7 +96,7 @@ printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"stop_reaso
 	if err := os.WriteFile(scriptPath, []byte(script), 0o755); err != nil {
 		t.Fatalf("write cli stub: %v", err)
 	}
-	t.Setenv("CLAUDE_CODE_CLI_PATH", scriptPath)
+	useCLIStub(t, "CLAUDE_CODE_CLI_PATH", scriptPath)
 	client, err := NewProvider(ProviderOptions{Provider: "claude-code-cli", Model: "sonnet", WorkDir: workspace})
 	if err != nil {
 		t.Fatalf("new provider: %v", err)
@@ -149,7 +149,7 @@ printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"stop_reaso
 	if err := os.WriteFile(scriptPath, []byte(script), 0o755); err != nil {
 		t.Fatalf("write cli stub: %v", err)
 	}
-	t.Setenv("CLAUDE_CODE_CLI_PATH", scriptPath)
+	useCLIStub(t, "CLAUDE_CODE_CLI_PATH", scriptPath)
 	client, err := NewProvider(ProviderOptions{Provider: "claude-code-cli", Model: "sonnet", WorkDir: dir})
 	if err != nil {
 		t.Fatalf("new provider: %v", err)

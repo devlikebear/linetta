@@ -115,7 +115,7 @@ func TestClaudeCodeCLIChat_OutputKeepsTurnAlivePastTimeout(t *testing.T) {
 		"echo '{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"done\"}]}}'\n" +
 		"echo '{\"type\":\"result\",\"result\":\"done\",\"is_error\":false}'\n"
 	ccWriteStub(t, scriptPath, script)
-	t.Setenv("CLAUDE_CODE_CLI_PATH", scriptPath)
+	useCLIStub(t, "CLAUDE_CODE_CLI_PATH", scriptPath)
 	t.Setenv("CLAUDE_CODE_CLI_TIMEOUT", "1s")
 
 	client := ccNewClient(t, dir)
