@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/devlikebear/tars/pkg/memory"
+	"github.com/devlikebear/linetta/engine/internal/companion/legacyexp"
 
 	"github.com/devlikebear/linetta/engine/internal/agentmemory"
 )
@@ -99,7 +99,7 @@ func (s *Service) ImportExperiences(ctx context.Context) []string {
 }
 
 func (s *Service) importExperiences(ctx context.Context, projectID, root, marker string) []string {
-	hits, err := memory.SearchExperiences(root, memory.SearchOptions{Limit: importExperienceLimit})
+	hits, err := legacyexp.SearchExperiences(root, legacyexp.SearchOptions{Limit: importExperienceLimit})
 	if err != nil {
 		return []string{fmt.Sprintf("%s: %v", projectID, err)}
 	}

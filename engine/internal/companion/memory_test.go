@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/devlikebear/tars/pkg/memory"
+	"github.com/devlikebear/linetta/engine/internal/companion/legacyexp"
 
 	"github.com/devlikebear/linetta/engine/internal/agentmemory"
 )
@@ -56,7 +56,7 @@ func TestRememberNeedsTheArchive(t *testing.T) {
 
 func writeExperience(t *testing.T, base, projectID, text string) {
 	t.Helper()
-	if err := memory.AppendExperience(memRoot(base, projectID), memory.Experience{Summary: text, Category: "lore"}); err != nil {
+	if err := legacyexp.AppendExperience(memRoot(base, projectID), legacyexp.Experience{Summary: text, Category: "lore"}); err != nil {
 		t.Fatalf("AppendExperience: %v", err)
 	}
 }

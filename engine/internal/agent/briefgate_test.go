@@ -9,8 +9,8 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/devlikebear/linetta/engine/internal/companion"
+	"github.com/devlikebear/linetta/engine/internal/llm"
 	"github.com/devlikebear/linetta/engine/internal/mcphost"
-	"github.com/devlikebear/tars/pkg/llm"
 )
 
 // briefTools installs a stand-in scene write, counting the writes that ran,

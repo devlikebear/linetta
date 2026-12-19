@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/devlikebear/linetta/engine/internal/llm"
 	"github.com/devlikebear/linetta/engine/internal/rpc"
 	"github.com/devlikebear/linetta/engine/internal/settings"
-	"github.com/devlikebear/tars/pkg/llm"
 )
 
 // recordingClient keeps the last Chat call it was given.

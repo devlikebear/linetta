@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/devlikebear/tars/pkg/llm"
+	"github.com/devlikebear/linetta/engine/internal/llm"
 
 	"github.com/devlikebear/linetta/engine/internal/agentmemory"
 )

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/devlikebear/tars/pkg/llm"
+	"github.com/devlikebear/linetta/engine/internal/llm"
 )
 
 // projectIDOf reads project_id off whichever agent.* payload this is. A type

@@ -13,9 +13,9 @@ import (
 
 	"github.com/devlikebear/linetta/engine/internal/mcphost"
 
+	"github.com/devlikebear/linetta/engine/internal/llm"
 	"github.com/devlikebear/linetta/engine/internal/rpc"
 	"github.com/devlikebear/linetta/engine/internal/settings"
-	"github.com/devlikebear/tars/pkg/llm"
 )
 
 func antigravitySource(t *testing.T, cliPath string) (*Source, *settings.Store, *recordingClient, *llm.ProviderOptions) {

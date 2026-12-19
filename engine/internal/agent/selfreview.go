@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/devlikebear/linetta/engine/internal/agentskills"
-	"github.com/devlikebear/tars/pkg/llm"
+	"github.com/devlikebear/linetta/engine/internal/llm"
 )
 
 // selfReviewThreshold is how many EXECUTED tool calls a turn has to have made

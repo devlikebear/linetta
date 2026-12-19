@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/devlikebear/tars/pkg/llm"
+	"github.com/devlikebear/linetta/engine/internal/llm"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 

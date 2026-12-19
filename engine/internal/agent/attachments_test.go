@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"github.com/devlikebear/linetta/engine/internal/companion"
+	"github.com/devlikebear/linetta/engine/internal/llm"
 	"github.com/devlikebear/linetta/engine/internal/rpc"
-	"github.com/devlikebear/tars/pkg/llm"
 )
 
 var pngBytes = []byte("\x89PNG\r\n\x1a\nface")
