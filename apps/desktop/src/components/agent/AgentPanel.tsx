@@ -205,6 +205,19 @@ interface AgentErrorPayload extends AgentEventBase {
 
 type AgentCancelledPayload = AgentEventBase;
 
+/** A queued steer reached the model's conversation (agent.steered). */
+interface AgentSteeredPayload extends AgentEventBase {
+  steer_id: string;
+  text: string;
+}
+
+/** A message the writer sent while a turn was running. It waits here until
+ *  the engine injects it (agent.steered) or the turn ends without it. */
+interface QueuedSteer {
+  steerId: string;
+  text: string;
+}
+
 type AgentHistoryCutPayload = AgentEventBase;
 
 /** The composer's growth cap, in px. Must match `max-height` on
@@ -656,6 +669,20 @@ export function AgentPanel({
     onExternalDraftApplied?.();
   }, [externalDraftNonce]); // eslint-disable-line react-hooks/exhaustive-deps
   const [sending, setSending] = useState(false);
+  // Messages sent while a turn runs, not yet reflected by the engine. The ref
+  // mirrors the state for event handlers that closed over an older render.
+  const [queued, setQueuedState] = useState<QueuedSteer[]>([]);
+  const queuedRef = useRef<QueuedSteer[]>([]);
+  function setQueued(next: QueuedSteer[]) {
+    queuedRef.current = next;
+    setQueuedState(next);
+  }
+  // Steers the engine has already injected: a late RPC reply must not make
+  // them look pending again.
+  const steeredIdsRef = useRef<Set<string>>(new Set());
+  // Set when a turn finishes with steers still queued; the effect below sends
+  // them as a new turn once the composer is free.
+  const flushQueuedRef = useRef(false);
   const [turnRunId, setTurnRunId] = useState<string | null>(null);
   // When the turn in progress started — the working line's clock. From the
   // engine for a turn this panel rejoined, from this panel's own send
@@ -1137,6 +1164,19 @@ export function AgentPanel({
     );
   }));
 
+  useEngineEvent<AgentSteeredPayload>("agent-steered", whileNotSending<AgentSteeredPayload>((payload) => {
+    if (!acceptRun(payload.run_id)) return;
+    steeredIdsRef.current.add(payload.steer_id);
+    setQueued(queuedRef.current.filter((q) => q.steerId !== payload.steer_id));
+    const id = `steer:${payload.steer_id}`;
+    // What the model says next answers this message: a bubble of its own,
+    // below it, the same split a tool line makes.
+    segmentRef.current.set(payload.run_id, (segmentRef.current.get(payload.run_id) ?? 0) + 1);
+    setRunning(false);
+    setComposing(null);
+    setLines((prev) => (prev.some((l) => l.id === id) ? prev : [...prev, { kind: "user", id, text: payload.text }]));
+  }));
+
   useEngineEvent<AgentComposingPayload>("agent-composing", whileNotSending<AgentComposingPayload>((payload) => {
     if (!acceptRun(payload.run_id)) return;
     setComposing(payload.name);
@@ -1152,6 +1192,7 @@ export function AgentPanel({
     // run's terminal event (acceptRun above already refused those).
     setTurn(null);
     setCanceling(false);
+    flushQueuedRef.current = true;
     // The turn's cost goes under the last thing it said.
     setLines((prev) => {
       for (let i = prev.length - 1; i >= 0; i--) {
@@ -1180,6 +1221,7 @@ export function AgentPanel({
     setComposing(null);
     setTurn(null);
     setCanceling(false);
+    restoreQueuedToDraft();
     setLines((prev) => [
       ...prev,
       { kind: "notice", id: `notice:${payload.run_id}:error`, variant: "error", reason: payload.reason },
@@ -1193,6 +1235,7 @@ export function AgentPanel({
     setComposing(null);
     setTurn(null);
     setCanceling(false);
+    restoreQueuedToDraft();
     setLines((prev) => [
       ...prev,
       { kind: "notice", id: `notice:${payload.run_id}:cancelled`, variant: "cancelled" },
@@ -1285,7 +1328,7 @@ export function AgentPanel({
   // `answers` is a question card's reply, sent in the composer's place: whatever
   // the writer has in the composer stays there, and a refused send leaves the
   // card open with their picks rather than moving them into the composer.
-  function handleSend(answers?: string) {
+  function handleSend(answers?: string, fromQueue = false) {
     const prompt = (answers ?? draft).trim();
     // The fence: a send for a work the writer has left is still out, and its
     // response can still overwrite this one's run id, turn and window when it
@@ -1307,6 +1350,7 @@ export function AgentPanel({
       setDraft("");
       setAttached(null);
     }
+    if (fromQueue) setQueued([]);
     setSendError(null);
     setSending(true);
     followRef.current = true;
@@ -1388,6 +1432,8 @@ export function AgentPanel({
         setSending(false);
         setSendError(rpcErrorMessage(err, t));
         if (answers === undefined) setDraft(prompt);
+        // Queued messages go back to the composer rather than vanishing.
+        if (fromQueue) setDraft((cur) => (cur.trim() ? `${cur}\n\n${prompt}` : prompt));
         // A passage attached since takes precedence over the one this send
         // carried, the same as a new selection replaces an old one.
         if (sentAttachment) setAttached((cur) => cur ?? sentAttachment);
@@ -1422,6 +1468,31 @@ export function AgentPanel({
       });
   }
 
+  // A message sent while a turn runs: shown as queued and handed to the
+  // engine, which injects it at the next safe point. Text only. If the engine
+  // has no live run for it (queued=false) or the call fails, it simply stays
+  // queued and goes out as a normal turn when this one ends.
+  function handleSteer() {
+    const text = draft.trim();
+    if (!text || orphanedSendRef.current) return;
+    const steerId = crypto.randomUUID();
+    setDraft("");
+    setQueued([...queuedRef.current, { steerId, text }]);
+    if (!turnRunIdRef.current) return;
+    agentApi.steer(projectId, steerId, text).catch(() => {
+      /* stays queued; it is sent after the turn */
+    });
+  }
+
+  // Queued messages back into the composer, after whatever is already there.
+  function restoreQueuedToDraft() {
+    const items = queuedRef.current;
+    if (items.length === 0) return;
+    const text = items.map((q) => q.text).join("\n\n");
+    setQueued([]);
+    setDraft((cur) => (cur.trim() ? `${cur}\n\n${text}` : text));
+  }
+
   function handleComposerKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key !== "Enter" || e.shiftKey) return;
     // Never steal the Enter that belongs to an IME. In Japanese it is the key
@@ -1435,7 +1506,8 @@ export function AgentPanel({
     // unless the test sets isComposing by hand).
     if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
     e.preventDefault();
-    handleSend();
+    if (busy) handleSteer();
+    else handleSend();
   }
 
   // After the trial is set up from the empty state: the active row changed.
@@ -1653,6 +1725,22 @@ export function AgentPanel({
     : "";
   const shownActiveText = useSmoothStream(activeAssistantText, running);
   const busy = sending || turnRunId !== null;
+
+  // Steers the engine never injected (it discards them when a run ends) go out
+  // as one ordinary turn once the composer is free again.
+  useEffect(() => {
+    if (!flushQueuedRef.current || busy) return;
+    flushQueuedRef.current = false;
+    const items = queuedRef.current;
+    if (items.length === 0) return;
+    handleSend(items.map((q) => q.text).join("\n\n"), true);
+  });
+  // Another work has its own conversation: nothing queued follows the writer.
+  useEffect(() => {
+    queuedRef.current = [];
+    setQueuedState([]);
+    steeredIdsRef.current = new Set();
+  }, [projectId]);
 
   const startFresh = async () => {
     setConfirmFresh(false);
@@ -2098,6 +2186,16 @@ export function AgentPanel({
               ))}
             </div>
           ) : null}
+          {queued.length > 0 ? (
+            <ul className="agent-queued" data-testid="agent-queued">
+              {queued.map((q) => (
+                <li key={q.steerId} className="agent-queued-item" data-testid="agent-queued-item">
+                  <span className="agent-queued-text">{q.text}</span>
+                  <span className="agent-queued-label">{t("agentPanel.queued.label")}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
           {attachment ? (
             <div className="agent-attachment" data-testid="agent-attachment">
               <Quote size={12} aria-hidden="true" />
@@ -2168,7 +2266,18 @@ export function AgentPanel({
               )}
               rows={2}
             />
-            {busy ? (
+            {busy && draft.trim() ? (
+              <button
+                type="button"
+                className="cmp-send"
+                data-testid="agent-send"
+                onClick={handleSteer}
+                disabled={orphanedSend}
+                aria-label={t("agentPanel.composer.send")}
+              >
+                <Send size={14} />
+              </button>
+            ) : busy ? (
               <button
                 type="button"
                 className="cmp-send"

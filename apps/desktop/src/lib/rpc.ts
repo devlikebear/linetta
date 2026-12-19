@@ -26,6 +26,7 @@ import type {
   AgentPrompt,
   SummarizerUsage,
   AgentRunResult,
+  AgentSteerResult,
   AgentRunStatus,
   ApplyContextResult,
   ApplyContextSelection,
@@ -648,6 +649,11 @@ export const agent = {
       intent,
     }),
   cancel: (runId: string) => rpcCall<{ ok: true }>("agent.cancel", { run_id: runId }),
+  /** A message sent while a turn runs. The engine injects it at the next safe
+   *  point and answers with agent.steered; queued=false means no live run (or
+   *  one already closing), so the caller keeps the text for a normal turn. */
+  steer: (projectId: string, steerId: string, prompt: string) =>
+    rpcCall<AgentSteerResult>("agent.steer", { project_id: projectId, steer_id: steerId, prompt }),
   history: (projectId: string, limit?: number) =>
     rpcCall<AgentHistoryRow[]>("agent.history", { project_id: projectId, limit }),
   status: (projectId: string) => rpcCall<AgentRunStatus>("agent.status", { project_id: projectId }),

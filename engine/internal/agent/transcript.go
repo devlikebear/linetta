@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"sync"
 	"time"
 
 	"github.com/devlikebear/linetta/engine/internal/companion"
@@ -35,6 +36,12 @@ const transcriptIntent = companion.HistoryAgentIntent
 type transcript struct {
 	repo  *companion.HistoryRepo
 	clock func() int64
+
+	// last is the newest created_at this transcript wrote, floor the one a
+	// steering row was given. See appendSteer.
+	mu    sync.Mutex
+	last  int64
+	floor int64
 }
 
 func (t *transcript) now() int64 {
@@ -45,9 +52,28 @@ func (t *transcript) now() int64 {
 }
 
 func (t *transcript) append(ctx context.Context, m companion.HistoryMessage) error {
-	m.CreatedAt = t.now()
+	t.mu.Lock()
+	m.CreatedAt = max(t.now(), t.floor)
+	t.last = max(t.last, m.CreatedAt)
+	t.mu.Unlock()
 	m.Intent = transcriptIntent
 	return t.repo.Append(ctx, m)
+}
+
+// appendSteer writes a steering message the writer sent mid-turn. History
+// sorts user rows before the others at equal timestamps, so a steer written
+// in the same millisecond as the reply before it would replay ahead of it.
+// It is therefore stamped strictly after everything written so far, and later
+// rows are never stamped before it.
+func (t *transcript) appendSteer(ctx context.Context, projectID, nodeID, runID, content string) error {
+	t.mu.Lock()
+	ts := max(t.now(), t.last+1)
+	t.floor, t.last = ts, ts
+	t.mu.Unlock()
+	return t.repo.Append(ctx, companion.HistoryMessage{
+		ProjectID: projectID, NodeID: nodeID, RunID: runID, CreatedAt: ts, Intent: transcriptIntent,
+		Role: "user", Content: content, Status: companion.HistoryStatusDone,
+	})
 }
 
 func (t *transcript) appendUser(ctx context.Context, projectID, nodeID, runID, content string) error {

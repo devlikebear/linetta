@@ -452,6 +452,18 @@ type donePayload struct {
 	Usage     usagePayload `json:"usage"`
 }
 
+// steeredPayload announces that a steering message the writer sent during the
+// turn has entered the model's conversation (its transcript row is written).
+// A message the panel never sees this for was discarded, and is the panel's
+// to send again.
+type steeredPayload struct {
+	RunID     string `json:"run_id"`
+	ProjectID string `json:"project_id"`
+	Seq       int64  `json:"seq"`
+	SteerID   string `json:"steer_id"`
+	Text      string `json:"text"`
+}
+
 type errorPayload struct {
 	RunID     string `json:"run_id"`
 	ProjectID string `json:"project_id"`
@@ -496,6 +508,10 @@ func (s *Service) loop(ctx context.Context, st loopState) {
 	repeats := 0
 
 	for {
+		// The one place a steering message may enter the conversation: every
+		// tool_use of the previous response already has its tool_result, and
+		// the next request has not been built.
+		msgs = s.drainSteers(ctx, st, msgs)
 		clearOldToolResults(msgs)
 		resp, err := st.client.Chat(ctx, msgs, llm.ChatOptions{
 			Tools:           st.schemas,
@@ -532,6 +548,14 @@ func (s *Service) loop(ctx context.Context, st loopState) {
 				s.endWithReason(ctx, st, reason, message, companion.HistoryStatusDone)
 				s.afterReply(ctx, st, toolCalls, usedTools)
 				return
+			}
+			// Steering that arrived while this reply was streaming has had no
+			// chance to be read. Ending now would drop it, so the turn goes
+			// around once more: the top of the loop drains it and the model
+			// answers it within the same run.
+			if !s.runs.closeIfIdle(st.runID) {
+				msgs = append(msgs, resp.Message)
+				continue
 			}
 			s.endDone(ctx, st, usage, toolCalls, usedTools)
 			return
@@ -602,6 +626,7 @@ func (s *Service) loop(ctx context.Context, st loopState) {
 
 // endDone ends a turn that finished.
 func (s *Service) endDone(ctx context.Context, st loopState, usage usagePayload, toolCalls int, usedTools []string) {
+	s.runs.markClosing(st.runID)
 	s.notify("agent.done", donePayload{RunID: st.runID, ProjectID: st.projectID, Seq: s.runs.next(st.runID), Model: st.model, Usage: usage})
 	s.afterReply(ctx, st, toolCalls, usedTools)
 }
@@ -621,6 +646,21 @@ func (s *Service) afterReply(ctx context.Context, st loopState, toolCalls int, u
 	}
 	s.maybeSelfReview(ctx, st, toolCalls, usedTools)
 	s.maybeEpisodeReview(ctx, st)
+}
+
+// drainSteers moves the steering messages queued on the turn into msgs, one
+// user message each, writing their transcript rows and telling the panel.
+func (s *Service) drainSteers(ctx context.Context, st loopState, msgs []llm.ChatMessage) []llm.ChatMessage {
+	for _, m := range s.runs.drain(st.runID) {
+		if err := s.tr.appendSteer(context.WithoutCancel(ctx), st.req.ProjectID, st.req.NodeID, st.runID, m.Text); err != nil {
+			logf("transcript: %v", err)
+		}
+		msgs = append(msgs, llm.ChatMessage{Role: "user", Content: m.Text})
+		s.notify("agent.steered", steeredPayload{
+			RunID: st.runID, ProjectID: st.projectID, Seq: s.runs.next(st.runID), SteerID: m.ID, Text: m.Text,
+		})
+	}
+	return msgs
 }
 
 // streamDelta forwards reply text to the panel as it arrives, keeping a copy
@@ -663,6 +703,7 @@ func silentStop(resp llm.ChatResponse) (reason, message string, stopped bool) {
 // letting the model say where it stopped. pending is whatever the last
 // response asked for and the wall kept from running.
 func (s *Service) stopAtWall(ctx context.Context, st loopState, msgs []llm.ChatMessage, pending []llm.ToolCall, why string, toolCalls int, usedTools []string) {
+	s.runs.markClosing(st.runID)
 	s.wrapUp(ctx, st, msgs, pending, why)
 	// The writer pressing stop during the wrap-up is still the writer
 	// pressing stop.
@@ -869,6 +910,7 @@ func (s *Service) endAtWall(ctx context.Context, st loopState, message string) {
 }
 
 func (s *Service) endCancelled(ctx context.Context, st loopState) {
+	s.runs.markClosing(st.runID)
 	if err := s.tr.markRun(ctx, st.runID, companion.HistoryStatusCancelled); err != nil {
 		logf("transcript: %v", err)
 	}
@@ -929,6 +971,7 @@ func classifyProviderError(id string, err error) (reason, message string) {
 // that already landed (spec §10 gives the retry button to failed turns).
 // Provider errors and panics keep "failed"; walls end "done".
 func (s *Service) endWithReason(ctx context.Context, st loopState, reason, message, status string) {
+	s.runs.markClosing(st.runID)
 	if err := s.tr.markRun(ctx, st.runID, status); err != nil {
 		logf("transcript: %v", err)
 	}

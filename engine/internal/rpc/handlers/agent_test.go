@@ -22,6 +22,11 @@ type fakeAgent struct {
 	cancelErr error
 	cancelled string
 
+	steerRun                           string
+	steerQueued                        bool
+	steerErr                           error
+	steerProject, steerID, steerPrompt string
+
 	freshErr     error
 	freshProject string
 
@@ -49,6 +54,11 @@ func (f *fakeAgent) Run(_ context.Context, projectID, nodeID, prompt, selection 
 	f.sawProject, f.sawPrompt, f.sawNode, f.sawSel, f.sawImages, f.sawAsk = projectID, prompt, nodeID, selection, images, ask
 	return f.runID, f.runErr
 }
+func (f *fakeAgent) Steer(_ context.Context, projectID, steerID, prompt string) (string, bool, error) {
+	f.steerProject, f.steerID, f.steerPrompt = projectID, steerID, prompt
+	return f.steerRun, f.steerQueued, f.steerErr
+}
+
 func (f *fakeAgent) Cancel(_ context.Context, runID string) error {
 	f.cancelled = runID
 	return f.cancelErr
@@ -313,5 +323,56 @@ func TestAgentStatusPassesTheProjectThrough(t *testing.T) {
 	}
 	if !got.Running || got.Project != "p1" {
 		t.Fatalf("got %s, want the controller's answer for p1", out)
+	}
+}
+
+func TestAgentSteer_passesThroughAndEchoesResult(t *testing.T) {
+	f := &fakeAgent{steerRun: "run-9", steerQueued: true}
+	out, err := AgentSteer(f)(context.Background(), json.RawMessage(`{"project_id":"p1","steer_id":"s1","prompt":"  shorter please "}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(out) != `{"run_id":"run-9","queued":true}` {
+		t.Fatalf("result = %s", out)
+	}
+	if f.steerProject != "p1" || f.steerID != "s1" || f.steerPrompt != "  shorter please " {
+		t.Fatalf("controller saw %q %q %q", f.steerProject, f.steerID, f.steerPrompt)
+	}
+}
+
+func TestAgentSteer_notQueuedIsNotAnError(t *testing.T) {
+	out, err := AgentSteer(&fakeAgent{})(context.Background(), json.RawMessage(`{"project_id":"p1","steer_id":"s1","prompt":"x"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(out) != `{"run_id":"","queued":false}` {
+		t.Fatalf("result = %s", out)
+	}
+}
+
+func TestAgentSteer_validation(t *testing.T) {
+	for name, params := range map[string]string{
+		"empty prompt":   `{"project_id":"p","steer_id":"s","prompt":"   "}`,
+		"missing prompt": `{"project_id":"p","steer_id":"s"}`,
+		"empty steer id": `{"project_id":"p","steer_id":" ","prompt":"x"}`,
+		"missing steer":  `{"project_id":"p","prompt":"x"}`,
+		"malformed":      `{`,
+	} {
+		f := &fakeAgent{}
+		_, err := AgentSteer(f)(context.Background(), json.RawMessage(params))
+		var me *rpc.MethodError
+		if !errors.As(err, &me) || me.Code != rpc.CodeInvalidParams {
+			t.Errorf("%s: err = %v, want invalid params", name, err)
+		}
+		if f.steerID != "" {
+			t.Errorf("%s: controller was reached", name)
+		}
+	}
+}
+
+func TestAgentSteer_translatesControllerErrors(t *testing.T) {
+	_, err := AgentSteer(&fakeAgent{steerErr: errors.New("boom")})(context.Background(), json.RawMessage(`{"project_id":"p","steer_id":"s","prompt":"x"}`))
+	if err == nil {
+		t.Fatal("want error")
 	}
 }
