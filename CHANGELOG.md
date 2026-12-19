@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.31.0 - 2026-12-19
 
 - Added: you can keep talking while the agent works. Send a message while
   it is thinking or using tools and it waits above the composer, then
