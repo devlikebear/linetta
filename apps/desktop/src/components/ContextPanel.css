@@ -1,0 +1,76 @@
+/* Scene details: two tabs, so what the writer needs beside the prose is not
+ * mixed with the work's records and settings. */
+.ctx-tabs {
+  display: flex;
+  gap: 18px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--line);
+}
+.ctx-tabs button {
+  padding: 9px 0 8px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  background: none;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+.ctx-tabs button:hover { color: var(--ink); }
+.ctx-tabs button[aria-selected="true"] { border-color: var(--accent); color: var(--ink); font-weight: 600; }
+
+/* The shared label face is monospaced, which spaces Hangul and kana apart. */
+.ctx-panel .sec > h4,
+.ctx-panel details.sec > summary {
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink);
+}
+.ctx-panel .sec > h4 { margin-bottom: 8px; }
+.ctx-panel :is(.sec-actions, .sec-actions button, .char-basis-row select, .scene-today, .progress-meta, .char-basis-row, .stat-unit, .save-pill, .spine-label, .stats-summary, .submission-check > summary, .episode-target-input) {
+  font-family: var(--font-ui);
+  letter-spacing: 0;
+}
+.ctx-panel :is(.scene-today, .progress-meta, .char-basis-row, .spine-label, .stats-summary, .submission-check > summary) { font-size: 12px; }
+.ctx-panel .sec { padding: 14px 16px; }
+.ctx-panel .sec:last-child { border-bottom: 0; }
+.ctx-panel .stat-big { font-size: 28px; }
+.ctx-panel .scene-today { margin-top: 4px; }
+.ctx-panel .progress { margin-top: 10px; }
+.ctx-panel .continuity-chip { margin-top: 8px; }
+
+/* What a closed section holds, so closing it hides no facts. */
+.sec-preview {
+  display: block;
+  margin: 3px 0 0 14px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sec-preview.is-alert { color: var(--warn); }
+details[open] > summary > .sec-preview { display: none; }
+
+.ent-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ent-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 3px 10px 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.ent-chip:hover { border-color: var(--accent); background: var(--surface-3); }
+.ent-chip svg { flex: none; color: var(--av); }
+.ent-chip .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ent-chip .rl { flex: none; color: var(--muted); font-size: 11px; }
