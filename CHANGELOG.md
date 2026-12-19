@@ -13,6 +13,9 @@
   model-provider layer, the web fetch and search tools and the reader for old
   memory logs it took from TARS v0.77.1 now live in the engine itself; nothing
   changes for writers, and saved Codex sign-ins keep working.
+- Fixed: the engine's debug log no longer contains the text sent to a model or
+  its answers, which could include your manuscript. It keeps only the
+  provider, the status and the length.
 
 ## v1.30.0 - 2026-12-17
 

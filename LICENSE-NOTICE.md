@@ -38,7 +38,7 @@ The following engine packages were taken from TARS
 archived, and are maintained here since:
 
 - `engine/internal/llm` (from `pkg/llm`, with `internal/auth`,
-  `internal/llmdefaults`, `internal/secrets` and `internal/testutil`)
+  `internal/llmdefaults` and `internal/testutil`)
 - `engine/internal/toolschema` (from `pkg/toolschema`)
 - `engine/internal/webtools` (from `pkg/tools`, with `internal/aside` and
   `internal/exepath`)

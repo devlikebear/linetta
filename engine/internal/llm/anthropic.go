@@ -723,7 +723,7 @@ func (c *AnthropicClient) chatStreamingResponse(body io.Reader, onDelta func(tex
 					continue
 				}
 				builder.WriteString(parsed.ContentBlock.Text)
-				zlog.Debug().Str("provider", "anthropic").Int("delta_len", len(parsed.ContentBlock.Text)).Str("delta", truncateForLog(parsed.ContentBlock.Text, 4000)).Msg("llm stream delta")
+				logLLMStreamDelta("anthropic", "llm stream delta", parsed.ContentBlock.Text)
 				onDelta(parsed.ContentBlock.Text)
 			case ReasoningBlockThinking:
 				thinkingByIndex[parsed.Index] = true
@@ -736,7 +736,7 @@ func (c *AnthropicClient) chatStreamingResponse(body io.Reader, onDelta func(tex
 					continue
 				}
 				reasoningBuilder.WriteString(parsed.ContentBlock.Thinking)
-				zlog.Debug().Str("provider", "anthropic").Int("delta_len", len(parsed.ContentBlock.Thinking)).Str("delta", truncateForLog(parsed.ContentBlock.Thinking, 4000)).Msg("llm stream reasoning delta")
+				logLLMStreamDelta("anthropic", "llm stream reasoning delta", parsed.ContentBlock.Thinking)
 				if onReasoningDelta != nil {
 					onReasoningDelta(parsed.ContentBlock.Thinking)
 				}
@@ -781,7 +781,7 @@ func (c *AnthropicClient) chatStreamingResponse(body io.Reader, onDelta func(tex
 			}
 			if parsed.Delta.Text != "" {
 				builder.WriteString(parsed.Delta.Text)
-				zlog.Debug().Str("provider", "anthropic").Int("delta_len", len(parsed.Delta.Text)).Str("delta", truncateForLog(parsed.Delta.Text, 4000)).Msg("llm stream delta")
+				logLLMStreamDelta("anthropic", "llm stream delta", parsed.Delta.Text)
 				onDelta(parsed.Delta.Text)
 			}
 			if parsed.Delta.Thinking != "" || parsed.Delta.Type == "thinking_delta" {
@@ -794,7 +794,7 @@ func (c *AnthropicClient) chatStreamingResponse(body io.Reader, onDelta func(tex
 						reasoningByIndex[parsed.Index] = &ReasoningBlock{Type: ReasoningBlockThinking, Text: thinkingText}
 					}
 					reasoningBuilder.WriteString(thinkingText)
-					zlog.Debug().Str("provider", "anthropic").Int("delta_len", len(thinkingText)).Str("delta", truncateForLog(thinkingText, 4000)).Msg("llm stream reasoning delta")
+					logLLMStreamDelta("anthropic", "llm stream reasoning delta", thinkingText)
 					if onReasoningDelta != nil {
 						onReasoningDelta(thinkingText)
 					}
