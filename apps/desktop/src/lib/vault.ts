@@ -39,9 +39,14 @@ export function vaultReady(overview: VaultOverview): boolean {
 }
 
 /** Works on this device with a newer version on the server. Only ever shown:
- *  pulling replaces the manuscript, so it waits for the writer. */
+ *  pulling replaces the manuscript, so it waits for the writer. The engine names
+ *  the work of every item its key opens, so a project id alone does not mean the
+ *  work is here: an item only on another device has no base and would always
+ *  look newer, and its link would open a work this library does not have. */
 export function vaultNewVersions(overview: VaultOverview): VaultItemView[] {
-  return overview.items.filter((item) => item.project_id !== "" && item.head_revision > item.base_revision);
+  return overview.items.filter(
+    (item) => item.on_this_device && !item.deleted && item.head_revision > item.base_revision,
+  );
 }
 
 /** The two states that mean the server has something this device does not. */

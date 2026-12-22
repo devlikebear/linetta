@@ -2093,15 +2093,23 @@ details.sec[open] > summary { margin-bottom: 10px; }
   }
 }
 
+/* Centred by its own width, not left: 50%: a fixed box placed at half the
+   viewport shrinks to the other half, which on a phone squeezes the line into
+   a column a few characters wide. */
 .ws-sync-banner {
   position: fixed;
-  bottom: 16px;
-  left: 50%;
-  transform: translateX(-50%);
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  left: 0;
+  right: 0;
+  width: fit-content;
+  max-width: calc(100% - 32px);
+  margin-inline: auto;
+  box-sizing: border-box;
   z-index: 30;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 8px 12px;
   padding: 8px 14px;
   border: 1px solid var(--line);
   border-radius: var(--r-md);

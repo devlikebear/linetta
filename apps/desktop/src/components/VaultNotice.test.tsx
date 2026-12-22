@@ -12,7 +12,7 @@ vi.mock("../lib/i18n", () => ({
 
 import { VaultNotice } from "./VaultNotice";
 
-const ITEM = { item_id: "i1", project_id: "p1", title: "비밀 작품", head_revision: 3, base_revision: 2 };
+const ITEM = { item_id: "i1", project_id: "p1", title: "비밀 작품", head_revision: 3, base_revision: 2, on_this_device: true };
 
 function renderNotice(available = true) {
   return render(<MemoryRouter><VaultNotice available={available} /></MemoryRouter>);
@@ -32,6 +32,13 @@ describe("VaultNotice", () => {
     renderNotice();
     expect(await screen.findByRole("link", { name: "비밀 작품" })).toHaveAttribute("href", "/workspace/p1");
     expect(screen.getByTestId("vault-notice")).toHaveTextContent("vault.newVersions");
+  });
+
+  it("leaves out a work that is only on another device", async () => {
+    rpc.status.mockResolvedValue({ items: [{ ...ITEM, project_id: "p2", base_revision: 0, on_this_device: false }] });
+    const { container } = renderNotice();
+    await waitFor(() => expect(rpc.status).toHaveBeenCalled());
+    expect(container).toBeEmptyDOMElement();
   });
 
   it("says nothing when every work is current", async () => {
