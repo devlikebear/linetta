@@ -40,8 +40,11 @@ describe("vault helpers", () => {
   it("counts a new version only for a work on this device", () => {
     const newer = item({ item_id: "a", head_revision: 3, base_revision: 2 });
     const same = item({ item_id: "b", head_revision: 3, base_revision: 3 });
-    const elsewhere = item({ item_id: "c", project_id: "", head_revision: 3, base_revision: 0 });
-    expect(vaultNewVersions(overview({ items: [newer, same, elsewhere] }))).toEqual([newer]);
+    const locked = item({ item_id: "c", project_id: "", head_revision: 3, base_revision: 0, on_this_device: false });
+    // The engine names the work of every item it can open, here or not.
+    const elsewhere = item({ item_id: "d", project_id: "p-other", head_revision: 3, base_revision: 0, on_this_device: false });
+    const deleted = item({ item_id: "e", head_revision: 4, base_revision: 3, deleted: true });
+    expect(vaultNewVersions(overview({ items: [newer, same, locked, elsewhere, deleted] }))).toEqual([newer]);
   });
 
   it("flags only what the server has and this device does not", () => {
