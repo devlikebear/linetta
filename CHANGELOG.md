@@ -12,6 +12,9 @@
 - Fixed: when a provider fails to summarize a scene, the engine no longer
   prints the provider's error text, which could quote the scene. The reason is
   still in the activity log.
+- Fixed: an agent turn on Antigravity no longer stops without a reply when the
+  model reaches for a shell or another tool Linetta refuses. The model is told
+  why it was refused and carries on with the request.
 
 ## v1.31.0 - 2026-12-19
 
