@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v1.31.1 - 2026-12-23
+
 - Changed: the engine now calls itself Linetta, not TARS, in the prompts it
   gives Claude Code, Codex and Antigravity and in its prompt cache keys. The
   first agent turns after this update may miss the provider's prompt cache
@@ -12,6 +14,12 @@
 - Fixed: when a provider fails to summarize a scene, the engine no longer
   prints the provider's error text, which could quote the scene. The reason is
   still in the activity log.
+- Fixed: the library's "new version in Linetta Works" line listed works that
+  are only on another device, and opening one said "project not found". It
+  now names only works on this device.
+- Fixed: on a phone, the line saying another device has a newer version of
+  the open work was squeezed into a narrow column. It now spans the screen
+  and wraps.
 
 ## v1.31.0 - 2026-12-19
 
