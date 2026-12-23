@@ -23,6 +23,31 @@
   color: var(--ink);
 }
 
+.publish-approval-episodes {
+  max-height: 32vh;
+  margin: 4px 0 12px;
+  padding: 6px 12px;
+  overflow-y: auto;
+  font-size: 13px;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.publish-approval-episodes li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+}
+
+.publish-approval-tag {
+  flex: none;
+  color: var(--muted);
+}
+
 .publish-approval-cover {
   display: block;
   max-width: 100%;

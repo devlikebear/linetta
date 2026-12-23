@@ -3,6 +3,7 @@ package mcphost
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/devlikebear/linetta/engine/internal/episode"
+	"github.com/devlikebear/linetta/engine/internal/project"
 	"github.com/devlikebear/linetta/engine/internal/publish"
 	"github.com/devlikebear/linetta/engine/internal/rpc"
 )
@@ -105,15 +107,39 @@ type registerWorkOutput struct {
 // ---------- linetta_publish_episode ----------
 
 type publishEpisodeInput struct {
-	NodeID    string `json:"node_id" jsonschema:"the episode or a scene inside it"`
-	ProjectID string `json:"project_id,omitempty"`
+	NodeID string `json:"node_id,omitempty" jsonschema:"one episode, or a scene inside it"`
+	// NodeIDs exists so the writer answers once for a whole batch instead of
+	// once per episode.
+	NodeIDs   []string `json:"node_ids,omitempty" jsonschema:"several episodes of one work"`
+	ProjectID string   `json:"project_id,omitempty"`
 }
 
-func (in publishEpisodeInput) scope() (string, string) { return in.ProjectID, in.NodeID }
+// ids is every node the call names, each once, in the order given.
+func (in publishEpisodeInput) ids() []string {
+	var out []string
+	for _, id := range append([]string{in.NodeID}, in.NodeIDs...) {
+		if id = strings.TrimSpace(id); id != "" && !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	return out
+}
 
-// publishEpisodeOutput.Created is false when the episode's text on the site
-// was replaced rather than published for the first time.
+// scope logs a batch under its first episode.
+func (in publishEpisodeInput) scope() (string, string) {
+	if ids := in.ids(); len(ids) > 0 {
+		return in.ProjectID, ids[0]
+	}
+	return in.ProjectID, ""
+}
+
 type publishEpisodeOutput struct {
+	Episodes []sentEpisode `json:"episodes"`
+}
+
+// sentEpisode.Created is false when the episode's text on the site was
+// replaced rather than published for the first time.
+type sentEpisode struct {
 	NodeID  string `json:"node_id"`
 	Created bool   `json:"created"`
 	Number  int    `json:"number"`
@@ -190,8 +216,9 @@ func (d ToolDeps) registerPublishWriteTools(s *mcp.Server) {
 	}, record(d, "linetta_register_work", d.registerWork))
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "linetta_publish_episode",
-		Description: "Publish one episode to Linetta Works for anyone to read, or update its text there. Only " +
-			"when the writer asks" + approvalNote + " Register the work first.",
+		Description: "Publish episodes to Linetta Works for anyone to read, or update their text there. Only when the " +
+			"writer asks" + approvalNote + " Send several in one call with node_ids: each call asks the writer again. " +
+			"Register the work first.",
 	}, record(d, "linetta_publish_episode", d.publishEpisode))
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "linetta_publish_cover",
@@ -302,49 +329,123 @@ func (d ToolDeps) publishEpisode(ctx context.Context, req *mcp.CallToolRequest, 
 	if d.Publish == nil {
 		return toolErr("publishing is not available in this build"), publishEpisodeOutput{}, nil
 	}
-	n, errResult := d.requireNodeInProject(ctx, in.NodeID, in.ProjectID)
+	p, eps, errResult := d.episodesToPublish(ctx, in)
 	if errResult != nil {
 		return errResult, publishEpisodeOutput{}, nil
-	}
-	p, errResult := d.requireProject(ctx, n.ProjectID)
-	if errResult != nil {
-		return errResult, publishEpisodeOutput{}, nil
-	}
-	// The writer is asked about the episode, not the scene the agent passed.
-	ep, err := episode.Resolve(ctx, d.Nodes, p.OutlinePreset, n.ID)
-	if errors.Is(err, episode.ErrNotFound) {
-		return toolErr("%s", publishFailure(&rpc.ReasonError{Reason: rpc.ReasonPublishNotEpisode, Err: err})), publishEpisodeOutput{}, nil
-	}
-	if err != nil {
-		return toolErr("could not find the episode: %v", err), publishEpisodeOutput{}, nil
 	}
 	ws, errResult := d.publishReady(ctx, p.ID, true)
 	if errResult != nil {
 		return errResult, publishEpisodeOutput{}, nil
 	}
-	republish := false
-	for _, e := range ws.Episodes {
-		if e.NodeID == ep.NodeID && e.State != "" && e.State != "unpublished" {
-			republish = true
+	listed := make([]publish.ApprovalEpisode, 0, len(eps))
+	for _, ep := range eps {
+		item := publish.ApprovalEpisode{NodeID: ep.NodeID, Title: strings.TrimSpace(ep.Label + " " + ep.Title)}
+		for _, e := range ws.Episodes {
+			if e.NodeID != ep.NodeID {
+				continue
+			}
+			if e.Empty {
+				return toolErr("%s (%s): %s", item.Title, ep.NodeID,
+					publishFailure(&rpc.ReasonError{Reason: rpc.ReasonPublishEmptyEpisode})), publishEpisodeOutput{}, nil
+			}
+			item.Republish = e.State != "" && e.State != "unpublished"
 		}
+		listed = append(listed, item)
 	}
-	if errResult := d.askToPublish(ctx, req, publish.ApprovalRequest{
-		Kind: publish.ApprovalPublishEpisode, ProjectID: p.ID, WorkTitle: p.Title,
-		NodeID: ep.NodeID, EpisodeTitle: strings.TrimSpace(ep.Label + " " + ep.Title), Republish: republish,
-	}); errResult != nil {
+	ar := publish.ApprovalRequest{Kind: publish.ApprovalPublishEpisode, ProjectID: p.ID, WorkTitle: p.Title}
+	if len(listed) == 1 {
+		ar.NodeID, ar.EpisodeTitle, ar.Republish = listed[0].NodeID, listed[0].Title, listed[0].Republish
+	} else {
+		ar.Episodes = listed
+	}
+	if errResult := d.askToPublish(ctx, req, ar); errResult != nil {
 		return errResult, publishEpisodeOutput{}, nil
 	}
-	res, err := d.Publish.PublishEpisode(ctx, n.ID)
-	if err != nil {
-		return toolErr("%s", publishFailure(err)), publishEpisodeOutput{}, nil
+
+	out := publishEpisodeOutput{Episodes: make([]sentEpisode, 0, len(eps))}
+	var changed []string
+	var failed error
+	for _, ep := range eps {
+		res, err := d.Publish.PublishEpisode(ctx, ep.NodeID)
+		if err != nil {
+			// Stop here: readers should not get an episode without the one
+			// before it, and most failures would repeat for the rest.
+			failed = err
+			break
+		}
+		changed = append(append(changed, res.Episode.NodeID), res.Episode.LeafIDs...)
+		out.Episodes = append(out.Episodes, sentEpisode{
+			NodeID: res.Episode.NodeID, Created: res.Created, Number: res.Episode.Number,
+			URL: res.Episode.URL, State: res.Episode.State,
+		})
 	}
-	// The episode's nodes are now marked published; the open outline should
-	// show it without the writer reloading.
-	d.notifyChanged(n.ProjectID, "linetta_publish_episode", append([]string{res.Episode.NodeID}, res.Episode.LeafIDs...), "")
-	return nil, publishEpisodeOutput{
-		NodeID: res.Episode.NodeID, Created: res.Created, Number: res.Episode.Number,
-		URL: res.Episode.URL, State: res.Episode.State,
-	}, nil
+	if len(changed) > 0 {
+		// The episodes' nodes are now marked published; the open outline
+		// should show it without the writer reloading.
+		d.notifyChanged(p.ID, "linetta_publish_episode", changed, "")
+	}
+	if failed != nil {
+		return toolErr("%s", partialPublishFailure(listed, len(out.Episodes), failed)), publishEpisodeOutput{}, nil
+	}
+	return nil, out, nil
+}
+
+// episodesToPublish resolves the nodes a call names to the episodes holding
+// them, each once and in outline order, which is the order readers get them.
+// They must all be in one work, because the writer is asked about one.
+func (d ToolDeps) episodesToPublish(ctx context.Context, in publishEpisodeInput) (project.Project, []episode.Episode, *mcp.CallToolResult) {
+	ids := in.ids()
+	if len(ids) == 0 {
+		return project.Project{}, nil, toolErr("node_id or node_ids is required; take them from linetta_publish_status")
+	}
+	projectID := ""
+	for _, id := range ids {
+		n, errResult := d.requireNodeInProject(ctx, id, in.ProjectID)
+		if errResult != nil {
+			return project.Project{}, nil, errResult
+		}
+		if projectID != "" && n.ProjectID != projectID {
+			return project.Project{}, nil, toolErr("the episodes are in different works; publish one work's episodes per call")
+		}
+		projectID = n.ProjectID
+	}
+	p, errResult := d.requireProject(ctx, projectID)
+	if errResult != nil {
+		return project.Project{}, nil, errResult
+	}
+	// The writer is asked about the episodes, not the scenes the agent passed.
+	wanted := map[string]bool{}
+	for _, id := range ids {
+		ep, err := episode.Resolve(ctx, d.Nodes, p.OutlinePreset, id)
+		if errors.Is(err, episode.ErrNotFound) {
+			return project.Project{}, nil, toolErr("%s: %s", id, publishFailure(&rpc.ReasonError{Reason: rpc.ReasonPublishNotEpisode, Err: err}))
+		}
+		if err != nil {
+			return project.Project{}, nil, toolErr("could not find the episode: %v", err)
+		}
+		wanted[ep.NodeID] = true
+	}
+	all, err := episode.List(ctx, d.Nodes, p.ID, p.OutlinePreset)
+	if err != nil {
+		return project.Project{}, nil, toolErr("could not read the outline: %v", err)
+	}
+	eps := slices.DeleteFunc(all, func(ep episode.Episode) bool { return !wanted[ep.NodeID] })
+	return p, eps, nil
+}
+
+// partialPublishFailure says why publishing stopped and, for a batch, which
+// episodes are up and which are not, so the agent retries only the rest.
+func partialPublishFailure(listed []publish.ApprovalEpisode, sent int, err error) string {
+	why := publishFailure(err)
+	if len(listed) == 1 {
+		return why
+	}
+	rest := make([]string, 0, len(listed)-sent)
+	for _, ep := range listed[sent:] {
+		rest = append(rest, ep.Title+" ("+ep.NodeID+")")
+	}
+	return fmt.Sprintf("%d of %d episodes were published, then %s failed: %s. Not published: %s",
+		sent, len(listed), listed[sent].Title, why, strings.Join(rest, ", "))
 }
 
 func (d ToolDeps) publishCover(ctx context.Context, req *mcp.CallToolRequest, in publishCoverInput) (*mcp.CallToolResult, publishedCover, error) {
@@ -620,7 +721,7 @@ func publishFailure(err error) string {
 	case rpc.ReasonPublishRateLimited:
 		return "the site is rate limiting; try again in a minute"
 	case rpc.ReasonPublishUnreachable, rpc.ReasonPublishTimeout, rpc.ReasonPublishUnavailable:
-		return "could not reach Linetta Works; nothing was published and the manuscript is unchanged — try again later"
+		return "could not reach Linetta Works; this was not published and the manuscript is unchanged — try again later"
 	}
 	return "publishing failed (" + strings.ReplaceAll(re.Reason, "_", " ") + ")"
 }

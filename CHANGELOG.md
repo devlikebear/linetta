@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Changed: when an agent publishes several episodes to Linetta Works, you are
+  asked once instead of once per episode. The dialog lists every episode that
+  would go up and marks the ones whose text would be replaced. They go up in
+  outline order; if one fails, the ones after it are not sent and the agent
+  is told which are left.
 - Changed: the engine now calls itself Linetta, not TARS, in the prompts it
   gives Claude Code, Codex and Antigravity and in its prompt cache keys. The
   first agent turns after this update may miss the provider's prompt cache

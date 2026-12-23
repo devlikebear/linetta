@@ -889,6 +889,9 @@ export interface PublishApprovalRequest {
   episode_title?: string;
   /** Already on the site: this would replace what readers see. */
   republish?: boolean;
+  /** Every episode, when publish_episode sends several on one answer;
+   *  node_id, episode_title and republish are then absent. */
+  episodes?: { node_id: string; title: string; republish?: boolean }[];
   blurb?: string;
   serial_status?: PublishSerialStatus;
   illustration_id?: string;

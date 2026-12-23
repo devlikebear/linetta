@@ -55,6 +55,10 @@ type ApprovalRequest struct {
 	// Republish is true when the episode is already on the site and its
 	// text there would be replaced.
 	Republish bool `json:"republish,omitempty"`
+	// Episodes lists every episode when publish_episode sends several on one
+	// answer; NodeID, EpisodeTitle and Republish are then empty. The writer
+	// approves this list and nothing beyond it.
+	Episodes []ApprovalEpisode `json:"episodes,omitempty"`
 	// Blurb and SerialStatus are what register_work sends.
 	Blurb        string `json:"blurb,omitempty"`
 	SerialStatus string `json:"serial_status,omitempty"`
@@ -70,6 +74,13 @@ type ApprovalRequest struct {
 	Source    string `json:"source"`
 	Client    string `json:"client,omitempty"`
 	ExpiresAt int64  `json:"expires_at"`
+}
+
+// ApprovalEpisode is one episode of a publish_episode request for several.
+type ApprovalEpisode struct {
+	NodeID    string `json:"node_id"`
+	Title     string `json:"title"`
+	Republish bool   `json:"republish,omitempty"`
 }
 
 type approvalsChanged struct {
