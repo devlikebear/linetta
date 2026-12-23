@@ -93,6 +93,29 @@ describe("PublishApprovalDialog", () => {
     expect(dialog).toHaveTextContent("publishApproval.republish");
   });
 
+  it("lists every episode of a batch and answers for all of them at once", async () => {
+    render(<PublishApprovalDialog />);
+    announce([
+      request({
+        node_id: undefined,
+        episode_title: undefined,
+        episodes: [
+          { node_id: "n1", title: "1화 문" },
+          { node_id: "n2", title: "2화 창", republish: true },
+          { node_id: "n3", title: "3화 칼" },
+        ],
+      }),
+    ]);
+    const dialog = screen.getByTestId("publish-approval");
+    expect(dialog).toHaveTextContent("publishApproval.titleEpisodes:3");
+    const rows = screen.getAllByRole("listitem");
+    expect(rows.map((row) => row.textContent)).toEqual(["1화 문", "2화 창publishApproval.replaces", "3화 칼"]);
+    expect(dialog).toHaveTextContent("publishApproval.republishSome");
+    fireEvent.click(screen.getByRole("button", { name: "publishApproval.approve" }));
+    await waitFor(() => expect(rpc.answer).toHaveBeenCalledTimes(1));
+    expect(rpc.answer).toHaveBeenCalledWith("a1", true);
+  });
+
   it("asks to hide an episode as a change the writer can undo", async () => {
     render(<PublishApprovalDialog />);
     announce([request({ kind: "episode_visibility", visibility: "private" })]);

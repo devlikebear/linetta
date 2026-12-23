@@ -201,9 +201,12 @@ Write (`full` mode only):
 - `linetta_register_work`: registers the work on the site with a blurb, or
   changes its blurb or serial status, through `publish.Service.UpsertWork`.
   An empty field keeps the site's current value;
-- `linetta_publish_episode`: publishes one episode, or updates its text on the
-  site, through the same `publish.Service` the app's publish dialog uses.
-  Refused until the work is registered;
+- `linetta_publish_episode`: publishes one episode (`node_id`) or several of
+  one work (`node_ids`), or updates their text on the site, through the same
+  `publish.Service` the app's publish dialog uses. Refused until the work is
+  registered. A batch is one approval request listing every episode; they go
+  up in outline order and stop at the first failure, whose error names what
+  was not published;
 - `linetta_publish_cover`: makes a gallery picture the work's cover and uploads
   it through `publish.Service.PublishCover`, the same call the gallery's
   `publish.cover_publish` RPC makes. Unlike the dialog's

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -26,6 +27,8 @@ type fakePublisher struct {
 	result    publish.PublishResult
 	err       error
 	published []string
+	// failNode makes PublishEpisode refuse that one node with err.
+	failNode  string
 	upserts   []publish.UpsertInput
 	work      publish.WorkView
 	upsertErr error
@@ -65,6 +68,13 @@ func (f *fakePublisher) WorkStatus(context.Context, string) (publish.WorkStatus,
 }
 
 func (f *fakePublisher) PublishEpisode(_ context.Context, nodeID string) (publish.PublishResult, error) {
+	if f.failNode != "" {
+		if nodeID == f.failNode {
+			return publish.PublishResult{}, f.err
+		}
+		f.published = append(f.published, nodeID)
+		return publish.PublishResult{Created: true, Episode: publish.EpisodeView{NodeID: nodeID, State: publish.EpisodePublic}}, nil
+	}
 	f.published = append(f.published, nodeID)
 	return f.result, f.err
 }
@@ -191,7 +201,8 @@ func TestPublishEpisode_publishesAnnouncesAndIsLogged(t *testing.T) {
 	}
 	var out publishEpisodeOutput
 	raw, _ := json.Marshal(res.StructuredContent)
-	if err := json.Unmarshal(raw, &out); err != nil || out.URL == "" || out.Number != 1 || !out.Created {
+	if err := json.Unmarshal(raw, &out); err != nil || len(out.Episodes) != 1 ||
+		out.Episodes[0].URL == "" || out.Episodes[0].Number != 1 || !out.Episodes[0].Created {
 		t.Fatalf("output = %s", raw)
 	}
 	if !slices.Equal(f.pub.published, []string{f.nodeID}) {
@@ -585,6 +596,107 @@ func TestPublishEpisode_tellsTheWriterWhenItReplacesPublishedText(t *testing.T) 
 	}
 	if len(f.approver.asked) != 1 || !f.approver.asked[0].Republish {
 		t.Fatalf("asked %+v, want a republish", f.approver.asked)
+	}
+}
+
+// addEpisodes puts n more episodes after the fixture's first and returns all
+// of their node ids in outline order.
+func (f *publishFixture) addEpisodes(t *testing.T, n int) []string {
+	t.Helper()
+	ids := []string{f.nodeID}
+	for i := range n {
+		ep, err := f.deps.Nodes.CreateSibling(context.Background(), ids[len(ids)-1], node.KindLeaf, fmt.Sprintf("%d화", i+2), "", int64(10+i))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, ep.ID)
+	}
+	return ids
+}
+
+func TestPublishEpisode_asksOnceForSeveralEpisodesAndPublishesInOutlineOrder(t *testing.T) {
+	f := newPublishFixture(t)
+	ids := f.addEpisodes(t, 2)
+	f.pub.failNode = "none"
+	f.pub.status.Episodes = []publish.EpisodeView{{NodeID: ids[1], State: publish.EpisodeModified}}
+	cs := connectedServer(t, f.deps, settings.MCPModeFull, AllToolGroups())
+	// Out of order, with one named twice.
+	res := callPublishTool(t, cs, "linetta_publish_episode", map[string]any{"node_ids": []string{ids[2], ids[0], ids[1], ids[2]}})
+	if res.IsError {
+		t.Fatalf("publish failed: %q", toolText(res))
+	}
+	if len(f.approver.asked) != 1 {
+		t.Fatalf("asked %d times, want once: %+v", len(f.approver.asked), f.approver.asked)
+	}
+	asked := f.approver.asked[0]
+	var listed []string
+	for _, ep := range asked.Episodes {
+		listed = append(listed, ep.NodeID)
+		if ep.Title == "" || ep.Republish != (ep.NodeID == ids[1]) {
+			t.Errorf("listed %+v", ep)
+		}
+	}
+	if !slices.Equal(listed, ids) || !slices.Equal(f.pub.published, ids) {
+		t.Fatalf("listed %v, published %v, want %v", listed, f.pub.published, ids)
+	}
+	var out publishEpisodeOutput
+	if err := json.Unmarshal([]byte(toolText(res)), &out); err != nil || len(out.Episodes) != 3 {
+		t.Fatalf("out = %+v, %v", out, err)
+	}
+	if len(f.changed) != 1 || !slices.Equal(f.changed[0].NodeIDs, ids) {
+		t.Fatalf("changed = %+v", f.changed)
+	}
+}
+
+func TestPublishEpisode_stopsAtTheFirstFailureAndSaysWhatWentUp(t *testing.T) {
+	f := newPublishFixture(t)
+	ids := f.addEpisodes(t, 2)
+	f.pub.failNode = ids[1]
+	f.pub.err = &rpc.ReasonError{Reason: rpc.ReasonPublishTooLarge}
+	cs := connectedServer(t, f.deps, settings.MCPModeFull, AllToolGroups())
+	res := callPublishTool(t, cs, "linetta_publish_episode", map[string]any{"node_ids": ids})
+	text := toolText(res)
+	if !res.IsError || !strings.Contains(text, "longer than the site accepts") || !strings.Contains(text, "1 of 3") ||
+		!strings.Contains(text, ids[1]) || !strings.Contains(text, ids[2]) {
+		t.Fatalf("result = %v %q", res.IsError, text)
+	}
+	if !slices.Equal(f.pub.published, ids[:1]) {
+		t.Fatalf("published %v, want only the first", f.pub.published)
+	}
+	if len(f.changed) != 1 || !slices.Equal(f.changed[0].NodeIDs, ids[:1]) {
+		t.Fatalf("changed = %+v, want the published one announced", f.changed)
+	}
+}
+
+func TestPublishEpisode_doesNotAskAboutABatchThatCannotGoUp(t *testing.T) {
+	f := newPublishFixture(t)
+	ids := f.addEpisodes(t, 1)
+	f.pub.status.Episodes = []publish.EpisodeView{{NodeID: ids[1], State: "unpublished", Empty: true}}
+	cs := connectedServer(t, f.deps, settings.MCPModeFull, AllToolGroups())
+	for want, args := range map[string]map[string]any{
+		"no text":         {"node_ids": ids},
+		"different works": {"node_ids": []string{ids[0], f.otherNode}},
+		"node_ids is":     {},
+		"not found":       {"node_ids": []string{ids[0], "missing"}},
+	} {
+		res := callPublishTool(t, cs, "linetta_publish_episode", args)
+		if !res.IsError || !strings.Contains(toolText(res), want) {
+			t.Errorf("%v: result = %v %q, want %q", args, res.IsError, toolText(res), want)
+		}
+	}
+	if len(f.approver.asked) != 0 || f.sentAnything() {
+		t.Fatalf("asked %+v, sent %v", f.approver.asked, f.pub.published)
+	}
+}
+
+func TestPublishEpisode_aDeclinedBatchSendsNothing(t *testing.T) {
+	f := newPublishFixture(t)
+	ids := f.addEpisodes(t, 2)
+	f.approver.err = publish.ErrApprovalDenied
+	cs := connectedServer(t, f.deps, settings.MCPModeFull, AllToolGroups())
+	res := callPublishTool(t, cs, "linetta_publish_episode", map[string]any{"node_ids": ids})
+	if !res.IsError || len(f.approver.asked) != 1 || f.sentAnything() || len(f.changed) != 0 {
+		t.Fatalf("result %q, asked %d, sent %v", toolText(res), len(f.approver.asked), f.pub.published)
 	}
 }
 

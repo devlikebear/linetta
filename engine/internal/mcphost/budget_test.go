@@ -261,8 +261,10 @@ func TestThreeTrimmedToolsStayUnderTheirSharedCeiling(t *testing.T) {
 	// writes, paid for by dropping a tool name the agent already sees: 3,577B.
 	// The status tool's work_visibility, so an agent knows whether the work
 	// is hidden before it asks to hide it: 3,613B.
-	if pub := sizes["linetta_publish_status"] + sizes["linetta_publish_episode"] + sizes["linetta_register_work"] + sizes["linetta_publish_cover"]; pub > 3650 {
-		t.Errorf("publish tools cost %dB, want <= 3650B", pub)
+	// linetta_publish_episode's node_ids, so a batch asks the writer once
+	// rather than once per episode, and one result row per episode: 3,902B.
+	if pub := sizes["linetta_publish_status"] + sizes["linetta_publish_episode"] + sizes["linetta_register_work"] + sizes["linetta_publish_cover"]; pub > 3950 {
+		t.Errorf("publish tools cost %dB, want <= 3950B", pub)
 	}
 	// The takedown pair measured 1,182B: linetta_set_episode_visibility
 	// 799B (its output is the status tool's episode row), linetta_remove_cover

@@ -728,7 +728,8 @@ published episode or the whole work private, or public again, with
 the cover down with
 `linetta_remove_cover`. Only you can connect an account, and nothing an
 agent asks to change on the site happens until you approve it: Linetta shows
-what it would send (the work, the episode, the blurb or the picture) and waits
+what it would send (the work, the episode, the blurb or the picture; for
+several episodes, the whole list, answered once) and waits
 up to two minutes for **Upload** or **Don't upload** (**Change** or **Don't
 change** for a takedown). Declined or unanswered, nothing is sent. Deleting a
 work is done on the Linetta Works site.

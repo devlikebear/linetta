@@ -75,6 +75,7 @@ function titleKey(request: PublishApprovalRequest): MessageKey {
     case "register_work":
       return request.republish ? "publishApproval.titleUpdateWork" : "publishApproval.titleRegister";
     case "publish_episode":
+      if (request.episodes?.length) return "publishApproval.titleEpisodes";
       return request.republish ? "publishApproval.titleRepublish" : "publishApproval.titleEpisode";
     case "publish_cover":
       return "publishApproval.titleCover";
@@ -131,6 +132,7 @@ function ApprovalCard({ request, more, busy, error, onAnswer }: Readonly<CardPro
   const showsCover = request.kind === "publish_cover" || request.kind === "remove_cover";
   const cover = useIllustrationImage(showsCover ? request.illustration_id ?? null : null);
   const change = isChange(request);
+  const episodes = request.episodes ?? [];
   const declineRef = useRef<HTMLButtonElement>(null);
 
   // Declining is the safe default: Enter on a dialog that appeared mid-typing
@@ -158,11 +160,26 @@ function ApprovalCard({ request, more, busy, error, onAnswer }: Readonly<CardPro
           if (event.key === "Escape" && !busy) onAnswer(false);
         }}
       >
-        <h2 id="publish-approval-title">{t(titleKey(request))}</h2>
+        <h2 id="publish-approval-title">{t(titleKey(request), { count: episodes.length })}</h2>
         <p className="modal-sub">{from}</p>
         <p className="modal-sub">{t("publishApproval.work", { title: request.work_title })}</p>
         {request.episode_title && (
           <p className="modal-sub">{t("publishApproval.episode", { title: request.episode_title })}</p>
+        )}
+        {episodes.length > 0 && (
+          // Scrolls on its own, so the buttons stay in view; focusable so
+          // the keyboard can scroll it.
+          <ul className="publish-approval-episodes" aria-label={t("publishApproval.episodes")} tabIndex={0}>
+            {episodes.map((episode) => (
+              <li key={episode.node_id}>
+                <span>{episode.title}</span>
+                {episode.republish && <span className="publish-approval-tag">{t("publishApproval.replaces")}</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+        {episodes.some((episode) => episode.republish) && (
+          <p className="modal-sub" role="note">{t("publishApproval.republishSome")}</p>
         )}
         {request.kind === "register_work" && (
           <>
