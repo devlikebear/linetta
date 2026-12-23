@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.31.1 - 2026-12-23
 
 - Changed: when an agent publishes several episodes to Linetta Works, you are
   asked once instead of once per episode. The dialog lists every episode that
@@ -20,6 +20,10 @@
 - Fixed: an agent turn on Antigravity no longer stops without a reply when the
   model reaches for a shell or another tool Linetta refuses. The model is told
   why it was refused and carries on with the request.
+- Fixed: the library no longer lists works that exist only on another device
+  under "new versions in Linetta Works", where opening one failed with
+  "project not found". On a phone, the sync banner in the workspace no longer
+  squeezes into a narrow column.
 
 ## v1.31.0 - 2026-12-19
 
