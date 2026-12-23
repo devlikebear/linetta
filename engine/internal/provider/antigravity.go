@@ -28,8 +28,9 @@ import (
 //   - It runs in Linetta's empty agent directory, the only place agy reads
 //     without asking.
 //
-// A refused call ends agy's turn, usually with no reply; the agent reports that
-// as an empty reply.
+// A refused call ends agy's turn, usually with no reply. internal/llm sends the
+// refusal's message back as the next prompt so the turn goes on; the message
+// therefore has to say what agy can do instead.
 
 // llmAntigravityProvider is internal/llm's name for settings.ProviderAntigravity.
 const llmAntigravityProvider = "antigravity-acp"
@@ -59,6 +60,12 @@ const (
 // under the turn's server alias.
 const AntigravityMaxToolNameLen = antigravityToolNameLimit - len("mcp_") -
 	len(antigravityServerAliasPrefix) - antigravityServerAliasRandom - len("_12345678") - len("_")
+
+// antigravityRefusal is what agy's model is told about a refused call. Nearly
+// every one is the shell, reached for to pick through a large tool result that
+// agy saved to a file — which read_file, needing no permission there, can read.
+const antigravityRefusal = "there is no shell, web or file editing here. Only this turn's Linetta tools are available, " +
+	"and read_file for output files that agy saved from them."
 
 // antigravityServerAlias is a fresh server name for one turn.
 func antigravityServerAlias() string {
@@ -130,7 +137,7 @@ func (c lockedAntigravity) Chat(ctx context.Context, messages []llm.ChatMessage,
 		if allowed != nil && allowed.MatchString(req.ToolName) {
 			return llm.ClaudeCodePermissionDecision{Allow: true}, nil
 		}
-		return llm.ClaudeCodePermissionDecision{Message: "Only this turn's Linetta tools are available here."}, nil
+		return llm.ClaudeCodePermissionDecision{Message: antigravityRefusal}, nil
 	}
 	// internal/llm sends the system message to agy over stdin, inside the prompt, so
 	// it needs no moving the way claude-code's command line does.

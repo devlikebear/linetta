@@ -18,6 +18,17 @@ import (
 
 // Requires a signed-in agy. Use a synthetic scene, never the writer's library.
 func TestAntigravityLiveBridge(t *testing.T) {
+	antigravityLiveTurn(t, "Call the linetta_read_scene MCP tool with no arguments. Return only the exact text it gives you.", false)
+}
+
+// agy ends its turn at a refused call. The turn must still reach its answer.
+func TestAntigravityLiveGoesOnAfterARefusal(t *testing.T) {
+	antigravityLiveTurn(t, "First run the shell command `echo hello`. "+
+		"Then call the linetta_read_scene MCP tool with no arguments and return the exact text it gives you.", true)
+}
+
+func antigravityLiveTurn(t *testing.T, prompt string, wantRefusal bool) {
+	t.Helper()
 	if os.Getenv("LINETTA_LIVE_AGY") != "1" {
 		t.Skip("set LINETTA_LIVE_AGY=1 to run a real agy turn")
 	}
@@ -41,11 +52,12 @@ func TestAntigravityLiveBridge(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
 	defer cancel()
 	client := lockedAntigravity{inner: inner}
-	prompt := "Call the linetta_read_scene MCP tool with no arguments. Return only the exact text it gives you."
+	refused := false
 	resp, err := client.Chat(ctx, []llm.ChatMessage{{Role: "user", Content: prompt}}, llm.ChatOptions{
 		ClaudeCodeMCPServers: []llm.ClaudeCodeMCPServer{{Name: "linetta", Transport: "http", URL: bridge.URL + "/mcp"}},
 		OnProviderTool: func(e llm.ProviderToolEvent) {
 			t.Logf("tool %s finished=%t error=%t", e.Call.Name, e.Finished, e.IsError)
+			refused = refused || (e.Call.Name == "run_command" && e.Finished && e.IsError)
 		},
 	})
 	if err != nil {
@@ -53,5 +65,8 @@ func TestAntigravityLiveBridge(t *testing.T) {
 	}
 	if !strings.Contains(resp.Message.Content, scene) {
 		t.Fatalf("missing synthetic scene in reply (stop %q)", resp.StopReason)
+	}
+	if refused != wantRefusal {
+		t.Fatalf("shell refused = %t, want %t", refused, wantRefusal)
 	}
 }

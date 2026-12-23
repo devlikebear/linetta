@@ -28,7 +28,9 @@ import (
 //     to the agent for one turn (ChatOptions.ClaudeCodeMCPServers).
 //   - Every tool call the agent's permission rules do not already allow comes
 //     back as a question, answered by ChatOptions.ClaudeCodePermissionHandler.
-//     With no handler the answer is no.
+//     With no handler the answer is no. agy ends its turn at a refused call
+//     and ACP has no field for the reason, so a refusal that carries a Message
+//     goes back as the session's next prompt and the turn goes on.
 //   - The agent can be started on a settings directory of its own
 //     (WithSettingsDir), so the person's permission rules, MCP servers and
 //     GEMINI.md — which may allow everything — do not apply to the call.
@@ -48,6 +50,10 @@ const (
 	// through; the server and tool it is for are in the arguments.
 	antigravityACPMCPToolName  = "call_mcp_tool"
 	antigravityACPCancelMethod = "session/cancel"
+	// antigravityACPMaxRefusalPrompts bounds how often one Chat sends agy back
+	// to work after a refused call, so a model that only ever asks for what it
+	// cannot have still ends.
+	antigravityACPMaxRefusalPrompts = 5
 )
 
 // AntigravityACPClient drives `agy acp`. Like AntigravityCLIClient it holds
@@ -388,6 +394,9 @@ type antigravityACPTurn struct {
 	tools     []ToolCall
 	started   map[string]int // toolCallId -> index in tools
 	finished  map[string]bool
+	// refusal is why the last call was refused, "" once the agent has said
+	// something since: it then ended the turn itself.
+	refusal string
 }
 
 func (t *antigravityACPTurn) run(ctx context.Context, spec antigravityACPSpec) (ChatResponse, error) {
@@ -439,12 +448,44 @@ func (t *antigravityACPTurn) run(ctx context.Context, spec antigravityACPSpec) (
 		}
 	}
 
-	raw, err := t.call(ctx, "session/prompt", map[string]any{
-		"sessionId": t.sessionID,
-		"prompt":    []map[string]any{{"type": "text", "text": spec.Prompt}},
-	})
+	stop, usage, err := t.prompt(ctx, spec.Prompt)
+	for sent := 0; err == nil && t.refusal != "" && sent < antigravityACPMaxRefusalPrompts; sent++ {
+		if t.text.Len() > 0 {
+			// What was said before the refusal and what comes after it are
+			// separate messages.
+			t.say("\n\n")
+		}
+		var more Usage
+		stop, more, err = t.prompt(ctx, "Your last tool call was refused: "+t.refusal+
+			"\nDo not try it again or work around it. Carry on with the request from where you stopped, and finish it.")
+		usage.InputTokens += more.InputTokens
+		usage.OutputTokens += more.OutputTokens
+		usage.CacheReadTokens += more.CacheReadTokens
+		usage.CacheWriteTokens += more.CacheWriteTokens
+	}
 	if err != nil {
 		return failed(err)
+	}
+	return ChatResponse{
+		// Tool calls are already run, by the agent; see
+		// ChatResponse.ProviderExecutedTools.
+		Message:               ChatMessage{Role: "assistant", Content: strings.TrimSpace(t.text.String())},
+		Usage:                 usage,
+		StopReason:            stop,
+		SessionID:             t.sessionID,
+		ProviderExecutedTools: t.tools,
+	}, nil
+}
+
+// prompt sends one session/prompt and serves the agent until it ends.
+func (t *antigravityACPTurn) prompt(ctx context.Context, text string) (string, Usage, error) {
+	t.refusal = ""
+	raw, err := t.call(ctx, "session/prompt", map[string]any{
+		"sessionId": t.sessionID,
+		"prompt":    []map[string]any{{"type": "text", "text": text}},
+	})
+	if err != nil {
+		return "", Usage{}, err
 	}
 	var result struct {
 		StopReason string `json:"stopReason"`
@@ -456,29 +497,29 @@ func (t *antigravityACPTurn) run(ctx context.Context, spec antigravityACPSpec) (
 		} `json:"usage"`
 	}
 	if err := json.Unmarshal(raw, &result); err != nil {
-		return failed(newProviderError(antigravityACPProviderLabel, "parse", fmt.Errorf("decode prompt result: %w", err)))
+		return "", Usage{}, newProviderError(antigravityACPProviderLabel, "parse", fmt.Errorf("decode prompt result: %w", err))
 	}
 	stop := strings.TrimSpace(result.StopReason)
 	if stop == "cancelled" {
-		return failed(newProviderError(antigravityACPProviderLabel, "request", errors.New("the agent cancelled the turn")))
+		return "", Usage{}, newProviderError(antigravityACPProviderLabel, "request", errors.New("the agent cancelled the turn"))
 	}
-	return ChatResponse{
-		// Tool calls are already run, by the agent; see
-		// ChatResponse.ProviderExecutedTools.
-		Message: ChatMessage{Role: "assistant", Content: strings.TrimSpace(t.text.String())},
-		// agy counts cache reads beside inputTokens, not inside it
-		// (totalTokens is the sum of all three), so they go in
-		// CacheReadTokens — unlike print mode's input_tokens.
-		Usage: Usage{
-			InputTokens:      result.Usage.InputTokens,
-			OutputTokens:     result.Usage.OutputTokens,
-			CacheReadTokens:  result.Usage.CachedReadTokens,
-			CacheWriteTokens: result.Usage.CachedWriteTokens,
-		},
-		StopReason:            stop,
-		SessionID:             t.sessionID,
-		ProviderExecutedTools: t.tools,
+	// agy counts cache reads beside inputTokens, not inside it (totalTokens is
+	// the sum of all three), so they go in CacheReadTokens — unlike print
+	// mode's input_tokens. The counts are this prompt's, not the session's.
+	return stop, Usage{
+		InputTokens:      result.Usage.InputTokens,
+		OutputTokens:     result.Usage.OutputTokens,
+		CacheReadTokens:  result.Usage.CachedReadTokens,
+		CacheWriteTokens: result.Usage.CachedWriteTokens,
 	}, nil
+}
+
+// say adds reply text and streams it.
+func (t *antigravityACPTurn) say(text string) {
+	t.text.WriteString(text)
+	if t.opts.OnDelta != nil {
+		t.opts.OnDelta(text)
+	}
 }
 
 func (t *antigravityACPTurn) send(v any) error {
@@ -605,10 +646,10 @@ func (t *antigravityACPTurn) update(params json.RawMessage) {
 	switch head.Kind {
 	case "agent_message_chunk":
 		if head.Content.Text != "" {
-			t.text.WriteString(head.Content.Text)
-			if t.opts.OnDelta != nil {
-				t.opts.OnDelta(head.Content.Text)
+			if strings.TrimSpace(head.Content.Text) != "" {
+				t.refusal = ""
 			}
+			t.say(head.Content.Text)
 		}
 	case "agent_thought_chunk":
 		if head.Content.Text != "" && t.opts.OnReasoningDelta != nil {
@@ -723,6 +764,9 @@ func (t *antigravityACPTurn) permission(ctx context.Context, msg antigravityACPM
 	}
 	if err := t.send(map[string]any{"jsonrpc": "2.0", "id": msg.ID, "result": map[string]any{"outcome": outcome}}); err != nil {
 		return err
+	}
+	if !decision.Allow && !decision.Interrupt {
+		t.refusal = strings.TrimSpace(decision.Message)
 	}
 	if !decision.Allow && decision.Interrupt && t.sessionID != "" {
 		return t.send(map[string]any{"jsonrpc": "2.0", "method": antigravityACPCancelMethod, "params": map[string]any{"sessionId": t.sessionID}})

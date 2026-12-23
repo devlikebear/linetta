@@ -248,7 +248,7 @@ func TestAntigravityACPTurn_RefusesEveryRequestWithoutAHandler(t *testing.T) {
 	for name, opts := range map[string]ChatOptions{
 		"no handler": {},
 		"handler denies": {ClaudeCodePermissionHandler: func(context.Context, ClaudeCodePermissionRequest) (ClaudeCodePermissionDecision, error) {
-			return ClaudeCodePermissionDecision{Message: "no"}, nil
+			return ClaudeCodePermissionDecision{}, nil
 		}},
 		"handler fails": {ClaudeCodePermissionHandler: func(context.Context, ClaudeCodePermissionRequest) (ClaudeCodePermissionDecision, error) {
 			return ClaudeCodePermissionDecision{Allow: true}, fmt.Errorf("boom")
@@ -292,6 +292,101 @@ func TestAntigravityACPTurn_RefusesEveryRequestWithoutAHandler(t *testing.T) {
 				t.Errorf("tools = %+v", resp.ProviderExecutedTools)
 			}
 		})
+	}
+}
+
+// acpRefusedCall plays a call the client refuses: agy reports it failed and
+// ends the turn there.
+func acpRefusedCall(a *acpAgent, req acpRequest) {
+	call := map[string]any{"toolCallId": string(req.ID), "name": "run_command", "status": "pending"}
+	a.ask("p"+string(req.ID), "session/request_permission", map[string]any{
+		"toolCall": call,
+		"options":  []map[string]any{{"optionId": "allow", "kind": "allow_once"}, {"optionId": "deny", "kind": "reject_once"}},
+	})
+	call["sessionUpdate"], call["status"] = "tool_call_update", "failed"
+	a.update(call)
+	a.reply(req, map[string]any{"stopReason": "end_turn", "usage": map[string]any{"inputTokens": 10, "outputTokens": 2}})
+}
+
+func acpSay(a *acpAgent, text string) {
+	a.update(map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": text}})
+}
+
+func acpRefuseWith(message string) ClaudeCodePermissionHandler {
+	return func(context.Context, ClaudeCodePermissionRequest) (ClaudeCodePermissionDecision, error) {
+		return ClaudeCodePermissionDecision{Message: message}, nil
+	}
+}
+
+// agy ends its turn at a refused call and never learns why. The reason goes
+// back as the session's next prompt, so the turn still reaches an answer.
+func TestAntigravityACPTurn_GoesOnAfterARefusal(t *testing.T) {
+	var prompts []string
+	var deltas strings.Builder
+	opts := ChatOptions{
+		ClaudeCodePermissionHandler: acpRefuseWith("There is no shell here."),
+		OnDelta:                     func(s string) { deltas.WriteString(s) },
+	}
+	resp, agent, err := runACPTurn(t, antigravityACPSpec{Prompt: "USER:\nreview it"}, opts, func(a *acpAgent) {
+		a.serve(func(a *acpAgent, req acpRequest) {
+			prompts = append(prompts, string(req.Params))
+			if len(prompts) == 1 {
+				acpSay(a, "Reading.")
+				acpRefusedCall(a, req)
+				return
+			}
+			acpSay(a, "Done.")
+			a.reply(req, map[string]any{"stopReason": "end_turn", "usage": map[string]any{"inputTokens": 5, "outputTokens": 3, "cachedReadTokens": 8}})
+		})
+	})
+	if err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	if got := agent.methods(); !reflect.DeepEqual(got, []string{"initialize", "session/new", "session/prompt", "session/prompt"}) {
+		t.Fatalf("methods = %v, want a second prompt on the same session", got)
+	}
+	if !strings.Contains(prompts[1], "There is no shell here.") || !strings.Contains(prompts[1], acpSessionID) || strings.Contains(prompts[1], "review it") {
+		t.Errorf("second prompt = %s, want the refusal's reason and not the request again", prompts[1])
+	}
+	if want := "Reading.\n\nDone."; resp.Message.Content != want || deltas.String() != want {
+		t.Errorf("content = %q, deltas = %q, want %q", resp.Message.Content, deltas.String(), want)
+	}
+	if want := (Usage{InputTokens: 15, OutputTokens: 5, CacheReadTokens: 8}); resp.Usage != want {
+		t.Errorf("usage = %+v, want both prompts counted: %+v", resp.Usage, want)
+	}
+}
+
+func TestAntigravityACPTurn_DoesNotGoOnWhenAgyAnswered(t *testing.T) {
+	prompts := 0
+	resp, _, err := runACPTurn(t, antigravityACPSpec{Prompt: "hi"}, ChatOptions{ClaudeCodePermissionHandler: acpRefuseWith("no")}, func(a *acpAgent) {
+		a.serve(func(a *acpAgent, req acpRequest) {
+			prompts++
+			a.ask("1", "session/request_permission", map[string]any{
+				"toolCall": map[string]any{"toolCallId": "c", "name": "run_command"},
+				"options":  []map[string]any{{"optionId": "deny", "kind": "reject_once"}},
+			})
+			acpSay(a, "I could not run it.")
+			acpEndTurn(a, req)
+		})
+	})
+	if err != nil || prompts != 1 || resp.Message.Content != "I could not run it." {
+		t.Errorf("prompts = %d, response = %+v, err = %v", prompts, resp, err)
+	}
+}
+
+func TestAntigravityACPTurn_GivesUpOnAnAgentThatKeepsAsking(t *testing.T) {
+	prompts := 0
+	resp, _, err := runACPTurn(t, antigravityACPSpec{Prompt: "hi"}, ChatOptions{ClaudeCodePermissionHandler: acpRefuseWith("no")}, func(a *acpAgent) {
+		a.serve(func(a *acpAgent, req acpRequest) {
+			prompts++
+			acpRefusedCall(a, req)
+		})
+	})
+	if err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	if want := 1 + antigravityACPMaxRefusalPrompts; prompts != want || resp.Message.Content != "" {
+		t.Errorf("prompts = %d (want %d), content = %q", prompts, want, resp.Message.Content)
 	}
 }
 
