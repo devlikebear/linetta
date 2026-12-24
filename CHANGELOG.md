@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fixed: on Windows, choosing Antigravity opened an empty terminal window, and so
+  did each of its replies. Codex replies, updating Claude Code from Settings and
+  web search through Aside had the same problem.
 - Fixed: model lists were missing the newest models. ChatGPT (Codex) now lists
   GPT-6.2 and GPT-6.3, and Claude Code lists Opus 5.6, Sonnet 5.6 and Fable
   5.2. Both also pick up later models without waiting for a Linetta update in

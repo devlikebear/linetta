@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/devlikebear/linetta/engine/internal/clidetect"
+	"github.com/devlikebear/linetta/engine/internal/hiddenconsole"
 	"github.com/devlikebear/linetta/engine/internal/llm"
 	"github.com/devlikebear/linetta/engine/internal/rpc"
 	"github.com/devlikebear/linetta/engine/internal/settings"
@@ -245,7 +246,9 @@ const cliUpdateTimeout = 5 * time.Minute
 // runCLI runs the detected binary with args and returns its output. A seam
 // for tests.
 var runCLI = func(ctx context.Context, path string, args ...string) ([]byte, error) {
-	return exec.CommandContext(ctx, path, args...).CombinedOutput()
+	cmd := exec.CommandContext(ctx, path, args...)
+	hiddenconsole.Apply(cmd)
+	return cmd.CombinedOutput()
 }
 
 // UpdateCLI runs `claude update` on the binary Linetta uses, for a writer

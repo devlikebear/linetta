@@ -27,6 +27,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/devlikebear/linetta/engine/internal/hiddenconsole"
 	"github.com/devlikebear/linetta/engine/internal/webtools/internal/exepath"
 )
 
@@ -126,6 +127,7 @@ func (c Client) call(ctx context.Context, args []string) (string, error) {
 
 func runCommand(ctx context.Context, bin string, args []string) ([]byte, []byte, error) {
 	cmd := exec.CommandContext(ctx, bin, args...)
+	hiddenconsole.Apply(cmd)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := cmd.Run()
