@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/devlikebear/linetta/engine/internal/llm"
@@ -75,6 +74,7 @@ const (
 	reviewFailed    = "failed"
 	reviewSkipped   = "skipped"
 	reasonTimeout   = "timeout"
+	reasonBudget    = "budget"
 	reasonCancelled = "cancelled"
 	reasonProvider  = "provider"
 	reasonNoReport  = "no_report"
@@ -188,13 +188,12 @@ func (r *reviewRun) execute(ctx context.Context) []sceneReview {
 		return nil
 	}
 	s, st := r.s, r.st
-	calls := &atomic.Int32{}
-	st.passCalls = calls
+	budget := newPassBudget(episodeReviewCallsPerScene*len(r.targets), episodeReviewReportsPerScene*len(r.targets))
 	began := time.Now()
 	outcome := s.runPass(ctx, st, "episode review", []llm.ChatMessage{
 		{Role: "system", Content: episodeReviewSystemPrompt},
 		{Role: "user", Content: episodeReviewRequest(st.projectID, r.targets)},
-	}, episodeReviewTools, episodeReviewCallsPerScene*len(r.targets))
+	}, episodeReviewTools, budget)
 
 	// The writer's turn context may be gone and the pass's deadline passed;
 	// what the pass left behind is read and written regardless.
@@ -220,7 +219,7 @@ func (r *reviewRun) execute(ctx context.Context) []sceneReview {
 			res.Status, res.Reason = reviewFailed, r.whyNoReport(bg, ctx, t, outcome)
 		}
 		if err := l.Finish(bg, ReviewFinish{NodeID: t.id, RunID: r.id, Status: res.Status, Reason: res.Reason,
-			Findings: res.Count, ToolCalls: int(calls.Load()), At: now}); err != nil {
+			Findings: res.Count, ToolCalls: budget.used(), At: now}); err != nil {
 			logf("episode review after turn %s: recording %s: %v", st.runID, t.id, err)
 		}
 		finished = append(finished, t.id)
@@ -228,7 +227,11 @@ func (r *reviewRun) execute(ctx context.Context) []sceneReview {
 	}
 	r.ended = true
 	s.notifyReview(st.projectID, finished)
-	logf("episode review after turn %s: %d scenes, %d tool calls, %s", st.runID, len(r.targets), calls.Load(), time.Since(began).Round(time.Millisecond))
+	ended := outcome
+	if budget.turnedAway() {
+		ended = "out of calls"
+	}
+	logf("episode review after turn %s: %d scenes, %d tool calls, %s, %s", st.runID, len(r.targets), budget.used(), ended, time.Since(began).Round(time.Millisecond))
 	return out
 }
 
@@ -241,8 +244,11 @@ func (r *reviewRun) whyNoReport(bg, ctx context.Context, t reviewTarget, outcome
 	switch {
 	case errors.Is(ctx.Err(), context.Canceled):
 		return reasonCancelled
-	case errors.Is(ctx.Err(), context.DeadlineExceeded), outcome == passTimeout:
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
 		return reasonTimeout
+	case outcome == passTimeout:
+		// The pass ended itself before its deadline: it ran out of calls.
+		return reasonBudget
 	case outcome == passFailed:
 		return reasonProvider
 	}
@@ -358,8 +364,8 @@ func (s *Service) dropCovered(ctx context.Context, st loopState, ids []string) [
 const (
 	reviewScenesTool = "linetta_review_scenes"
 	// inlineReviewTimeout bounds a review the turn waits on; the turn's own
-	// cancellation ends it sooner.
-	inlineReviewTimeout = 5 * time.Minute
+	// cancellation ends it sooner. cliToolTimeout has to stay above it.
+	inlineReviewTimeout = 10 * time.Minute
 	reviewLimitRefusal  = "re-review limit reached for this scene; leave the remaining issues for the writer"
 )
 

@@ -15,11 +15,18 @@ import (
 	"github.com/devlikebear/linetta/engine/internal/settings"
 )
 
-// cliProviders resolves to the Claude Code CLI, so Run takes loopCLI.
-type cliProviders struct{ client llm.Client }
+// cliProviders resolves to the Claude Code CLI, or to id, so Run takes loopCLI.
+type cliProviders struct {
+	client llm.Client
+	id     string
+}
 
 func (f cliProviders) Client(context.Context, string) (llm.Client, provider.Resolved, error) {
-	return f.client, provider.Resolved{ID: settings.ProviderClaudeCode, Model: "sonnet"}, nil
+	id := f.id
+	if id == "" {
+		id = settings.ProviderClaudeCode
+	}
+	return f.client, provider.Resolved{ID: id, Model: "sonnet"}, nil
 }
 
 // fakeClaudeCode stands in for the CLI: it reads the MCP server the turn
@@ -95,6 +102,19 @@ func newCLIService(t *testing.T, client llm.Client, rec *recorder, maxToolCalls 
 	})
 	t.Cleanup(func() { _ = svc.Close() })
 	return svc
+}
+
+// Claude Code gives up on a bridge call after a minute unless told otherwise,
+// and a review the turn waits on can take ten.
+func TestCLIBridge_waitsLongerThanItsSlowestTool(t *testing.T) {
+	bridge, err := startCLIBridge(&cliTurn{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer bridge.close()
+	if got := bridge.server().Timeout; got <= inlineReviewTimeout {
+		t.Fatalf("bridge timeout = %s, want more than the %s a review may take", got, inlineReviewTimeout)
+	}
 }
 
 // The CLI runs its own loop, so the tools reach it over the bridge — and a

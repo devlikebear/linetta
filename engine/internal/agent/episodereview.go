@@ -16,11 +16,17 @@ import (
 // few earlier scenes, and record what it finds. A turn that wrote many episodes
 // reviews the last few rather than running for as long as the turn did.
 const (
-	episodeReviewMaxScenes     = 3
-	episodeReviewCallsPerScene = 6
+	episodeReviewMaxScenes = 3
+	// episodeReviewCallsPerScene is for looking things up. It was six, reports
+	// included: the scene, its brief, the ledger, two searches and one earlier
+	// scene spent it before anything was reported.
+	episodeReviewCallsPerScene = 12
+	// episodeReviewReportsPerScene is set aside for reporting: the report, and
+	// two more tries at one refused over a quote or a ref.
+	episodeReviewReportsPerScene = 3
 	// episodeReviewTimeout covers everything that follows a turn: settlement
 	// and review share it.
-	episodeReviewTimeout = 10 * time.Minute
+	episodeReviewTimeout = 15 * time.Minute
 )
 
 // episodeReviewTools can read and can record a finding, and nothing else. The
@@ -47,7 +53,7 @@ For each scene you are given:
    - readability: a line compressed past understanding, or a number or term the reader cannot place. Also a line of dialogue that leaves out information the reader needs (who, what or why), so the exchange cannot be followed.
    - plot: a promise in the ledger this scene breaks, or a setup with no reason to exist.
    - pacing: an opening with no hook, no turn in the scene, or an ending that is merely cut off. Also an emotion already shown that narration then concludes again; a joke that pushes out an emotional beat or an open question; a long explanation during which the threat stops affecting what the characters choose.
-3. Call linetta_report_continuity once per scene, source quotes copied exactly. An empty list is a good result.
+3. Call linetta_report_continuity once per scene, source quotes copied exactly. An empty list is a good result. Report a scene as soon as you are done with it: a scene you never report counts as not reviewed.
 
 Do not report: a character's deliberate evasion, a running gag, rule exposition the reader needs, concrete sensory detail, or plain short lines that work.
 For each observation, quote the exact words with paragraph_from and paragraph_to, say in summary what the reader would miss, and in suggestion the direction of a fix, not rewritten prose. Use kind question or gap for readability and pacing findings. The same problem in two or more places is one observation: quote the first place and name the other paragraph numbers in the summary (or cite them as scene refs to this same scene).
@@ -176,7 +182,7 @@ func (s *Service) maybeEpisodeReview(ctx context.Context, st loopState) {
 			s.runPass(ctx, st, "impact review", []llm.ChatMessage{
 				{Role: "system", Content: impactSystemPrompt},
 				{Role: "user", Content: impactRequest(st.req.ProjectID, entries)},
-			}, impactTools, impactCallsPerEntry*len(entries))
+			}, impactTools, newPassBudget(impactCallsPerEntry*len(entries), 0))
 		})
 	}
 	if len(passes) > 0 && !s.startPasses(ctx, st, passes) && review != nil {
@@ -218,7 +224,8 @@ func (s *Service) startPasses(ctx context.Context, st loopState, passes []func(c
 // the scene: the hints are measurements of the text, not findings.
 func episodeReviewRequest(projectID string, targets []reviewTarget) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Work: %s\nReview these scenes, in order:\n", projectID)
+	fmt.Fprintf(&b, "Work: %s\nYou have %d tool calls for looking things up, and reports are counted apart. Spend them on what a finding depends on.\nReview these scenes, in order:\n",
+		projectID, episodeReviewCallsPerScene*len(targets))
 	for _, t := range targets {
 		b.WriteString("- " + t.id)
 		if t.scene.Version > 0 {

@@ -59,8 +59,8 @@ func attachmentErr(format string, args ...any) error {
 	return &rpc.ReasonError{Reason: rpc.ReasonAgentAttachmentInvalid, Err: fmt.Errorf("agent: "+format, args...)}
 }
 
-// errImagesUnsupported: the Claude Code CLI provider is handed a prompt as
-// text, so it has no way to receive a picture.
+// errImagesUnsupported: the provider is handed a prompt as text, so it has no
+// way to receive a picture (provider.AcceptsImages).
 var errImagesUnsupported = &rpc.ReasonError{
 	Reason: rpc.ReasonAgentAttachmentUnsupported,
 	Err:    errors.New("agent: the selected provider cannot receive attached images"),

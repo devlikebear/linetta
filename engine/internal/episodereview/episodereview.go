@@ -25,6 +25,7 @@ const (
 // Why a review failed or was skipped.
 const (
 	ReasonTimeout      = "timeout"
+	ReasonBudget       = "budget"
 	ReasonCancelled    = "cancelled"
 	ReasonProvider     = "provider"
 	ReasonNoReport     = "no_report"

@@ -149,6 +149,15 @@ func (c *ClaudeCodeCLIClient) Chat(ctx context.Context, messages []ChatMessage, 
 	if prompt == "" {
 		return ChatResponse{}, fmt.Errorf("%s prompt is empty", claudeCodeCLIProviderLabel)
 	}
+	if containsPDFDocumentBlock(messages) {
+		return ChatResponse{}, newPDFUnsupportedError(claudeCodeCLIProviderLabel)
+	}
+	images := claudeCodeImages(messages, resumeID != "")
+	if len(images) > 0 && opts.ClaudeCodePermissionHandler == nil {
+		// Without a handler the prompt is a command-line argument, which has
+		// no room for a picture. Said, not dropped.
+		return ChatResponse{}, newProviderError(claudeCodeCLIProviderLabel, "request", errors.New("images need the stream-json control protocol (a permission handler)"))
+	}
 
 	extra, cleanup, err := c.callArgs(messages, opts)
 	if err != nil {
@@ -192,7 +201,7 @@ func (c *ClaudeCodeCLIClient) Chat(ctx context.Context, messages []ChatMessage, 
 			// Not retried: the attempt may already have asked the person and
 			// run the tools they approved.
 			args = append(args, claudeCodeControlArgs...)
-			return c.runControlOnce(ctx, args, dir, env, clock, opts, prompt)
+			return c.runControlOnce(ctx, args, dir, env, clock, opts, prompt, images)
 		}
 		args = append(args, prompt)
 		return runClaudeCodeCLIWithRetry(ctx, func() (ChatResponse, error) {
@@ -914,6 +923,9 @@ func writeClaudeCodeMCPConfigFile(servers []ClaudeCodeMCPServer) (string, func()
 				entry["env"] = srv.Env
 			}
 		}
+		if srv.Timeout > 0 {
+			entry["timeout"] = srv.Timeout.Milliseconds()
+		}
 		entries[name] = entry
 	}
 	if len(entries) == 0 {
@@ -1189,6 +1201,30 @@ func extractLatestUserMessage(messages []ChatMessage) string {
 		}
 	}
 	return ""
+}
+
+// claudeCodeImages collects the pictures the prompt goes out with, in order,
+// as Anthropic image blocks. latestOnly keeps those of the last user message:
+// a resumed session already holds the earlier ones.
+func claudeCodeImages(messages []ChatMessage, latestOnly bool) []map[string]any {
+	var out []map[string]any
+	for _, msg := range messages {
+		if latestOnly && strings.EqualFold(strings.TrimSpace(msg.Role), "user") {
+			out = nil
+		}
+		for _, block := range msg.ContentBlocks {
+			if block.Type != "image" {
+				continue
+			}
+			out = append(out, map[string]any{
+				"type": "image",
+				"source": map[string]any{
+					"type": "base64", "media_type": block.MediaType, "data": block.Data,
+				},
+			})
+		}
+	}
+	return out
 }
 
 func buildClaudeCodeCLIPrompt(messages []ChatMessage) string {

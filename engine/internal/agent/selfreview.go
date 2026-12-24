@@ -186,16 +186,16 @@ func (s *Service) selfReview(ctx context.Context, st loopState, used []string) {
 		{Role: "system", Content: selfReviewSystemPrompt},
 		{Role: "user", Content: selfReviewRequest(st, used, skills)},
 	}
-	s.boundedPass(ctx, st, "self-review", msgs, selfReviewTools, selfReviewMaxToolCalls)
+	s.boundedPass(ctx, st, "self-review", msgs, selfReviewTools, newPassBudget(selfReviewMaxToolCalls, 0))
 }
 
 // boundedPass runs an unattended exchange after a turn: the given tools only, a
 // cap on tool calls and on round trips, and no output anywhere the writer's panel
 // can see it.
-func (s *Service) boundedPass(ctx context.Context, st loopState, name string, msgs []llm.ChatMessage, allowed map[string]bool, maxCalls int) string {
+func (s *Service) boundedPass(ctx context.Context, st loopState, name string, msgs []llm.ChatMessage, allowed map[string]bool, budget *passBudget) string {
 	tools := onlyTools(st.schemas, allowed)
 
-	calls, rounds := 0, 0
+	rounds := 0
 	for {
 		if ctx.Err() != nil {
 			return passTimeout
@@ -207,7 +207,7 @@ func (s *Service) boundedPass(ctx context.Context, st loopState, name string, ms
 		// timeout — several minutes of provider calls for a pass the writer
 		// never asked for. Same number, because four calls plus the round trip
 		// after them is four round trips plus one either way.
-		if rounds >= maxCalls+1 {
+		if rounds >= budget.total()+1 {
 			logf("%s after turn %s: stopped after %d round trips", name, st.runID, rounds)
 			return passTimeout
 		}
@@ -234,17 +234,14 @@ func (s *Service) boundedPass(ctx context.Context, st loopState, name string, ms
 		// review that has spent its whole budget gets exactly ONE more
 		// round-trip — the one where it says what it did — and not a second
 		// helping of tool calls.
-		if calls >= maxCalls {
-			logf("%s after turn %s: stopped at %d tool calls", name, st.runID, calls)
+		if budget.spent() {
+			logf("%s after turn %s: stopped at %d tool calls", name, st.runID, budget.used())
 			return passTimeout
 		}
 		msgs = append(msgs, resp.Message)
 		for _, call := range resp.Message.ToolCalls {
 			if ctx.Err() != nil {
 				return passTimeout
-			}
-			if calls >= maxCalls {
-				break
 			}
 			if !allowed[call.Name] {
 				// The model was handed only the skill tools; a call for
@@ -257,16 +254,18 @@ func (s *Service) boundedPass(ctx context.Context, st loopState, name string, ms
 				})
 				continue
 			}
+			// Answered, not dropped: a provider refuses a request in which a
+			// tool call has no result.
+			if refusal := budget.admit(call.Name, call.Arguments); refusal != "" {
+				msgs = append(msgs, llm.ChatMessage{Role: "tool", ToolCallID: call.ID, Content: refusal})
+				continue
+			}
 			// An empty run id, not st.runID: the activity log's run id is what
 			// ties a row to a turn in the panel, and this call is not part of
 			// the turn the writer read. The row is still written, with
 			// source=agent, so a skill that appears out of nowhere is at least
 			// traceable.
 			result := st.session.call(ctx, "", call.Name, call.Arguments)
-			calls++
-			if st.passCalls != nil {
-				st.passCalls.Add(1)
-			}
 			msgs = append(msgs, llm.ChatMessage{
 				Role: "tool", ToolCallID: call.ID, Content: result.Text,
 			})

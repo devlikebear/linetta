@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -221,6 +222,87 @@ func TestAPassStopsAtItsToolBudget(t *testing.T) {
 	if int(reads.Load()) > episodeReviewCallsPerScene {
 		t.Fatalf("reads = %d past a budget of %d", reads.Load(), episodeReviewCallsPerScene)
 	}
+}
+
+// A reader who spends every lookup still gets to report what it read, and
+// nothing it did not.
+func TestPassBudgetKeepsCallsForTheReport(t *testing.T) {
+	const read, report = "linetta_read_scene", passReportTool
+	b := newPassBudget(2, 2)
+	for _, id := range []string{"n1", "n2"} {
+		if refusal := b.admit(read, `{"node_id":"`+id+`"}`); refusal != "" {
+			t.Fatalf("read %s: %s", id, refusal)
+		}
+	}
+	if refusal := b.admit("linetta_search_manuscript", `{}`); !strings.Contains(refusal, report) {
+		t.Fatalf("a spent reader was not sent to report: %q", refusal)
+	}
+	if b.spent() {
+		t.Fatal("spent with its reports unsent")
+	}
+	if refusal := b.admit(report, `{"node_id":"n3"}`); refusal == "" {
+		t.Fatal("reported a scene it never read")
+	}
+	for _, id := range []string{"n1", "n2"} {
+		if refusal := b.admit(report, `{"node_id":"`+id+`"}`); refusal != "" {
+			t.Fatalf("report %s: %s", id, refusal)
+		}
+	}
+	if !b.spent() || b.used() != 4 || !b.turnedAway() {
+		t.Fatalf("spent=%v used=%d turnedAway=%v", b.spent(), b.used(), b.turnedAway())
+	}
+	if refusal := b.admit(report, `{"node_id":"n1"}`); refusal == "" {
+		t.Fatal("reported past the reports set aside")
+	}
+
+	plain := newPassBudget(1, 0)
+	if plain.admit(report, `{"node_id":"n1"}`) != "" || plain.admit(report, `{"node_id":"n1"}`) == "" {
+		t.Fatal("with none set aside a report is a call like any other")
+	}
+}
+
+// Every call the model made is answered, the refused ones too: a provider
+// rejects a request with a tool call left hanging.
+func TestBoundedReviewReportsAfterItsLastLookup(t *testing.T) {
+	led := newFakeReviewLedger()
+	rounds := 0
+	c := &statusClient{turn: writingTurn("n1"), review: func(ctx context.Context, ids []string, req string) (llm.ChatResponse, error) {
+		rounds++
+		if rounds > 1 {
+			return reportClean(led)(ctx, ids, req)
+		}
+		var calls []llm.ToolCall
+		for i := range episodeReviewCallsPerScene + 3 {
+			calls = append(calls, llm.ToolCall{ID: fmt.Sprintf("r%d", i), Name: "linetta_read_scene", Arguments: `{"node_id":"n1"}`})
+		}
+		return llm.ChatResponse{Message: llm.ChatMessage{Role: "assistant", ToolCalls: calls}}, nil
+	}}
+	svc, rec := newStatusService(t, c, led, statusOpts{review: true})
+	runAndSettle(t, svc, rec)
+	if row := led.row("n1"); row.status != "done" {
+		t.Fatalf("row = %+v", row)
+	}
+	if unanswered := hangingCalls(c.reviewed); len(unanswered) > 0 || rounds != 2 {
+		t.Fatalf("after %d rounds, calls left without a result: %v", rounds, unanswered)
+	}
+}
+
+func hangingCalls(msgs []llm.ChatMessage) []string {
+	answered := map[string]bool{}
+	for _, m := range msgs {
+		if m.Role == "tool" {
+			answered[m.ToolCallID] = true
+		}
+	}
+	var out []string
+	for _, m := range msgs {
+		for _, call := range m.ToolCalls {
+			if !answered[call.ID] {
+				out = append(out, call.ID)
+			}
+		}
+	}
+	return out
 }
 
 func TestNoteChangedFactKeepsDecisionsAndReplacements(t *testing.T) {

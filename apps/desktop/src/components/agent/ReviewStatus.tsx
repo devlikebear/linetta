@@ -82,6 +82,8 @@ export function ReviewStatus({ projectId, nodeIds }: Readonly<{ projectId: strin
         return t("agentReview.reason.cancelled");
       case "provider":
         return t("agentReview.reason.provider");
+      case "budget":
+        return t("agentReview.reason.budget");
       case "no_report":
         return t("agentReview.reason.no_report");
       case "scene_changed":

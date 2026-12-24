@@ -24,12 +24,15 @@ Linetta is made for novelists and web-fiction writers who want their manuscript,
 
 - **Write with focus.** Work scene by scene in a quiet editor with your outline always within reach.
 - **Keep the story consistent.** See [what has been measured for long serials](docs/longform-support.md). Organize characters, places, relationships, storylines, beats, summaries, and memories beside the manuscript. Agents can check a scene against all of it, and what they find or propose waits for your decision.
+- **Follow relationships over time.** Record that two characters were colleagues until episode 12 and enemies from 30. The entity sheet keeps each relationship's history, and an episode slider on the relationship graph shows how things stood at that point.
+- **Find it by meaning.** Search for a passage by what it says, even when you don't remember the words. The search runs on your device; it is off until you turn it on under **Settings → Writing → Search by meaning**, which downloads a search model once (about 129 MB). Not available on iOS yet.
+- **Ask your manuscript.** In the agent panel's Ask mode, the agent answers from the manuscript, changes nothing, and shows the passages it relied on as cards that open the scene.
 - **Stay in control of AI.** Linetta calls a model only if you connect a provider — for the built-in agent, or your own agent over MCP. The activity log shows what changed and whether the built-in agent or an external client made the call, a recent structural change can be undone in one click while the app stays open, and the text an agent replaces is kept as a restorable version of the scene.
 - **See your story.** Optionally draw illustrations with ChatGPT or Gemini from your scenes and character sheets. Earlier pictures go along so faces stay the same, and nothing is drawn until you press Generate.
 - **Own your work.** Projects are saved in a SQLite database on your device with version snapshots and daily backups. Writing needs no Linetta account, and nothing leaves until you choose to publish or sync.
 - **Publish when you choose.** Optionally connect an account on [Linetta Works](https://works.marvin-42.com) and put an episode up for readers straight from the app. Only the episodes you publish — and the Story World sheets and cover you choose to make public — leave your device. Share a published episode to X, Threads, Naver Blog, KakaoTalk, or Instagram from the publish dialog.
 - **Carry a work between devices.** If the site's operator has approved your account, Linetta Works sync keeps a work sealed under a recovery key only you hold, so you can pick it up on another computer or on iOS. It is a free beta and never your only copy.
-- **Move your manuscript freely.** Import and export Markdown, export the work or one episode as Word (DOCX) or plain text for a publisher or a contest, and optionally sync exported work through Git.
+- **Move your manuscript freely.** Import and export Markdown, export the work or one episode as Word (DOCX), Hangul (HWPX) or plain text for a publisher or a contest. DOCX and HWPX can include your illustrations, a title page and a table of contents. You can also sync exported work through Git.
 
 ## See Linetta in action
 
@@ -165,7 +168,7 @@ To show the agent a picture, attach up to four PNG, JPEG, WebP, or GIF images
 to a message with the button beside the input box, by pasting, or by dropping
 them on it. Each can be up to 5 MB, and large photos are scaled down before
 sending. The images go to the model with that message only; the conversation
-history keeps a note of how many there were, not the pictures. The Claude Code
+history keeps a note of how many there were, not the pictures. The Antigravity
 provider takes text only and says so. Ask the agent to keep an attached image
 as a character's reference and it saves it to that character's visual sheet.
 
@@ -909,7 +912,7 @@ credential at all.
 
 ### Can I bring an existing manuscript?
 
-Yes. Linetta supports Markdown import and export so your writing is not locked into the app. **Export…** in the command palette, or a work's menu in the library, also writes the whole work, a part, an episode or a scene as a Word document (DOCX) or plain text. The DOCX uses named styles (body, headings, quote, scene break), so whoever receives it can restyle the manuscript in one place; mention links and note markers never go into it.
+Yes. Linetta supports Markdown import and export so your writing is not locked into the app. **Export…** in the command palette, or a work's menu in the library, also writes the whole work, a part, an episode or a scene as a Word document (DOCX), a Hangul document (HWPX) or plain text. The DOCX uses named styles (body, headings, quote, scene break), so whoever receives it can restyle the manuscript in one place; mention links and note markers never go into any of them.
 
 ### Is my work uploaded to a Linetta cloud?
 
