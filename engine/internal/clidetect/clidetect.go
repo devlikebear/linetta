@@ -19,6 +19,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/devlikebear/linetta/engine/internal/hiddenconsole"
 )
 
 // Detector resolves the Claude Code CLI path from several sources, in order.
@@ -154,7 +156,9 @@ func newer(a, b []int) bool {
 func cliVersion(ctx context.Context, path string) string {
 	cctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(cctx, path, "--version").Output()
+	cmd := exec.CommandContext(cctx, path, "--version")
+	hiddenconsole.Apply(cmd)
+	out, err := cmd.Output()
 	if err != nil {
 		return ""
 	}

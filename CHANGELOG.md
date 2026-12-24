@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fixed: on Windows, choosing Antigravity opened an empty terminal window, and so
+  did each of its replies. Codex replies, updating Claude Code from Settings and
+  web search through Aside had the same problem.
 - Added: you can attach images to an agent message on the Claude Code provider.
   It used to refuse them. Antigravity still takes text only.
 - Fixed: the independent episode review often failed with "timed out" within a
