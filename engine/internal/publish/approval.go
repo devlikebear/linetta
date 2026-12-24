@@ -49,14 +49,15 @@ type ApprovalRequest struct {
 	Kind      string `json:"kind"`
 	ProjectID string `json:"project_id"`
 	WorkTitle string `json:"work_title"`
-	// NodeID and EpisodeTitle name the episode for publish_episode.
+	// NodeID and EpisodeTitle name the episode for publish_episode and
+	// episode_visibility.
 	NodeID       string `json:"node_id,omitempty"`
 	EpisodeTitle string `json:"episode_title,omitempty"`
 	// Republish is true when the episode is already on the site and its
 	// text there would be replaced.
 	Republish bool `json:"republish,omitempty"`
-	// Episodes lists every episode when publish_episode sends several on one
-	// answer; NodeID, EpisodeTitle and Republish are then empty. The writer
+	// Episodes lists every episode when one of those two covers several on
+	// one answer; NodeID, EpisodeTitle and Republish are then empty. The writer
 	// approves this list and nothing beyond it.
 	Episodes []ApprovalEpisode `json:"episodes,omitempty"`
 	// Blurb and SerialStatus are what register_work sends.
@@ -81,6 +82,16 @@ type ApprovalEpisode struct {
 	NodeID    string `json:"node_id"`
 	Title     string `json:"title"`
 	Republish bool   `json:"republish,omitempty"`
+}
+
+// SetEpisodes names what the request is about: one episode in its own fields,
+// several as a list.
+func (r *ApprovalRequest) SetEpisodes(eps []ApprovalEpisode) {
+	if len(eps) == 1 {
+		r.NodeID, r.EpisodeTitle, r.Republish = eps[0].NodeID, eps[0].Title, eps[0].Republish
+		return
+	}
+	r.Episodes = eps
 }
 
 type approvalsChanged struct {

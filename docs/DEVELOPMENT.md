@@ -212,11 +212,14 @@ Write (`full` mode only):
   `publish.cover_publish` RPC makes. Unlike the dialog's
   `publish.sheets_sync`, it sends no sheets. A refused picture or a failed
   upload leaves the site's cover and the writer's choice as they were;
-- `linetta_set_episode_visibility`: makes a published episode (a scene inside
-  one, or a `site_only` one by project_id and node_id) private or public
-  through `publish.Service.SetEpisodeVisibility`, the dialog's
-  `publish.episode_set_visibility`. An episode already in that state or not
-  on the site is answered without asking the writer;
+- `linetta_set_episode_visibility`: makes one published episode (`node_id`) or
+  several of one work (`node_ids`) private or public through
+  `publish.Service.SetEpisodeVisibility`, the dialog's
+  `publish.episode_set_visibility`. A scene stands for its episode, and a
+  `site_only` one needs project_id too. A batch is one approval request, as
+  for publishing, and stops at the first failure the same way. Episodes
+  already in that state are left out of the request, and with none left, or
+  one that is not on the site, the call is answered without asking the writer;
 - `linetta_set_work_visibility`: makes the whole work private or public
   through `publish.Service.SetWorkVisibility` (`PATCH
   /api/artworks/works/{project_id}`). A work the site's operator hid is

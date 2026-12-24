@@ -268,10 +268,11 @@ func TestThreeTrimmedToolsStayUnderTheirSharedCeiling(t *testing.T) {
 	}
 	// The takedown pair measured 1,182B: linetta_set_episode_visibility
 	// 799B (its output is the status tool's episode row), linetta_remove_cover
-	// 383B.
+	// 383B. node_ids and a row per episode, so hiding several asks the writer
+	// once: 1,453B.
 	t.Logf("takedown: %dB, status %dB", sizes["linetta_set_episode_visibility"]+sizes["linetta_set_work_visibility"]+sizes["linetta_remove_cover"], sizes["linetta_publish_status"])
-	if takedown := sizes["linetta_set_episode_visibility"] + sizes["linetta_remove_cover"]; takedown > 1250 {
-		t.Errorf("the takedown tools cost %dB, want <= 1250B", takedown)
+	if takedown := sizes["linetta_set_episode_visibility"] + sizes["linetta_remove_cover"]; takedown > 1500 {
+		t.Errorf("the takedown tools cost %dB, want <= 1500B", takedown)
 	}
 	// story-assist Phase 2 measured 3,436B for linetta_report_continuity —
 	// the nested observations[].refs[] schema is most of it, and that

@@ -114,10 +114,10 @@ type publishEpisodeInput struct {
 	ProjectID string   `json:"project_id,omitempty"`
 }
 
-// ids is every node the call names, each once, in the order given.
-func (in publishEpisodeInput) ids() []string {
+// namedNodes is every node a call names, each once, in the order given.
+func namedNodes(one string, several []string) []string {
 	var out []string
-	for _, id := range append([]string{in.NodeID}, in.NodeIDs...) {
+	for _, id := range append([]string{one}, several...) {
 		if id = strings.TrimSpace(id); id != "" && !slices.Contains(out, id) {
 			out = append(out, id)
 		}
@@ -125,12 +125,16 @@ func (in publishEpisodeInput) ids() []string {
 	return out
 }
 
-// scope logs a batch under its first episode.
-func (in publishEpisodeInput) scope() (string, string) {
-	if ids := in.ids(); len(ids) > 0 {
-		return in.ProjectID, ids[0]
+// firstNode is the node a batch is logged under.
+func firstNode(ids []string) string {
+	if len(ids) == 0 {
+		return ""
 	}
-	return in.ProjectID, ""
+	return ids[0]
+}
+
+func (in publishEpisodeInput) scope() (string, string) {
+	return in.ProjectID, firstNode(namedNodes(in.NodeID, in.NodeIDs))
 }
 
 type publishEpisodeOutput struct {
@@ -159,12 +163,20 @@ func (in publishCoverInput) scope() (string, string) { return in.ProjectID, "" }
 // ---------- linetta_set_episode_visibility ----------
 
 type episodeVisibilityInput struct {
-	NodeID     string `json:"node_id" jsonschema:"the episode or a scene inside it; a site_only node_id also works"`
-	Visibility string `json:"visibility" jsonschema:"private or public"`
-	ProjectID  string `json:"project_id,omitempty"`
+	NodeID string `json:"node_id,omitempty" jsonschema:"one episode, or a scene inside it; a site_only node_id also works"`
+	// NodeIDs is a batch the writer answers once, as in publishEpisodeInput.
+	NodeIDs    []string `json:"node_ids,omitempty" jsonschema:"several episodes of one work"`
+	Visibility string   `json:"visibility" jsonschema:"private or public"`
+	ProjectID  string   `json:"project_id,omitempty"`
 }
 
-func (in episodeVisibilityInput) scope() (string, string) { return in.ProjectID, in.NodeID }
+func (in episodeVisibilityInput) scope() (string, string) {
+	return in.ProjectID, firstNode(namedNodes(in.NodeID, in.NodeIDs))
+}
+
+type episodeVisibilityOutput struct {
+	Episodes []publishedEpisode `json:"episodes"`
+}
 
 // ---------- linetta_set_work_visibility ----------
 
@@ -227,8 +239,8 @@ func (d ToolDeps) registerPublishWriteTools(s *mcp.Server) {
 	}, record(d, "linetta_publish_cover", d.publishCover))
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "linetta_set_episode_visibility",
-		Description: "Make a published episode private on Linetta Works, hiding it from readers, or public again. " +
-			"Only when the writer asks" + approvalNote,
+		Description: "Make published episodes private on Linetta Works, hiding them from readers, or public again. " +
+			"Only when the writer asks" + approvalNote + " Send several in one call with node_ids.",
 	}, record(d, "linetta_set_episode_visibility", d.setEpisodeVisibility))
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "linetta_set_work_visibility",
@@ -353,11 +365,7 @@ func (d ToolDeps) publishEpisode(ctx context.Context, req *mcp.CallToolRequest, 
 		listed = append(listed, item)
 	}
 	ar := publish.ApprovalRequest{Kind: publish.ApprovalPublishEpisode, ProjectID: p.ID, WorkTitle: p.Title}
-	if len(listed) == 1 {
-		ar.NodeID, ar.EpisodeTitle, ar.Republish = listed[0].NodeID, listed[0].Title, listed[0].Republish
-	} else {
-		ar.Episodes = listed
-	}
+	ar.SetEpisodes(listed)
 	if errResult := d.askToPublish(ctx, req, ar); errResult != nil {
 		return errResult, publishEpisodeOutput{}, nil
 	}
@@ -385,7 +393,7 @@ func (d ToolDeps) publishEpisode(ctx context.Context, req *mcp.CallToolRequest, 
 		d.notifyChanged(p.ID, "linetta_publish_episode", changed, "")
 	}
 	if failed != nil {
-		return toolErr("%s", partialPublishFailure(listed, len(out.Episodes), failed)), publishEpisodeOutput{}, nil
+		return toolErr("%s", batchFailure(listed, len(out.Episodes), "published", failed)), publishEpisodeOutput{}, nil
 	}
 	return nil, out, nil
 }
@@ -394,7 +402,7 @@ func (d ToolDeps) publishEpisode(ctx context.Context, req *mcp.CallToolRequest, 
 // them, each once and in outline order, which is the order readers get them.
 // They must all be in one work, because the writer is asked about one.
 func (d ToolDeps) episodesToPublish(ctx context.Context, in publishEpisodeInput) (project.Project, []episode.Episode, *mcp.CallToolResult) {
-	ids := in.ids()
+	ids := namedNodes(in.NodeID, in.NodeIDs)
 	if len(ids) == 0 {
 		return project.Project{}, nil, toolErr("node_id or node_ids is required; take them from linetta_publish_status")
 	}
@@ -433,9 +441,10 @@ func (d ToolDeps) episodesToPublish(ctx context.Context, in publishEpisodeInput)
 	return p, eps, nil
 }
 
-// partialPublishFailure says why publishing stopped and, for a batch, which
-// episodes are up and which are not, so the agent retries only the rest.
-func partialPublishFailure(listed []publish.ApprovalEpisode, sent int, err error) string {
+// batchFailure says why a call stopped and, for a batch, which episodes were
+// done ("published", "made private") and which were not, so the agent retries
+// only the rest.
+func batchFailure(listed []publish.ApprovalEpisode, sent int, done string, err error) string {
 	why := publishFailure(err)
 	if len(listed) == 1 {
 		return why
@@ -444,8 +453,8 @@ func partialPublishFailure(listed []publish.ApprovalEpisode, sent int, err error
 	for _, ep := range listed[sent:] {
 		rest = append(rest, ep.Title+" ("+ep.NodeID+")")
 	}
-	return fmt.Sprintf("%d of %d episodes were published, then %s failed: %s. Not published: %s",
-		sent, len(listed), listed[sent].Title, why, strings.Join(rest, ", "))
+	return fmt.Sprintf("%d of %d episodes were %s, then %s failed: %s. Not %s: %s",
+		sent, len(listed), done, listed[sent].Title, why, done, strings.Join(rest, ", "))
 }
 
 func (d ToolDeps) publishCover(ctx context.Context, req *mcp.CallToolRequest, in publishCoverInput) (*mcp.CallToolResult, publishedCover, error) {
@@ -478,59 +487,104 @@ func (d ToolDeps) publishCover(ctx context.Context, req *mcp.CallToolRequest, in
 	return nil, toPublishedCover(cover), nil
 }
 
-func (d ToolDeps) setEpisodeVisibility(ctx context.Context, req *mcp.CallToolRequest, in episodeVisibilityInput) (*mcp.CallToolResult, publishedEpisode, error) {
+func (d ToolDeps) setEpisodeVisibility(ctx context.Context, req *mcp.CallToolRequest, in episodeVisibilityInput) (*mcp.CallToolResult, episodeVisibilityOutput, error) {
 	if d.Publish == nil {
-		return toolErr("publishing is not available in this build"), publishedEpisode{}, nil
+		return toolErr("publishing is not available in this build"), episodeVisibilityOutput{}, nil
 	}
 	vis := strings.ToLower(strings.TrimSpace(in.Visibility))
 	if vis != publish.VisibilityPublic && vis != publish.VisibilityPrivate {
-		return toolErr("visibility must be private or public"), publishedEpisode{}, nil
+		return toolErr("visibility must be private or public"), episodeVisibilityOutput{}, nil
 	}
-	nodeID := strings.TrimSpace(in.NodeID)
-	if nodeID == "" {
-		return toolErr("node_id is required; take it from linetta_publish_status"), publishedEpisode{}, nil
-	}
-	// A site-only episode has no node here, so the work comes from
-	// project_id; otherwise the node names it.
-	projectID := in.ProjectID
-	if strings.TrimSpace(projectID) == "" {
-		n, errResult := d.requireNode(ctx, nodeID)
-		if errResult != nil {
-			return errResult, publishedEpisode{}, nil
-		}
-		projectID = n.ProjectID
-	}
-	p, errResult := d.requireProject(ctx, projectID)
+	p, ids, errResult := d.episodesOnSite(ctx, in)
 	if errResult != nil {
-		return errResult, publishedEpisode{}, nil
+		return errResult, episodeVisibilityOutput{}, nil
 	}
 	ws, errResult := d.publishReady(ctx, p.ID, true)
 	if errResult != nil {
-		return errResult, publishedEpisode{}, nil
+		return errResult, episodeVisibilityOutput{}, nil
 	}
-	ep, ok := findPublishedEpisode(ws, nodeID)
-	if !ok {
-		return toolErr("that episode is not on Linetta Works; see linetta_publish_status for the episodes there"), publishedEpisode{}, nil
+	wanted := map[string]bool{}
+	for _, id := range ids {
+		ep, ok := findPublishedEpisode(ws, id)
+		if !ok {
+			return toolErr("%s is not on Linetta Works; see linetta_publish_status for the episodes there", id), episodeVisibilityOutput{}, nil
+		}
+		wanted[ep.NodeID] = true
 	}
-	if ep.RemoteStatus == vis {
-		return nil, toPublishedEpisode(ep), nil
+	// Outline order, then the ones only the site has. The writer is asked
+	// about those that would change, not those already in that state.
+	out := episodeVisibilityOutput{Episodes: make([]publishedEpisode, 0, len(wanted))}
+	var eps []publish.EpisodeView
+	var listed []publish.ApprovalEpisode
+	for _, ep := range slices.Concat(ws.Episodes, ws.SiteOnly) {
+		if !wanted[ep.NodeID] {
+			continue
+		}
+		if ep.RemoteStatus == vis {
+			out.Episodes = append(out.Episodes, toPublishedEpisode(ep))
+			continue
+		}
+		title := strings.TrimSpace(ep.Label + " " + ep.Title)
+		if title == "" && ep.Number > 0 {
+			title = strconv.Itoa(ep.Number)
+		}
+		eps = append(eps, ep)
+		listed = append(listed, publish.ApprovalEpisode{NodeID: ep.NodeID, Title: title})
 	}
-	title := strings.TrimSpace(ep.Label + " " + ep.Title)
-	if title == "" && ep.Number > 0 {
-		title = strconv.Itoa(ep.Number)
+	if len(eps) == 0 {
+		return nil, out, nil
 	}
-	if errResult := d.askToPublish(ctx, req, publish.ApprovalRequest{
-		Kind: publish.ApprovalEpisodeVisibility, ProjectID: p.ID, WorkTitle: p.Title,
-		NodeID: ep.NodeID, EpisodeTitle: title, Visibility: vis,
-	}); errResult != nil {
-		return errResult, publishedEpisode{}, nil
+	ar := publish.ApprovalRequest{Kind: publish.ApprovalEpisodeVisibility, ProjectID: p.ID, WorkTitle: p.Title, Visibility: vis}
+	ar.SetEpisodes(listed)
+	if errResult := d.askToPublish(ctx, req, ar); errResult != nil {
+		return errResult, episodeVisibilityOutput{}, nil
 	}
-	out, err := d.Publish.SetEpisodeVisibility(ctx, p.ID, ep.NodeID, vis)
-	if err != nil {
-		return toolErr("%s", publishFailure(err)), publishedEpisode{}, nil
+
+	var changed []string
+	var failed error
+	done := 0
+	for _, ep := range eps {
+		view, err := d.Publish.SetEpisodeVisibility(ctx, p.ID, ep.NodeID, vis)
+		if err != nil {
+			failed = err
+			break
+		}
+		done++
+		changed = append(append(changed, ep.NodeID), ep.LeafIDs...)
+		out.Episodes = append(out.Episodes, toPublishedEpisode(view))
 	}
-	d.notifyChanged(p.ID, "linetta_set_episode_visibility", append([]string{ep.NodeID}, ep.LeafIDs...), "")
-	return nil, toPublishedEpisode(out), nil
+	if done > 0 {
+		d.notifyChanged(p.ID, "linetta_set_episode_visibility", changed, "")
+	}
+	if failed != nil {
+		return toolErr("%s", batchFailure(listed, done, "made "+vis, failed)), episodeVisibilityOutput{}, nil
+	}
+	return nil, out, nil
+}
+
+// episodesOnSite finds the work the named episodes are in. A site-only
+// episode has no node here, so its work comes from project_id; otherwise the
+// nodes name it, and must all name the same one.
+func (d ToolDeps) episodesOnSite(ctx context.Context, in episodeVisibilityInput) (project.Project, []string, *mcp.CallToolResult) {
+	ids := namedNodes(in.NodeID, in.NodeIDs)
+	if len(ids) == 0 {
+		return project.Project{}, nil, toolErr("node_id or node_ids is required; take them from linetta_publish_status")
+	}
+	projectID := strings.TrimSpace(in.ProjectID)
+	if projectID == "" {
+		for _, id := range ids {
+			n, errResult := d.requireNode(ctx, id)
+			if errResult != nil {
+				return project.Project{}, nil, errResult
+			}
+			if projectID != "" && n.ProjectID != projectID {
+				return project.Project{}, nil, toolErr("the episodes are in different works; change one work's episodes per call")
+			}
+			projectID = n.ProjectID
+		}
+	}
+	p, errResult := d.requireProject(ctx, projectID)
+	return p, ids, errResult
 }
 
 // findPublishedEpisode finds the episode on the site that nodeID is, or is a
@@ -721,7 +775,7 @@ func publishFailure(err error) string {
 	case rpc.ReasonPublishRateLimited:
 		return "the site is rate limiting; try again in a minute"
 	case rpc.ReasonPublishUnreachable, rpc.ReasonPublishTimeout, rpc.ReasonPublishUnavailable:
-		return "could not reach Linetta Works; this was not published and the manuscript is unchanged — try again later"
+		return "could not reach Linetta Works; this did not go through and the manuscript is unchanged — try again later"
 	}
 	return "publishing failed (" + strings.ReplaceAll(re.Reason, "_", " ") + ")"
 }

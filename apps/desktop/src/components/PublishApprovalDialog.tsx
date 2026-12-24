@@ -80,6 +80,9 @@ function titleKey(request: PublishApprovalRequest): MessageKey {
     case "publish_cover":
       return "publishApproval.titleCover";
     case "episode_visibility":
+      if (request.episodes?.length) {
+        return request.visibility === "private" ? "publishApproval.titleHideEpisodes" : "publishApproval.titleShowEpisodes";
+      }
       return request.visibility === "private" ? "publishApproval.titleHideEpisode" : "publishApproval.titleShowEpisode";
     case "work_visibility":
       return request.visibility === "private" ? "publishApproval.titleHideWork" : "publishApproval.titleShowWork";
@@ -169,7 +172,11 @@ function ApprovalCard({ request, more, busy, error, onAnswer }: Readonly<CardPro
         {episodes.length > 0 && (
           // Scrolls on its own, so the buttons stay in view; focusable so
           // the keyboard can scroll it.
-          <ul className="publish-approval-episodes" aria-label={t("publishApproval.episodes")} tabIndex={0}>
+          <ul
+            className="publish-approval-episodes"
+            aria-label={t(change ? "publishApproval.episodesChange" : "publishApproval.episodes")}
+            tabIndex={0}
+          >
             {episodes.map((episode) => (
               <li key={episode.node_id}>
                 <span>{episode.title}</span>

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Changed: when an agent makes several episodes private on Linetta Works, or
+  public again, you are asked once with the whole list instead of once per
+  episode. Episodes already in that state are left out.
+
 ## v1.31.1 - 2026-12-23
 
 - Changed: when an agent publishes several episodes to Linetta Works, you are

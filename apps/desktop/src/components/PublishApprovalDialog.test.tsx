@@ -129,6 +129,33 @@ describe("PublishApprovalDialog", () => {
     await waitFor(() => expect(rpc.answer).toHaveBeenCalledWith("a1", true));
   });
 
+  it.each([
+    ["private", "publishApproval.titleHideEpisodes:2", "publishApproval.hidden"],
+    ["public", "publishApproval.titleShowEpisodes:2", "publishApproval.shown"],
+  ] as const)("lists every episode a batch would make %s and asks once", async (visibility, title, effect) => {
+    render(<PublishApprovalDialog />);
+    announce([
+      request({
+        kind: "episode_visibility",
+        visibility,
+        node_id: undefined,
+        episode_title: undefined,
+        episodes: [
+          { node_id: "n1", title: "1화 문" },
+          { node_id: "n2", title: "2화 창" },
+        ],
+      }),
+    ]);
+    const dialog = screen.getByTestId("publish-approval");
+    expect(dialog).toHaveTextContent(title);
+    expect(dialog).toHaveTextContent(effect);
+    expect(screen.getByRole("list", { name: "publishApproval.episodesChange" })).toBeInTheDocument();
+    expect(screen.getAllByRole("listitem").map((row) => row.textContent)).toEqual(["1화 문", "2화 창"]);
+    fireEvent.click(screen.getByRole("button", { name: "publishApproval.approveChange" }));
+    await waitFor(() => expect(rpc.answer).toHaveBeenCalledTimes(1));
+    expect(rpc.answer).toHaveBeenCalledWith("a1", true);
+  });
+
   it("asks to make a private episode public again", () => {
     render(<PublishApprovalDialog />);
     announce([request({ kind: "episode_visibility", visibility: "public" })]);
