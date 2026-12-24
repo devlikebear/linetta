@@ -282,9 +282,14 @@ export function ProviderSection() {
   // announced today is usable before this list ever hears about it. Its own
   // failure is kept separate from `error` — see loadModels below. It is not
   // server state in the sense above: nothing in providers.list describes it,
-  // and it is fetched only when the writer asks.
+  // and it is fetched again whenever the provider or its credential changes.
   const [models, setModels] = useState<string[]>([]);
   const [modelsError, setModelsError] = useState<unknown>(null);
+  const [modelsLoading, setModelsLoading] = useState(false);
+  // The number of the newest list_models issued. A list that answers after the
+  // writer moved to another provider, or replaced the key it was asked with,
+  // is dropped.
+  const modelsSeqRef = useRef(0);
   // The background pass model's draft. Outside the reducer on purpose: it
   // plays no part in the connection test — the test talks to the turn's
   // model — so it has no business in the signature the badge settles on.
@@ -431,22 +436,55 @@ export function ProviderSection() {
       await refresh();
     });
 
-  // A model list belongs to the provider it was fetched for. Carrying
-  // Anthropic's list into an OpenAI-compatible screen would offer models that
-  // provider does not serve, so a provider change drops it — the writer asks
-  // for it again with the refresh button. Keyed on `active` alone: a
-  // background providers.list must not empty a datalist the writer just
-  // fetched.
-  useEffect(() => {
-    setModels([]);
-    setModelsError(null);
-  }, [active]);
-
   // What the rest of the pane reads off the active row. `baseUrl` and `model`
   // are the *stored* values, used for the blur no-op guards below and for the
   // consent sentence; what the writer sees is drafts.baseUrl / drafts.model.
   const consented = Boolean(current?.consented);
   const configured = Boolean(current?.configured);
+
+  const forgetModels = useCallback(() => {
+    modelsSeqRef.current += 1;
+    setModels([]);
+    setModelsError(null);
+    setModelsLoading(false);
+  }, []);
+
+  // list_models requires Configured() but not Consented() — a model name
+  // carries no manuscript text, so a writer can browse it before ticking the
+  // consent box. The refresh button gates on the same credential check.
+  //
+  // Not run through guard(): that raises `busy`, which disables the model
+  // field — and this runs on its own while the writer may be typing in it.
+  const loadModels = useCallback(async () => {
+    forgetModels();
+    const seq = modelsSeqRef.current;
+    setModelsLoading(true);
+    try {
+      const { models: rows } = await providersApi.listModels(active);
+      if (seq === modelsSeqRef.current) setModels(rows);
+    } catch (e) {
+      // A model list that will not load is an inconvenience, not a failure
+      // of the pane: the writer can still type a model name they already
+      // know. So this lands on its own line and never in `error`, which
+      // drives the section-level alert that would otherwise lock the pane.
+      if (seq === modelsSeqRef.current) setModelsError(e);
+    } finally {
+      if (seq === modelsSeqRef.current) setModelsLoading(false);
+    }
+  }, [active, forgetModels]);
+
+  // A model list belongs to the provider it was fetched for. Carrying
+  // Anthropic's list into an OpenAI-compatible screen would offer models that
+  // provider does not serve, so a provider change drops it and asks the new
+  // one. It is asked for here rather than left to the refresh button: a field
+  // that suggests nothing until a button is pressed reads as a provider with
+  // no models. Keyed on `active` and `configured` alone: a background
+  // providers.list must not empty a datalist the writer is choosing from.
+  useEffect(() => {
+    forgetModels();
+    if (configured && !isTrial(active)) void loadModels();
+  }, [active, configured, forgetModels, loadModels]);
+
   const baseUrl = current?.base_url ?? "";
   const model = current?.model ?? "";
   const passModel = current?.pass_model ?? "";
@@ -565,13 +603,8 @@ export function ProviderSection() {
   // A model list was fetched with a credential. Once that credential is gone
   // or replaced, the list on screen is a leftover from an account that may
   // not be the one the writer is now talking to — and after a clear there is
-  // no credential behind it at all. Dropping it costs one click of the
-  // refresh button to get back, and only when there is a key to get it with.
-  const forgetModels = () => {
-    setModels([]);
-    setModelsError(null);
-  };
-
+  // no credential behind it at all. So clearing a key drops the list, and
+  // replacing one asks again.
   const saveKey = () =>
     guard(async () => {
       await settingsApi.set({ providers: { [active]: { api_key: drafts.key.trim() } } });
@@ -582,6 +615,9 @@ export function ProviderSection() {
       // providers.list — that tells the test signature a credential changed.
       dispatch({ type: "credentialChanged" });
       await refresh();
+      // A first key flips `configured`, and the effect above asks. A replaced
+      // one does not.
+      if (configured) void loadModels();
     });
 
   // An empty string is not a no-op: the engine deletes the stored secret.
@@ -617,27 +653,10 @@ export function ProviderSection() {
     await saveInBackground(async () => {
       await settingsApi.set({ providers: { [active]: { base_url: next } } });
       await refresh();
+      // Another server, another list.
+      if (configured) void loadModels();
     });
   };
-
-  // list_models requires Configured() but not Consented() — a model name
-  // carries no manuscript text, so a writer can browse it before ticking the
-  // consent box. The refresh button gates on the same credential check.
-  const loadModels = () =>
-    guard(async () => {
-      setModelsError(null);
-      try {
-        const { models: rows } = await providersApi.listModels(active);
-        setModels(rows);
-      } catch (e) {
-        // A model list that will not load is an inconvenience, not a failure
-        // of the pane: the writer can still type a model name they already
-        // know. So this lands on its own line and never in `error`, which
-        // drives the section-level alert that would otherwise lock the pane.
-        setModelsError(e);
-        setModels([]);
-      }
-    });
 
   // An empty string is meaningful — "the provider's own default" — not a
   // skip. #91 chose that over shipping a model catalogue that ages the day
@@ -961,6 +980,9 @@ export function ProviderSection() {
           <input
             id="provider-model-input"
             list="provider-model-list"
+            // Off, or the webview offers names typed here before — for any
+            // provider — in a popup that looks just like the model list.
+            autoComplete="off"
             value={drafts.model}
             placeholder={t("settings.providers.model.default")}
             disabled={busy}
@@ -976,12 +998,18 @@ export function ProviderSection() {
           <button
             type="button"
             className="btn ghost sm"
-            disabled={busy || !current?.configured}
+            disabled={busy || modelsLoading || !configured}
             onClick={() => void loadModels()}
             data-testid="provider-model-refresh"
           >
             {t("settings.providers.model.refresh")}
           </button>
+          {modelsLoading ? (
+            <span className="sd" role="status" data-testid="provider-model-loading">
+              {" "}
+              {t("agentPanel.model.loading")}
+            </span>
+          ) : null}
           {modelsError ? (
             // Leads with what actually failed and what to do about it. The
             // reason sentence alone reads as a verdict on the credential — for
@@ -1000,6 +1028,7 @@ export function ProviderSection() {
           <input
             id="provider-pass-model-input"
             list="provider-model-list"
+            autoComplete="off"
             value={passDraft}
             placeholder={t("settings.providers.passModel.default")}
             disabled={busy}

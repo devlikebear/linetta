@@ -119,7 +119,7 @@ func TestModelBehaviorFor_UnknownModelIsBudgetMode(t *testing.T) {
 }
 
 func TestModelBehaviorFor_ThinkingCanBeDisabledExceptOnAlwaysThinkingModels(t *testing.T) {
-	for _, model := range []string{"claude-fable-5", "claude-mythos-5", "claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5"} {
+	for _, model := range []string{"claude-fable-5", "claude-mythos-5", "claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5", "claude-opus-5-6", "claude-sonnet-5-6"} {
 		behavior, _ := ModelBehaviorFor(model)
 		if behavior.CanDisableThinking {
 			t.Errorf("%s: CanDisableThinking = true, but this model rejects an explicit disable", model)

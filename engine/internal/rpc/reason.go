@@ -108,6 +108,10 @@ const (
 	// `claude update` itself failed: a permissions problem on the install,
 	// or no connection.
 	ReasonProviderCLIUpdateFailed = "provider_cli_update_failed"
+	// Antigravity's agy answered, but named none of the Google models Linetta
+	// offers through it. Its own code because the fix is updating agy, not
+	// signing in again or retrying.
+	ReasonProviderNoGoogleModels = "provider_no_google_models"
 	// The Linetta trial (docs/plans/trial): the Works account has used its
 	// tokens, or the site is not taking trial requests right now. Their own
 	// codes because the fix is the writer's own provider, not a retry.

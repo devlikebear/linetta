@@ -207,10 +207,12 @@ var modelBehaviors = map[string]ModelBehavior{
 	"claude-fable-5":  {ContextWindow: 1000000, MaxOutputTokens: 128000, Thinking: ThinkingModeAdaptive, CanDisableThinking: false},
 	"claude-mythos-5": {ContextWindow: 1000000, MaxOutputTokens: 128000, Thinking: ThinkingModeAdaptive, CanDisableThinking: false},
 	"claude-opus-5":   {ContextWindow: 1000000, MaxOutputTokens: 128000, Thinking: ThinkingModeAdaptive, CanDisableThinking: true},
-	// Opus 5.5 and Sonnet 5.5 refuse an explicit disable at every effort
+	// Opus and Sonnet 5.5 and 5.6 refuse an explicit disable at every effort
 	// level (Sonnet 5.5's only off switch, "between_tools", is not something
 	// this client sends), so they need rows of their own over their
 	// families'.
+	"claude-opus-5-6":   {ContextWindow: 1000000, MaxOutputTokens: 128000, Thinking: ThinkingModeAdaptive, CanDisableThinking: false},
+	"claude-sonnet-5-6": {ContextWindow: 1000000, MaxOutputTokens: 128000, Thinking: ThinkingModeAdaptive, CanDisableThinking: false},
 	"claude-opus-5-5":   {ContextWindow: 1000000, MaxOutputTokens: 128000, Thinking: ThinkingModeAdaptive, CanDisableThinking: false},
 	"claude-sonnet-5-5": {ContextWindow: 1000000, MaxOutputTokens: 128000, Thinking: ThinkingModeAdaptive, CanDisableThinking: false},
 	// Haiku 5.5 accepts a disable only at effort high or below, like Opus 5.
@@ -267,17 +269,21 @@ func MaxOutputTokens(model string) int {
 // when nothing fresher is available. The aliases come first: the local CLI maps
 // them to its current model, so they never go stale. The full ids let a tier
 // pin an exact model (`claude --model claude-opus-5-5`). The CLI has no command
-// that lists models, so this list is the last fallback behind the live
-// Anthropic Models API and the CLI's own cache; update it here, in one place.
+// that lists models, so this list stands in where the live Anthropic Models API
+// and the CLI's own caches have nothing; update it here, in one place.
 var ClaudeCodeCLIModels = []string{
 	"opus",
 	"sonnet",
 	"haiku",
+	"fable",
+	"claude-opus-5-6",
 	"claude-opus-5-5",
 	"claude-opus-5",
+	"claude-sonnet-5-6",
 	"claude-sonnet-5-5",
 	"claude-sonnet-5",
 	"claude-haiku-5-5",
+	"claude-fable-5-2",
 	"claude-fable-5-1",
 	"claude-fable-5",
 }

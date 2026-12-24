@@ -217,6 +217,15 @@ func TestAntigravity_offersGoogleModelsOnly(t *testing.T) {
 		t.Errorf("models = %v, want %v", models, want)
 	}
 
+	// None of Google's models is a reason, not an empty list — even with a
+	// model already picked, which would otherwise be the whole list.
+	for _, ids := range [][]string{nil, {"claude-opus-5-5-high", "claude-sonnet-5-5-low"}} {
+		listAntigravityModels = func(context.Context) ([]string, error) { return ids, nil }
+		if _, err := src.ListModels(context.Background(), settings.ProviderAntigravity); reasonOf(t, err) != rpc.ReasonProviderNoGoogleModels {
+			t.Errorf("list %v: %v", ids, err)
+		}
+	}
+
 	listAntigravityModels = func(context.Context) ([]string, error) {
 		return nil, errors.New("agy models: exit status 1: Authentication required")
 	}

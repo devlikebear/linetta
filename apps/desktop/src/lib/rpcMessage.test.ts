@@ -107,6 +107,7 @@ describe("rpcErrorMessage", () => {
       "provider_model_unsupported",
       "provider_cli_outdated",
       "provider_cli_update_failed",
+      "provider_no_google_models",
       "provider_trial_exhausted",
       "provider_trial_paused",
     ]) {

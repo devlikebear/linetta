@@ -9,7 +9,7 @@ import (
 
 func TestClaudeCodeCLIModelCatalogIsACopy(t *testing.T) {
 	got := ClaudeCodeCLIModelCatalog()
-	if !slices.Contains(got, "sonnet") || !slices.Contains(got, "claude-opus-5-5") {
+	if !slices.Contains(got, "sonnet") || !slices.Contains(got, "claude-opus-5-6") {
 		t.Fatalf("catalog: %v", got)
 	}
 	got[0] = "changed"
@@ -25,6 +25,18 @@ func TestParseClaudeCodeCLIModelCache(t *testing.T) {
 	}
 	for _, bad := range []string{"", "{", `{"additionalModelOptionsCache":"x"}`, `{}`} {
 		if got := parseClaudeCodeCLIModelCache([]byte(bad)); len(got) != 0 {
+			t.Fatalf("%q => %v", bad, got)
+		}
+	}
+}
+
+func TestParseClaudeCodeCLIPricedModels(t *testing.T) {
+	got := parseClaudeCodeCLIPricedModels([]byte(`{"additionalModelOptionsCache":[],"additionalModelCostsCache":{"claude-opus-5-5":{"inputTokens":4},"claude-opus-5-6":{},"claude-fable-5-2":{},"claude-fable-5-2[1m]":{},"other":{}}}`))
+	if want := []string{"claude-opus-5-6", "claude-opus-5-5", "claude-fable-5-2"}; !slices.Equal(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	for _, bad := range []string{"", "{", `{"additionalModelCostsCache":[]}`, `{}`} {
+		if got := parseClaudeCodeCLIPricedModels([]byte(bad)); len(got) != 0 {
 			t.Fatalf("%q => %v", bad, got)
 		}
 	}

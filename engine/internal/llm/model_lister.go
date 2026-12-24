@@ -260,12 +260,20 @@ func resolveOpenAICodexModelsURL(baseURL string) string {
 //	0.153.4  -> 200, 5 models, no gpt-6.1-sol / gpt-6-sol / gpt-6-luna
 //	0.160.0  -> 200, 8 models, gpt-6.1-sol first
 //
-// And Linetta, which linked tars as a library, never had a build version set
-// there, so every call sent "dev" and got the 400. So the value must
-// be a real Codex CLI version, and a recent one: whichever CLI release was
-// last verified to list everything. Bump it when a new model the backend
-// serves to a newer CLI fails to appear here.
-const openAICodexClientVersion = "0.160.0"
+// And on 2026-12-24, after gpt-6.2 and gpt-6.3:
+//
+//	0.160.0  -> 200, 6 models, gpt-6.1-terra first, no gpt-6.2-* / gpt-6.3-astra
+//	0.170.0  -> 200, 9 models, gpt-6.3-astra first
+//	0.180.0  -> 200, same 9 (the Codex release current that day)
+//	1.0.0    -> 200, same 9
+//
+// Naming the CLI release last verified went stale with every model launch:
+// new models were missing here until somebody bumped it. 1.0.0 is above every
+// 0.x release and has answered with the full list each time it was measured,
+// so it does not age while the CLI stays on 0.x. If a model the CLI shows is
+// missing here again, measure again; the value has to be a version the
+// backend parses ("dev" is the 400 above).
+const openAICodexClientVersion = "1.0.0"
 
 // appendClientVersionQuery adds the client_version query the backend
 // requires (ModelsClient::append_client_version_query in codex-rs). A blank
