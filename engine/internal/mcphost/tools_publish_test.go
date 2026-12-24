@@ -27,7 +27,8 @@ type fakePublisher struct {
 	result    publish.PublishResult
 	err       error
 	published []string
-	// failNode makes PublishEpisode refuse that one node with err.
+	// failNode makes PublishEpisode refuse that one node with err, and
+	// SetEpisodeVisibility with visibilityErr.
 	failNode  string
 	upserts   []publish.UpsertInput
 	work      publish.WorkView
@@ -44,6 +45,13 @@ type fakePublisher struct {
 }
 
 func (f *fakePublisher) SetEpisodeVisibility(_ context.Context, _, nodeID, visibility string) (publish.EpisodeView, error) {
+	if f.failNode != "" {
+		if nodeID == f.failNode {
+			return publish.EpisodeView{}, f.visibilityErr
+		}
+		f.visibility = append(f.visibility, nodeID+"="+visibility)
+		return publish.EpisodeView{NodeID: nodeID, State: visibility}, nil
+	}
 	f.visibility = append(f.visibility, nodeID+"="+visibility)
 	return f.visibilityOut, f.visibilityErr
 }
@@ -751,12 +759,108 @@ func TestSetEpisodeVisibility_hidesTheEpisodeASceneBelongsTo(t *testing.T) {
 	if got.Kind != publish.ApprovalEpisodeVisibility || got.Visibility != "private" || got.NodeID != ep.NodeID || got.ProjectID != f.projectID {
 		t.Fatalf("request = %+v", got)
 	}
-	var out publishedEpisode
-	if err := json.Unmarshal([]byte(toolText(res)), &out); err != nil || out.State != publish.EpisodePrivate {
+	var out episodeVisibilityOutput
+	if err := json.Unmarshal([]byte(toolText(res)), &out); err != nil || len(out.Episodes) != 1 || out.Episodes[0].State != publish.EpisodePrivate {
 		t.Fatalf("out = %+v, %v", out, err)
 	}
 	if len(f.changed) != 1 || f.changed[0].Tool != "linetta_set_episode_visibility" {
 		t.Fatalf("changed = %+v", f.changed)
+	}
+}
+
+// putOnSite marks every id as an episode on the site with that remote status.
+func (f *publishFixture) putOnSite(ids []string, status string) {
+	f.pub.status.Episodes = nil
+	for i, id := range ids {
+		f.pub.status.Episodes = append(f.pub.status.Episodes, publish.EpisodeView{
+			NodeID: id, Title: fmt.Sprintf("%d화", i+1), Number: i + 1, State: status, RemoteStatus: status,
+		})
+	}
+}
+
+func TestSetEpisodeVisibility_asksOnceForSeveralAndLeavesOutThoseAlreadyThere(t *testing.T) {
+	f := newPublishFixture(t)
+	ids := f.addEpisodes(t, 3)
+	f.pub.failNode = "none"
+	f.putOnSite(ids, publish.RemotePublic)
+	f.pub.status.Episodes[1].RemoteStatus = publish.VisibilityPrivate
+	cs := connectedServer(t, f.deps, settings.MCPModeFull, AllToolGroups())
+	// Out of order, one twice, one already private, one only on the site.
+	res := callPublishTool(t, cs, "linetta_set_episode_visibility", map[string]any{
+		"project_id": f.projectID, "node_ids": []string{"site-ep", ids[3], ids[0], ids[1], ids[3]}, "visibility": "private"})
+	if res.IsError {
+		t.Fatalf("tool error: %s", toolText(res))
+	}
+	if len(f.approver.asked) != 1 {
+		t.Fatalf("asked %d times, want once: %+v", len(f.approver.asked), f.approver.asked)
+	}
+	asked := f.approver.asked[0]
+	want := []publish.ApprovalEpisode{{NodeID: ids[0], Title: "1화"}, {NodeID: ids[3], Title: "4화"}, {NodeID: "site-ep", Title: "3"}}
+	if asked.Kind != publish.ApprovalEpisodeVisibility || asked.Visibility != "private" || asked.NodeID != "" || !slices.Equal(asked.Episodes, want) {
+		t.Fatalf("request = %+v", asked)
+	}
+	if !slices.Equal(f.pub.visibility, []string{ids[0] + "=private", ids[3] + "=private", "site-ep=private"}) {
+		t.Fatalf("visibility calls = %v", f.pub.visibility)
+	}
+	var out episodeVisibilityOutput
+	if err := json.Unmarshal([]byte(toolText(res)), &out); err != nil || len(out.Episodes) != 4 {
+		t.Fatalf("out = %+v, %v", out, err)
+	}
+	if len(f.changed) != 1 || !slices.Equal(f.changed[0].NodeIDs, []string{ids[0], ids[3], "site-ep"}) {
+		t.Fatalf("changed = %+v", f.changed)
+	}
+}
+
+func TestSetEpisodeVisibility_stopsAtTheFirstFailureAndSaysWhatChanged(t *testing.T) {
+	f := newPublishFixture(t)
+	ids := f.addEpisodes(t, 2)
+	f.putOnSite(ids, publish.RemotePublic)
+	f.pub.failNode = ids[1]
+	f.pub.visibilityErr = &rpc.ReasonError{Reason: rpc.ReasonPublishUnreachable}
+	cs := connectedServer(t, f.deps, settings.MCPModeFull, AllToolGroups())
+	res := callPublishTool(t, cs, "linetta_set_episode_visibility", map[string]any{"node_ids": ids, "visibility": "private"})
+	text := toolText(res)
+	if !res.IsError || !strings.Contains(text, "1 of 3 episodes were made private") || strings.Contains(text, "published") ||
+		!strings.Contains(text, ids[1]) || !strings.Contains(text, ids[2]) {
+		t.Fatalf("result = %v %q", res.IsError, text)
+	}
+	if !slices.Equal(f.pub.visibility, []string{ids[0] + "=private"}) {
+		t.Fatalf("visibility calls = %v", f.pub.visibility)
+	}
+	if len(f.changed) != 1 || !slices.Equal(f.changed[0].NodeIDs, ids[:1]) {
+		t.Fatalf("changed = %+v, want the hidden one announced", f.changed)
+	}
+}
+
+func TestSetEpisodeVisibility_doesNotAskAboutABatchThatCannotChange(t *testing.T) {
+	f := newPublishFixture(t)
+	ids := f.addEpisodes(t, 1)
+	f.putOnSite(ids[:1], publish.RemotePublic)
+	cs := connectedServer(t, f.deps, settings.MCPModeFull, AllToolGroups())
+	for want, nodes := range map[string][]string{
+		ids[1] + " is not on":  ids,
+		"different works":      {ids[0], f.otherNode},
+		"node_ids is required": {},
+	} {
+		res := callPublishTool(t, cs, "linetta_set_episode_visibility", map[string]any{"node_ids": nodes, "visibility": "private"})
+		if !res.IsError || !strings.Contains(toolText(res), want) {
+			t.Errorf("%v: result = %v %q, want %q", nodes, res.IsError, toolText(res), want)
+		}
+	}
+	if len(f.approver.asked) != 0 || f.sentAnything() {
+		t.Fatalf("asked %+v, sent %v", f.approver.asked, f.pub.visibility)
+	}
+}
+
+func TestSetEpisodeVisibility_aDeclinedBatchChangesNothing(t *testing.T) {
+	f := newPublishFixture(t)
+	ids := f.addEpisodes(t, 2)
+	f.putOnSite(ids, publish.RemotePublic)
+	f.approver.err = publish.ErrApprovalDenied
+	cs := connectedServer(t, f.deps, settings.MCPModeFull, AllToolGroups())
+	res := callPublishTool(t, cs, "linetta_set_episode_visibility", map[string]any{"node_ids": ids, "visibility": "private"})
+	if !res.IsError || len(f.approver.asked) != 1 || f.sentAnything() || len(f.changed) != 0 {
+		t.Fatalf("result %q, asked %d, sent %v", toolText(res), len(f.approver.asked), f.pub.visibility)
 	}
 }
 
