@@ -164,10 +164,14 @@ var providerCapabilities = map[string]map[Capability]bool{
 	// CLI-backed providers run their own tool loop against their own
 	// permission policy. Linetta observes what they executed; it does not
 	// supply schemas or execute calls, so CapToolCalling is false.
+	//
+	// claude-code-cli: images travel only over the control protocol, so a
+	// call without a permission handler refuses them.
 	"claude-code-cli": {
 		CapStreaming:           true,
 		CapCacheUsageReporting: true,
 		CapSessionResume:       true,
+		CapMultimodalInput:     true,
 	},
 	// codex-cli: --output-schema takes a file, which this provider does not
 	// write, so a JSON schema response is not declared.

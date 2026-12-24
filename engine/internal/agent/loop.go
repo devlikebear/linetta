@@ -8,7 +8,6 @@ import (
 	"runtime/debug"
 	"slices"
 	"strings"
-	"sync/atomic"
 
 	"github.com/devlikebear/linetta/engine/internal/agentmemory"
 	"github.com/devlikebear/linetta/engine/internal/agentskills"
@@ -91,7 +90,7 @@ func (s *Service) Run(ctx context.Context, req RunRequest) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if len(images) > 0 && provider.IsSelfExecuting(resolved.ID) {
+	if len(images) > 0 && !provider.AcceptsImages(resolved.ID) {
 		return "", errImagesUnsupported
 	}
 	// The two tool-budget switches (#99) are read ONCE, here, and the same
@@ -303,8 +302,6 @@ type loopState struct {
 	revised *[]string
 	// reviews is what this turn has had reviewed inline.
 	reviews *turnReviews
-	// passCalls, when set, counts the tool calls a pass runs.
-	passCalls *atomic.Int32
 	// changed collects the ledger entries this turn changed in a way the prose
 	// may not agree with, for the same reason.
 	changed *[]string

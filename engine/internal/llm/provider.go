@@ -379,6 +379,9 @@ type ClaudeCodeMCPServer struct {
 	Env       map[string]string
 	URL       string
 	Headers   map[string]string
+	// Timeout is how long the CLI waits for one call to this server's tools;
+	// zero leaves the CLI's own limit.
+	Timeout time.Duration
 }
 
 // ChatResponse is one completed turn.

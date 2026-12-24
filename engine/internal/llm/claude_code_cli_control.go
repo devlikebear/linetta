@@ -67,7 +67,7 @@ var claudeCodeControlArgs = []string{"--input-format", "stream-json", "--permiss
 // runControlOnce runs one turn over the control protocol: initialize, send
 // the prompt, answer the CLI's control requests while parsing the stream, and
 // close stdin once the turn's result arrives so the CLI exits.
-func (c *ClaudeCodeCLIClient) runControlOnce(ctx context.Context, args []string, dir string, env []string, clock *claudeCodeTurnClock, opts ChatOptions, prompt string) (ChatResponse, error) {
+func (c *ClaudeCodeCLIClient) runControlOnce(ctx context.Context, args []string, dir string, env []string, clock *claudeCodeTurnClock, opts ChatOptions, prompt string, images []map[string]any) (ChatResponse, error) {
 	cmd := exec.CommandContext(ctx, c.cliPath, args...)
 	cmd.Dir = dir
 	// Asks for session_state_changed frames, the SDKs' signal that a run is
@@ -103,7 +103,7 @@ func (c *ClaudeCodeCLIClient) runControlOnce(ctx context.Context, args []string,
 			started <- fmt.Errorf("initialize: %w", err)
 			return
 		}
-		if err := conn.WriteUserMessage(prompt); err != nil {
+		if err := conn.WriteUserMessage(prompt, images...); err != nil {
 			endInput()
 			started <- err
 			return

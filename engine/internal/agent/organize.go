@@ -74,7 +74,7 @@ func (s *Service) StartOrganize(ctx context.Context, req OrganizeRequest, done f
 		outcome := s.runPass(ctx, st, "organize", []llm.ChatMessage{
 			{Role: "system", Content: organizeSystemPrompt},
 			{Role: "user", Content: organizeRequest(req)},
-		}, organizeTools, organizeCallsPerScene*len(req.Scenes)+2)
+		}, organizeTools, newPassBudget(organizeCallsPerScene*len(req.Scenes)+2, 0))
 		if done != nil {
 			done(context.WithoutCancel(ctx), outcome)
 		}

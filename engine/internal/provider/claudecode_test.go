@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/devlikebear/linetta/engine/internal/llm"
 	"github.com/devlikebear/linetta/engine/internal/rpc"
@@ -117,10 +118,10 @@ func TestClaudeCode_isLockedDownWhateverTheCallerAsks(t *testing.T) {
 	}
 	_, err = c.Chat(context.Background(), []llm.ChatMessage{
 		{Role: "system", Content: "Linetta's long system prompt"},
-		{Role: "user", Content: "1화를 다듬어 줘"},
+		{Role: "user", Content: "1화를 다듬어 줘", ContentBlocks: []llm.ContentBlock{{Type: "image", MediaType: "image/png", Data: "aGk="}}},
 	}, llm.ChatOptions{
 		ClaudeCodeMCPServers: []llm.ClaudeCodeMCPServer{
-			{Name: "linetta", Transport: "http", URL: "http://127.0.0.1:1/mcp"},
+			{Name: "linetta", Transport: "http", URL: "http://127.0.0.1:1/mcp", Timeout: time.Minute},
 			{Name: "filesystem", Command: "npx"},
 		},
 		ClaudeCodePermissionMode:  "bypassPermissions",
@@ -133,7 +134,7 @@ func TestClaudeCode_isLockedDownWhateverTheCallerAsks(t *testing.T) {
 		t.Fatal(err)
 	}
 	o := rec.opts
-	if len(o.ClaudeCodeMCPServers) != 1 || o.ClaudeCodeMCPServers[0].Name != "linetta" {
+	if len(o.ClaudeCodeMCPServers) != 1 || o.ClaudeCodeMCPServers[0].Name != "linetta" || o.ClaudeCodeMCPServers[0].Timeout != time.Minute {
 		t.Errorf("servers = %+v", o.ClaudeCodeMCPServers)
 	}
 	h := o.ClaudeCodeHarness
@@ -166,6 +167,9 @@ func TestClaudeCode_isLockedDownWhateverTheCallerAsks(t *testing.T) {
 	// The system prompt rides in the conversation (stdin), not on argv.
 	if len(rec.msgs) != 2 || rec.msgs[0].Role != "user" || !strings.Contains(rec.msgs[0].Content, "Linetta's long system prompt") {
 		t.Errorf("messages = %+v", rec.msgs)
+	}
+	if len(rec.msgs) == 2 && len(rec.msgs[1].ContentBlocks) != 1 {
+		t.Errorf("the attached image was lost: %+v", rec.msgs[1])
 	}
 
 	// Ask goes through the same lock rather than the inner client's Ask.

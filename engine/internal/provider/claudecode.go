@@ -72,6 +72,10 @@ func IsSelfExecuting(id string) bool {
 	return id == settings.ProviderClaudeCode || id == settings.ProviderAntigravity
 }
 
+// AcceptsImages reports whether a provider can be sent the pictures attached to
+// a message. Antigravity's prompt is text alone.
+func AcceptsImages(id string) bool { return id != settings.ProviderAntigravity }
+
 // cliDetector caches where the binary is. providers.list resolves every
 // provider on every call, and a detection can start a login shell — so a
 // found path is kept, and a miss is retried at most every cliRedetectAfter so

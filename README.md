@@ -165,7 +165,7 @@ To show the agent a picture, attach up to four PNG, JPEG, WebP, or GIF images
 to a message with the button beside the input box, by pasting, or by dropping
 them on it. Each can be up to 5 MB, and large photos are scaled down before
 sending. The images go to the model with that message only; the conversation
-history keeps a note of how many there were, not the pictures. The Claude Code
+history keeps a note of how many there were, not the pictures. The Antigravity
 provider takes text only and says so. Ask the agent to keep an attached image
 as a character's reference and it saves it to that character's visual sheet.
 

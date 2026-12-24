@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Added: you can attach images to an agent message on the Claude Code provider.
+  It used to refuse them. Antigravity still takes text only.
+- Fixed: the independent episode review often failed with "timed out" within a
+  minute. It had not timed out: it had used all its tool calls looking things
+  up and was stopped before it could report. It may now look up twice as much,
+  and reporting no longer counts against that. If it does run out, the status
+  line says so instead of blaming the time.
+- Fixed: on Claude Code, an agent tool that took over a minute was cut off and
+  its result lost, although the tool went on running. This hit reviews of
+  several scenes and publishing while it waited for your approval.
 - Fixed: model lists were missing the newest models. ChatGPT (Codex) now lists
   GPT-6.2 and GPT-6.3, and Claude Code lists Opus 5.6, Sonnet 5.6 and Fable
   5.2. Both also pick up later models without waiting for a Linetta update in

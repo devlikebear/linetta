@@ -189,6 +189,52 @@ func assertControlArgs(t *testing.T, dir string) {
 	}
 }
 
+func TestClaudeCodeCLIChat_SendsImagesOverTheControlProtocol(t *testing.T) {
+	client, dir := newControlStubClient(t, okInitReply)
+	messages := []ChatMessage{
+		{Role: "user", Content: "what is this", ContentBlocks: []ContentBlock{
+			{Type: "text", Text: "what is this"},
+			{Type: "image", MediaType: "image/png", Data: "aGVsbG8="},
+		}},
+	}
+	allow := func(context.Context, ClaudeCodePermissionRequest) (ClaudeCodePermissionDecision, error) {
+		return ClaudeCodePermissionDecision{Allow: true}, nil
+	}
+	if _, err := client.Chat(context.Background(), messages, ChatOptions{ClaudeCodePermissionHandler: allow}); err != nil {
+		t.Fatalf("chat: %v", err)
+	}
+	content, _ := readJSONFile(t, filepath.Join(dir, "user.json"))["message"].(map[string]any)["content"].([]any)
+	if len(content) != 2 {
+		t.Fatalf("content = %v, want the text and the image", content)
+	}
+	text, image := content[0].(map[string]any), content[1].(map[string]any)
+	if text["type"] != "text" || !strings.Contains(text["text"].(string), "what is this") {
+		t.Fatalf("text block = %v", text)
+	}
+	source, _ := image["source"].(map[string]any)
+	if image["type"] != "image" || source["type"] != "base64" || source["media_type"] != "image/png" || source["data"] != "aGVsbG8=" {
+		t.Fatalf("image block = %v", image)
+	}
+
+	// A print-mode call has nowhere to put it, and says so.
+	if _, err := client.Chat(context.Background(), messages, ChatOptions{}); err == nil || !strings.Contains(err.Error(), "images need") {
+		t.Fatalf("print mode err = %v", err)
+	}
+}
+
+func TestClaudeCodeImages_aResumedSessionGetsOnlyTheLatestTurns(t *testing.T) {
+	image := func(data string) []ContentBlock {
+		return []ContentBlock{{Type: "image", MediaType: "image/png", Data: data}}
+	}
+	messages := []ChatMessage{{Role: "user", ContentBlocks: image("a")}, {Role: "assistant"}, {Role: "user", ContentBlocks: image("b")}}
+	if got := claudeCodeImages(messages, false); len(got) != 2 {
+		t.Fatalf("fresh = %v", got)
+	}
+	if got := claudeCodeImages(messages, true); len(got) != 1 || got[0]["source"].(map[string]any)["data"] != "b" {
+		t.Fatalf("resumed = %v", got)
+	}
+}
+
 func TestClaudeCodeCLIChat_PermissionHandlerDenies(t *testing.T) {
 	client, dir := newControlStubClient(t, okInitReply)
 
