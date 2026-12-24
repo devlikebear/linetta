@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Fixed: model lists were missing the newest models. ChatGPT (Codex) now lists
+  GPT-6.2 and GPT-6.3, and Claude Code lists Opus 5.6, Sonnet 5.6 and Fable
+  5.2. Both also pick up later models without waiting for a Linetta update in
+  most cases. If you left the Codex model on the provider default, it follows
+  the first model your account lists, which is now a newer one.
+- Fixed: Settings → AI models loads the model list by itself when you choose a
+  provider. It used to stay empty until you pressed Refresh, and the field
+  suggested names you had typed for other providers instead.
+- Fixed: when the `agy` CLI lists no Google models, Linetta says so and suggests
+  updating it instead of showing an empty Antigravity model list.
 - Changed: when an agent makes several episodes private on Linetta Works, or
   public again, you are asked once with the whole list instead of once per
   episode. Episodes already in that state are left out.

@@ -414,6 +414,69 @@ describe("ProviderSection", () => {
     expect(refreshButton).toBeEnabled();
   });
 
+  it("loads the model list by itself once the provider is configured", async () => {
+    activeId = "anthropic";
+    rowExtras = { anthropic: { configured: true } };
+    rpc.providersListModels.mockImplementation(() =>
+      Promise.resolve({ models: ["claude-opus", "claude-haiku"] }),
+    );
+    render(<ProviderSection />);
+
+    await waitFor(() =>
+      expect(document.getElementById("provider-model-list")?.querySelectorAll("option")).toHaveLength(2),
+    );
+    expect(rpc.providersListModels).toHaveBeenCalledTimes(1);
+    expect(rpc.providersListModels).toHaveBeenCalledWith("anthropic");
+    // The webview's own history of typed names must not pose as the list.
+    expect(screen.getByTestId("provider-model-input")).toHaveAttribute("autocomplete", "off");
+    expect(screen.getByTestId("provider-pass-model-input")).toHaveAttribute("autocomplete", "off");
+  });
+
+  it("does not ask an unconfigured provider for models", async () => {
+    activeId = "anthropic";
+    render(<ProviderSection />);
+    await screen.findByTestId("provider-model-refresh");
+    await flush();
+    expect(rpc.providersListModels).not.toHaveBeenCalled();
+  });
+
+  it("drops a model list that answers after the provider changed", async () => {
+    activeId = "anthropic";
+    rowExtras = { anthropic: { configured: true }, "gemini-native": { configured: true } };
+    let answerAnthropic: (v: { models: string[] }) => void = () => {};
+    rpc.providersListModels.mockImplementation((id: string) =>
+      id === "anthropic"
+        ? new Promise((resolve) => {
+            answerAnthropic = resolve;
+          })
+        : Promise.resolve({ models: ["gemini-x"] }),
+    );
+    render(<ProviderSection />);
+    // The field stays usable while the list is on its way.
+    await screen.findByTestId("provider-model-loading");
+    expect(screen.getByTestId("provider-model-input")).toBeEnabled();
+
+    await userEvent.click(screen.getByTestId("provider-choice-gemini-native"));
+    const options = () =>
+      [...(document.getElementById("provider-model-list")?.querySelectorAll("option") ?? [])].map((o) => o.value);
+    await waitFor(() => expect(options()).toEqual(["gemini-x"]));
+
+    answerAnthropic({ models: ["claude-opus"] });
+    await flush();
+    expect(options()).toEqual(["gemini-x"]);
+  });
+
+  it("asks again when a stored key is replaced", async () => {
+    activeId = "anthropic";
+    rowExtras = { anthropic: { configured: true } };
+    render(<ProviderSection />);
+    await waitFor(() => expect(rpc.providersListModels).toHaveBeenCalledTimes(1));
+
+    await userEvent.type(screen.getByTestId("provider-key-input"), "sk-new");
+    await userEvent.click(screen.getByTestId("provider-key-save"));
+    await waitFor(() => expect(rpc.providersListModels).toHaveBeenCalledTimes(2));
+  });
+
   it("populates the model datalist on refresh", async () => {
     activeId = "anthropic";
     rowExtras = { anthropic: { configured: true } };

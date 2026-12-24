@@ -3,12 +3,14 @@ package provider
 import (
 	"context"
 	"crypto/rand"
+	"fmt"
 	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/devlikebear/linetta/engine/internal/clidetect"
 	"github.com/devlikebear/linetta/engine/internal/llm"
+	"github.com/devlikebear/linetta/engine/internal/rpc"
 )
 
 // The Antigravity CLI provider ("antigravity"). Like claude-code, Linetta runs
@@ -87,7 +89,9 @@ func (s *Source) WithAntigravityDetector(detect func(context.Context) string) *S
 
 // antigravityModels is what providers.list_models offers for agy: its own list,
 // Google's models only, with the writer's current pick kept so it never drops
-// out.
+// out. A list with none of Google's models is an error rather than an empty
+// list, which would say nothing: old releases of agy (1.1.18, on 2026-12-24)
+// are served Anthropic's models alone, and updating agy is what fixes it.
 func (s *Source) antigravityModels(ctx context.Context, r Resolved) ([]string, error) {
 	pointLLMAt(antigravityCLIPathEnv, r.CLIPath)
 	ids, err := listAntigravityModels(ctx)
@@ -98,6 +102,12 @@ func (s *Source) antigravityModels(ctx context.Context, r Resolved) ([]string, e
 	for _, id := range ids {
 		if strings.HasPrefix(id, antigravityModelPrefix) {
 			out = append(out, id)
+		}
+	}
+	if len(out) == 0 {
+		return nil, &rpc.ReasonError{
+			Reason: rpc.ReasonProviderNoGoogleModels,
+			Err:    fmt.Errorf("%s: agy models listed no Google model (got %q)", r.ID, ids),
 		}
 	}
 	if current := strings.TrimSpace(r.Model); current != "" && !slices.Contains(out, current) {

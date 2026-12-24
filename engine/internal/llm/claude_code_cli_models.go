@@ -14,8 +14,8 @@ import (
 // The claude CLI has no command that lists models, so a picker for
 // claude-code-cli has to assemble one. These are the pieces, for any
 // caller that drives the CLI through this package: the
-// built-in catalog, the options the CLI itself cached, a filter for a live
-// Anthropic Models API list, and the merge that orders them.
+// built-in catalog, the options and the price table the CLI itself cached, a
+// filter for a live Anthropic Models API list, and the merge that orders them.
 
 // maxClaudeCodeCLIConfigBytes bounds how much of ~/.claude.json is read; the
 // file only grows with usage history, and the model cache sits in it as plain
@@ -37,6 +37,21 @@ func ClaudeCodeCLIModelCatalog() []string {
 // the file (it also holds OAuth account data). A missing, oversized or
 // malformed file yields nil.
 func ReadClaudeCodeCLIModelCache() []string {
+	return parseClaudeCodeCLIModelCache(readClaudeCodeCLIConfig())
+}
+
+// ReadClaudeCodeCLIPricedModels returns the claude- ids in the price table the
+// CLI cached in the same file (the keys of `additionalModelCostsCache`). The
+// CLI refreshes it from the server, so it names a new model before the
+// built-in catalog does, and it is filled on accounts whose option cache is
+// empty. Within a tier the newest id comes first.
+func ReadClaudeCodeCLIPricedModels() []string {
+	return parseClaudeCodeCLIPricedModels(readClaudeCodeCLIConfig())
+}
+
+// readClaudeCodeCLIConfig returns the CLI's config file, or nil when it is
+// missing or oversized.
+func readClaudeCodeCLIConfig() []byte {
 	dir := strings.TrimSpace(os.Getenv("CLAUDE_CONFIG_DIR"))
 	if dir == "" {
 		home, err := os.UserHomeDir()
@@ -54,7 +69,31 @@ func ReadClaudeCodeCLIModelCache() []string {
 	if err != nil || len(data) > maxClaudeCodeCLIConfigBytes {
 		return nil
 	}
-	return parseClaudeCodeCLIModelCache(data)
+	return data
+}
+
+func parseClaudeCodeCLIPricedModels(data []byte) []string {
+	var doc struct {
+		Costs map[string]json.RawMessage `json:"additionalModelCostsCache"`
+	}
+	if json.Unmarshal(data, &doc) != nil {
+		return nil
+	}
+	ids := make([]string, 0, len(doc.Costs))
+	for id := range doc.Costs {
+		ids = append(ids, bareClaudeModelID(id))
+	}
+	// A JSON object has no order to keep, and a map's changes between calls.
+	slices.Sort(ids)
+	slices.Reverse(ids)
+	return ClaudeModelIDs(slices.Compact(ids))
+}
+
+// bareClaudeModelID drops the suffix that selects a context window
+// ("claude-fable-5-1[1m]"): the bare id is what the picker should hold.
+func bareClaudeModelID(id string) string {
+	id, _, _ = strings.Cut(id, "[")
+	return strings.TrimSpace(id)
 }
 
 func parseClaudeCodeCLIModelCache(data []byte) []string {
@@ -68,13 +107,7 @@ func parseClaudeCodeCLIModelCache(data []byte) []string {
 	}
 	var out []string
 	for _, o := range doc.Options {
-		v := strings.TrimSpace(o.Value)
-		// "claude-fable-5-1[1m]": the suffix selects a context window; the
-		// bare id is what the picker should hold.
-		if i := strings.Index(v, "["); i >= 0 {
-			v = strings.TrimSpace(v[:i])
-		}
-		if v != "" {
+		if v := bareClaudeModelID(o.Value); v != "" {
 			out = append(out, v)
 		}
 	}
