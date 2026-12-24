@@ -105,11 +105,19 @@ func (c *Conn) Request(ctx context.Context, request any) (json.RawMessage, error
 	}
 }
 
-// WriteUserMessage sends one user turn.
-func (c *Conn) WriteUserMessage(text string) error {
+// WriteUserMessage sends one user turn: text, and any image blocks after it.
+func (c *Conn) WriteUserMessage(text string, images ...map[string]any) error {
+	var content any = text
+	if len(images) > 0 {
+		blocks := []any{map[string]any{"type": "text", "text": text}}
+		for _, image := range images {
+			blocks = append(blocks, image)
+		}
+		content = blocks
+	}
 	return c.write(map[string]any{
 		"type":               "user",
-		"message":            map[string]any{"role": "user", "content": text},
+		"message":            map[string]any{"role": "user", "content": content},
 		"parent_tool_use_id": nil,
 	})
 }

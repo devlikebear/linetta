@@ -145,6 +145,14 @@ type toolCaller interface {
 	call(name string, arguments json.RawMessage) *mcp.CallToolResult
 }
 
+// cliToolTimeout is how long Claude Code waits for one bridge call. Left to
+// itself it gives up on a remote MCP call after 60 seconds (measured on
+// 2.1.357) and tells the model it timed out, while the tool runs on unheard: a
+// review of three scenes, a publish waiting on the writer's approval. It covers
+// the longest wait a tool has, inlineReviewTimeout, and stays under the silence
+// internal/llm allows the CLI itself.
+const cliToolTimeout = inlineReviewTimeout + 2*time.Minute
+
 // cliBridge is the turn's MCP server on loopback.
 type cliBridge struct {
 	url   string
@@ -199,6 +207,7 @@ func (b *cliBridge) server() llm.ClaudeCodeMCPServer {
 		Transport: "http",
 		URL:       b.url,
 		Headers:   map[string]string{"Authorization": "Bearer " + b.token},
+		Timeout:   cliToolTimeout,
 	}
 }
 

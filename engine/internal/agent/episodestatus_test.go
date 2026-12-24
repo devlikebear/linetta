@@ -137,6 +137,8 @@ type statusClient struct {
 	turns    int
 	review   func(ctx context.Context, ids []string, request string) (llm.ChatResponse, error)
 	requests []string
+	// reviewed is what the latest review request carried.
+	reviewed []llm.ChatMessage
 	others   []string
 	offered  [][]string
 	tools    [][]llm.ChatMessage
@@ -152,6 +154,7 @@ func (c *statusClient) Chat(ctx context.Context, msgs []llm.ChatMessage, opts ll
 	case strings.HasPrefix(msgs[0].Content, "You are reviewing a chapter"):
 		req := msgs[1].Content
 		c.requests = append(c.requests, req)
+		c.reviewed = slices.Clone(msgs)
 		hook := c.review
 		c.mu.Unlock()
 		var ids []string
@@ -379,7 +382,7 @@ func TestEpisodeStatus_aProviderErrorFails(t *testing.T) {
 	}
 }
 
-func TestEpisodeStatus_aReviewThatRunsOutOfCallsTimesOut(t *testing.T) {
+func TestEpisodeStatus_aReviewThatRunsOutOfCallsSaysSo(t *testing.T) {
 	led := newFakeReviewLedger()
 	c := &statusClient{turn: writingTurn("n1"), review: func(context.Context, []string, string) (llm.ChatResponse, error) {
 		// Asks forever for a tool it was not offered.
@@ -389,7 +392,7 @@ func TestEpisodeStatus_aReviewThatRunsOutOfCallsTimesOut(t *testing.T) {
 	}}
 	svc, rec := newStatusService(t, c, led, statusOpts{review: true})
 	runAndSettle(t, svc, rec)
-	if row := led.row("n1"); row.status != "failed" || row.reason != reasonTimeout {
+	if row := led.row("n1"); row.status != "failed" || row.reason != reasonBudget {
 		t.Fatalf("row = %+v", row)
 	}
 }

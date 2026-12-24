@@ -10,6 +10,7 @@ import (
 	"github.com/devlikebear/linetta/engine/internal/companion"
 	"github.com/devlikebear/linetta/engine/internal/llm"
 	"github.com/devlikebear/linetta/engine/internal/rpc"
+	"github.com/devlikebear/linetta/engine/internal/settings"
 )
 
 var pngBytes = []byte("\x89PNG\r\n\x1a\nface")
@@ -90,10 +91,27 @@ func TestRun_refusesBadAttachmentsBeforeAnythingIsSent(t *testing.T) {
 	}
 }
 
-func TestRun_theCLIProviderCannotTakeImages(t *testing.T) {
+// Claude Code takes pictures; Antigravity is handed text alone.
+func TestRun_claudeCodeTakesImages(t *testing.T) {
+	c := &scriptedClient{responses: []llm.ChatResponse{textReply("봤어요")}}
+	rec := &recorder{}
+	svc := newCLIService(t, c, rec, 10)
+	runID, err := svc.Run(context.Background(), RunRequest{ProjectID: "p1", Prompt: "이거 말이지?", Images: []Image{{Data: pngBytes}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the turn", func() bool { return rec.hasTerminalFor(runID) })
+	msgs := c.messages()
+	blocks := msgs[len(msgs)-1].ContentBlocks
+	if len(blocks) != 2 || blocks[1].Type != "image" || blocks[1].MediaType != "image/png" {
+		t.Fatalf("blocks = %+v", blocks)
+	}
+}
+
+func TestRun_antigravityCannotTakeImages(t *testing.T) {
 	st := openStoreForAgentTests(t)
 	svc := New(Deps{
-		Providers: cliProviders{client: &scriptedClient{responses: []llm.ChatResponse{textReply("x")}}},
+		Providers: cliProviders{client: &scriptedClient{responses: []llm.ChatResponse{textReply("x")}}, id: settings.ProviderAntigravity},
 		History:   companion.NewHistoryRepo(st.DB()),
 		Register:  stubTools(nil),
 		Notify:    (&recorder{}).notify,

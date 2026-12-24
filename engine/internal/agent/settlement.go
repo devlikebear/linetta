@@ -40,7 +40,7 @@ func (s *Service) settle(ctx context.Context, st loopState, name string, scenes 
 	outcome := s.runPass(ctx, st, name, []llm.ChatMessage{
 		{Role: "system", Content: settlementSystemPrompt},
 		{Role: "user", Content: settlementRequest(st.req.ProjectID, scenes)},
-	}, settlementTools, settlementCallsPerScene*len(scenes))
+	}, settlementTools, newPassBudget(settlementCallsPerScene*len(scenes), 0))
 	if s.deps.Settlements == nil {
 		return outcome
 	}

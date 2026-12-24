@@ -23,11 +23,96 @@ const passTurnsOver = 4
 // It reports how the pass ended: passDone when the model stopped of its own
 // accord, passTimeout when the pass ran out of time, round trips or tool calls,
 // passFailed when the provider failed it.
-func (s *Service) runPass(ctx context.Context, st loopState, name string, msgs []llm.ChatMessage, allowed map[string]bool, maxCalls int) string {
+func (s *Service) runPass(ctx context.Context, st loopState, name string, msgs []llm.ChatMessage, allowed map[string]bool, budget *passBudget) string {
 	if provider.IsSelfExecuting(st.provider) {
-		return s.cliPass(ctx, st, name, msgs, allowed, maxCalls)
+		return s.cliPass(ctx, st, name, msgs, allowed, budget)
 	}
-	return s.boundedPass(ctx, st, name, msgs, allowed, maxCalls)
+	return s.boundedPass(ctx, st, name, msgs, allowed, budget)
+}
+
+// passReportTool is what a pass with calls set aside for reporting records with.
+const passReportTool = "linetta_report_continuity"
+
+// passBudget is how many tool calls a pass may make, and how many it has made.
+//
+// A pass whose report is its whole point has calls set aside for it. Counted
+// with the rest, a thorough reader spent them all on looking things up and was
+// turned away at the report: measured on Claude Code (2026-12-24), every failed
+// review had used exactly its budget, in under a minute, on calls that all
+// succeeded.
+type passBudget struct {
+	calls   int // any tool; with reports set aside, everything but the report
+	reports int // passReportTool, on top of calls; 0 counts it with the rest
+
+	mu            sync.Mutex
+	made, sent    int
+	read          map[string]bool // scenes the pass has read
+	wasTurnedAway bool
+}
+
+func newPassBudget(calls, reports int) *passBudget {
+	return &passBudget{calls: calls, reports: reports, read: map[string]bool{}}
+}
+
+// total is the most calls the pass can make.
+func (b *passBudget) total() int { return b.calls + b.reports }
+
+// admit counts a call, or says why it is not run.
+func (b *passBudget) admit(name, arguments string) (refusal string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	var in struct {
+		NodeID string `json:"node_id"`
+	}
+	_ = json.Unmarshal([]byte(arguments), &in)
+	if b.reports > 0 && name == passReportTool {
+		switch {
+		case b.sent >= b.reports:
+			b.wasTurnedAway = true
+			return "not run: this pass has used all its reports. Stop here."
+		case b.made >= b.calls && !b.read[in.NodeID]:
+			// A clean report on a scene nobody read would tell the writer it
+			// was reviewed.
+			b.wasTurnedAway = true
+			return "not run: this pass never read that scene and has no calls left to. Leave it unreported."
+		}
+		b.sent++
+		return ""
+	}
+	if b.made >= b.calls {
+		b.wasTurnedAway = true
+		if b.reports > 0 && b.sent < b.reports {
+			return "not run: this pass has used all its lookups. Look nothing else up. Call " + passReportTool +
+				" now for each scene you have read and not yet reported, with what you have found so far, then stop."
+		}
+		return "not run: this pass has used all its tool calls. Stop here."
+	}
+	b.made++
+	if name == "linetta_read_scene" {
+		b.read[in.NodeID] = true
+	}
+	return ""
+}
+
+// used is how many calls ran.
+func (b *passBudget) used() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.made + b.sent
+}
+
+// spent says nothing more would run.
+func (b *passBudget) spent() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.made >= b.calls && b.sent >= b.reports
+}
+
+// turnedAway says the pass asked for a call it had no budget for.
+func (b *passBudget) turnedAway() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.wasTurnedAway
 }
 
 // How a pass ended. The strings are the ones scene_settlements keeps.
@@ -41,35 +126,28 @@ const (
 // directly rather than through runTool: nothing here belongs to the turn the
 // writer read, so it sends no agent.tool events and carries no run id.
 type passTurn struct {
-	ctx      context.Context
-	st       loopState
-	maxCalls int
-
-	mu    sync.Mutex
-	calls int
-	// capped says a call was turned away because the budget was spent.
-	capped bool
+	ctx    context.Context
+	st     loopState
+	budget *passBudget
+	// mu runs the calls one at a time, as the loop would.
+	mu sync.Mutex
 }
 
 func (t *passTurn) call(name string, arguments json.RawMessage) *mcp.CallToolResult {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if t.calls >= t.maxCalls {
-		t.capped = true
-		return toolText(true, "not run: this pass has used all its tool calls. Stop here.")
+	args := strings.TrimSpace(string(arguments))
+	if refusal := t.budget.admit(name, args); refusal != "" {
+		return toolText(true, refusal)
 	}
-	t.calls++
-	if t.st.passCalls != nil {
-		t.st.passCalls.Add(1)
-	}
-	result := t.st.session.call(t.ctx, "", name, strings.TrimSpace(string(arguments)))
+	result := t.st.session.call(t.ctx, "", name, args)
 	return toolText(result.IsError, result.Text)
 }
 
 // cliPass is boundedPass for a self-executing provider. The bridge offers the
 // allowed tools and nothing else, so the model cannot name its way past them.
-func (s *Service) cliPass(ctx context.Context, st loopState, name string, msgs []llm.ChatMessage, allowed map[string]bool, maxCalls int) string {
-	turn := &passTurn{ctx: ctx, st: st, maxCalls: maxCalls}
+func (s *Service) cliPass(ctx context.Context, st loopState, name string, msgs []llm.ChatMessage, allowed map[string]bool, budget *passBudget) string {
+	turn := &passTurn{ctx: ctx, st: st, budget: budget}
 	bridge, err := startCLIBridge(turn, onlyTools(st.schemas, allowed))
 	if err != nil {
 		logf("%s after turn %s: %v", name, st.runID, err)
@@ -79,7 +157,7 @@ func (s *Service) cliPass(ctx context.Context, st loopState, name string, msgs [
 	resp, err := st.passer().Chat(ctx, msgs, llm.ChatOptions{
 		OnDelta:              func(string) {},
 		ClaudeCodeMCPServers: []llm.ClaudeCodeMCPServer{bridge.server()},
-		ClaudeCodeHarness:    &llm.ClaudeCodeHarnessOptions{MaxTurns: maxCalls + passTurnsOver},
+		ClaudeCodeHarness:    &llm.ClaudeCodeHarnessOptions{MaxTurns: budget.total() + passTurnsOver},
 	})
 	s.recordUsage(ctx, st, usageKind(name), st.passerModel(), resp.Usage)
 	if err != nil {
@@ -87,11 +165,8 @@ func (s *Service) cliPass(ctx context.Context, st loopState, name string, msgs [
 		// line, never an agent.error under a turn they have moved on from.
 		logf("%s after turn %s: %v", name, st.runID, err)
 	}
-	turn.mu.Lock()
-	capped := turn.capped
-	turn.mu.Unlock()
 	switch {
-	case ctx.Err() != nil || capped:
+	case ctx.Err() != nil || budget.turnedAway():
 		return passTimeout
 	case err != nil:
 		return passFailed
@@ -112,7 +187,7 @@ func (s *Service) StartSampleCheck(ctx context.Context, projectID, request strin
 		s.runPass(ctx, st, "sample check", []llm.ChatMessage{
 			{Role: "system", Content: sampleSystemPrompt},
 			{Role: "user", Content: request},
-		}, sampleTools, maxCalls)
+		}, sampleTools, newPassBudget(maxCalls, 0))
 	}})
 	return nil
 }

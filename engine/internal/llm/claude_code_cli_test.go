@@ -465,6 +465,7 @@ printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"stop_reaso
 				Transport: "http",
 				URL:       "https://mcp.example.com/sse",
 				Headers:   map[string]string{"Authorization": "Bearer x"},
+				Timeout:   12 * time.Minute,
 			},
 		},
 	})
@@ -512,6 +513,9 @@ printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"stop_reaso
 	}
 	if rem["url"] != "https://mcp.example.com/sse" {
 		t.Fatalf("remote url: %v", rem["url"])
+	}
+	if _, set := fs["timeout"]; set || rem["timeout"] != float64(720000) {
+		t.Fatalf("timeouts (ms) = %v, %v; want none and 720000", fs["timeout"], rem["timeout"])
 	}
 
 	// Temp file should be cleaned up after Chat returns.
