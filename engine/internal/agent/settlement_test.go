@@ -41,6 +41,7 @@ type fakeSettlements struct {
 	pending  []string
 	records  []settlementRecord
 	asked    []string // beforeNodeID of each Pending call
+	notDue   bool     // every waiting scene was tried too recently
 }
 
 type settlementRecord struct {
@@ -70,6 +71,15 @@ func (f *fakeSettlements) Pending(_ context.Context, _, before string) ([]string
 	defer f.mu.Unlock()
 	f.asked = append(f.asked, before)
 	return slices.Clone(f.pending), nil
+}
+
+func (f *fakeSettlements) NextBatch(_ context.Context, _, _ string, limit int, _ int64) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.notDue {
+		return nil, nil
+	}
+	return slices.Clone(f.pending[:min(len(f.pending), limit)]), nil
 }
 
 func (f *fakeSettlements) recorded() []settlementRecord {
@@ -478,5 +488,63 @@ func TestSettlementPromptCoversSecretsWithoutPaying(t *testing.T) {
 		if !strings.Contains(settlementSystemPrompt, want) {
 			t.Errorf("settlement prompt lacks %q", want)
 		}
+	}
+}
+
+// Scenes waiting but tried too recently cost the write no pass; the writer's
+// model is still told the ledger may be behind.
+func TestCatchUp_scenesNotDueAreNamedWithoutAPass(t *testing.T) {
+	c := &settleClient{turn: writingTurn("n5"), mode: passDone}
+	rec, log := &recorder{}, &gateLog{}
+	ledger := &fakeSettlements{versions: map[string]int{"n2": 2, "n5": 5}, pending: []string{"n2"}, notDue: true}
+	svc := newSettleService(t, c, rec, true, ledger, log)
+	if _, err := svc.Run(context.Background(), RunRequest{ProjectID: "p1", NodeID: "n1", Prompt: "다음 화 써 줘"}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "agent.done", func() bool { return rec.has("agent.done") })
+	waitFor(t, "the turn's own settlement", func() bool { return len(c.settlementRequests()) >= 1 })
+	if err := svc.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.settlementRequests(); len(got) != 1 || strings.Contains(got[0], "n2") {
+		t.Errorf("passes = %q, want only the turn's own over n5", got)
+	}
+	if rows := log.all(); len(rows) != 0 {
+		t.Errorf("activity rows = %+v, want no catch-up", rows)
+	}
+	if results := c.turnResults(); len(results) != 2 || !strings.Contains(results[1], "Settlement pending: 2화.") {
+		t.Errorf("write result = %q, want 2화 still named", results)
+	}
+}
+
+// A pass that ran out of time is recorded; one the writer stopped is not, so
+// stopping a turn never uses up a scene's tries.
+func TestSettle_aStoppedPassIsNotRecorded(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		ctx  func() (context.Context, context.CancelFunc)
+		want int
+	}{
+		{"stopped", func() (context.Context, context.CancelFunc) {
+			ctx, cancel := context.WithCancel(context.Background())
+			cancel()
+			return ctx, cancel
+		}, 0},
+		{"out of time", func() (context.Context, context.CancelFunc) {
+			return context.WithTimeout(context.Background(), -1)
+		}, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ledger := &fakeSettlements{versions: map[string]int{"n2": 2}}
+			svc := newSettleService(t, &settleClient{}, &recorder{}, true, ledger, &gateLog{})
+			ctx, cancel := tc.ctx()
+			defer cancel()
+			if got := svc.settle(ctx, loopState{provider: "anthropic", client: &settleClient{}}, "settlement", []string{"n2"}); got != passTimeout {
+				t.Errorf("outcome = %q", got)
+			}
+			if got := ledger.recorded(); len(got) != tc.want {
+				t.Errorf("records = %+v, want %d", got, tc.want)
+			}
+		})
 	}
 }

@@ -133,3 +133,113 @@ func TestPendingIgnoresAVersionThatChangedNoWords(t *testing.T) {
 		t.Errorf("pending after rewriting 1화 = %v, want 1화 back in the queue", got)
 	}
 }
+
+// A scene whose pass did not finish stays pending, but is not tried again on
+// every write: it waits longer each time, up to a week, and goes alone.
+func TestNextBatchSpacesOutUnfinishedScenes(t *testing.T) {
+	f := setup(t, 5)
+	on := true
+	s := settlements(f, 0, &on)
+	const minute, hour = int64(60_000), int64(3_600_000)
+	now := int64(1_000_000)
+	batch := func(want ...int) {
+		t.Helper()
+		got, err := s.NextBatch(f.ctx, f.pid, "", 3, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ids []string
+		for _, i := range want {
+			ids = append(ids, f.scenes[i].ID)
+		}
+		if !slices.Equal(got, ids) {
+			t.Fatalf("batch at %d = %v, want scenes %v", now, got, want)
+		}
+	}
+	record := func(outcome string, idx ...int) {
+		t.Helper()
+		for _, i := range idx {
+			v, _ := s.Version(f.ctx, f.scenes[i].ID)
+			if err := s.Record(f.ctx, f.pid, f.scenes[i].ID, v, outcome, now); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	batch(0, 1, 2)
+	record(SettlementTimeout, 0, 1, 2)
+	batch(3, 4) // the ones just tried step aside for the rest
+	record(SettlementDone, 3, 4)
+	batch()
+	if got, _ := s.Pending(f.ctx, f.pid, ""); len(got) != 3 {
+		t.Fatalf("pending = %v, want the three unfinished scenes still named", got)
+	}
+
+	now += 30 * minute
+	batch(0) // alone: one slow scene must not fail the others again
+	record(SettlementTimeout, 0)
+	batch(1)
+	record(SettlementDone, 1, 2)
+	now += 30 * minute
+	batch()
+	now += 6 * hour
+	batch(0)
+	record(SettlementTimeout, 0)
+	now += 24 * hour
+	batch(0)
+	record(SettlementTimeout, 0)
+	now += 6 * 24 * hour
+	batch()
+	now += 24 * hour
+	batch(0) // a week on, and every week after: never given up for good
+	record(SettlementTimeout, 0)
+	batch()
+
+	// New words start over, in a batch like any other.
+	doc := `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"고쳐 쓴 문장."}]}]}`
+	if err := f.nodes.UpdateContent(f.ctx, f.scenes[0].ID, doc, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.nodes.UpdateContent(f.ctx, f.scenes[1].ID, doc, now); err != nil {
+		t.Fatal(err)
+	}
+	batch(0, 1)
+
+	// A provider that is down makes a scene wait a day at most.
+	record(SettlementDone, 1)
+	for range 5 {
+		record(SettlementFailed, 0)
+		batch()
+		now += 24 * hour
+		batch(0)
+	}
+}
+
+// Relinking a name bumps the version without changing a word, so it does not
+// hand a scene its tries back.
+func TestNextBatchCountsTriesByWordsNotVersion(t *testing.T) {
+	f := setup(t, 1)
+	on := true
+	s := settlements(f, 0, &on)
+	id, now := f.scenes[0].ID, int64(0)
+	docs := []string{
+		`{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"명패는 낡았다."}]}]}`,
+		`{"type":"doc","content":[{"type":"paragraph","content":[{"type":"mention","attrs":{"id":"e1","label":"명패"}},{"type":"text","text":"는 낡았다."}]}]}`,
+	}
+	for i := range 4 {
+		if err := f.nodes.UpdateContent(f.ctx, id, docs[i%2], now+1); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := s.NextBatch(f.ctx, f.pid, "", 3, now); len(got) != 1 {
+			t.Fatalf("try %d: batch = %v, want the scene", i+1, got)
+		}
+		v, _ := s.Version(f.ctx, id)
+		if err := s.Record(f.ctx, f.pid, id, v, SettlementTimeout, now); err != nil {
+			t.Fatal(err)
+		}
+		now += 48 * 3_600_000
+	}
+	if got, _ := s.NextBatch(f.ctx, f.pid, "", 3, now); len(got) != 0 {
+		t.Errorf("batch two days after the fourth timeout = %v, want none for a week", got)
+	}
+}

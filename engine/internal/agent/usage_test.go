@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"testing"
 
@@ -100,5 +101,103 @@ func TestUsageKind_namesPassesWithoutSpaces(t *testing.T) {
 		if got := usageKind(name); got != want {
 			t.Errorf("usageKind(%q) = %q, want %q", name, got, want)
 		}
+	}
+}
+
+// failingClient spends tokens and then fails, the way a CLI provider cut off
+// midway does.
+type failingClient struct{ spent llm.Usage }
+
+func (c failingClient) Ask(context.Context, string) (string, error) { return "", nil }
+
+func (c failingClient) Chat(context.Context, []llm.ChatMessage, llm.ChatOptions) (llm.ChatResponse, error) {
+	return llm.ChatResponse{}, &llm.PartialUsageError{Usage: c.spent, Err: errors.New("cut off")}
+}
+
+// A failed request spent its tokens too: it leaves a row on either kind of
+// provider, for the turn and for a pass.
+func TestUsage_recordsWhatAFailedRequestSpent(t *testing.T) {
+	spent := llm.Usage{InputTokens: 11, OutputTokens: 7, CacheReadTokens: 900}
+	for name, providers := range map[string]ProviderSource{
+		"http": fakeProviders{client: failingClient{spent}},
+		"cli":  cliProviders{client: failingClient{spent}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rec, log := &recorder{}, &usageLog{}
+			st := openStoreForAgentTests(t)
+			svc := New(Deps{
+				Providers: providers,
+				History:   companion.NewHistoryRepo(st.DB()),
+				Scope:     fakeScope{titles: map[string]string{"p1": "제목"}},
+				Register:  skillTools(&skillCounter{}),
+				Notify:    rec.notify,
+				Language:  func() string { return "ko" },
+				Usage:     log,
+			})
+			t.Cleanup(func() { _ = svc.Close() })
+			runID, err := svc.Run(context.Background(), RunRequest{ProjectID: "p1", Prompt: "go"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			waitFor(t, "the run to end", func() bool { return rec.hasTerminalFor(runID) })
+			rows := log.byKind("turn")
+			if len(rows) != 1 || rows[0].Input != 11 || rows[0].Output != 7 || rows[0].CacheRead != 900 {
+				t.Errorf("turn rows = %+v, want what the failed request spent", rows)
+			}
+
+			if err := svc.StartSampleCheck(context.Background(), "p1", "compare", 2); err != nil {
+				t.Fatal(err)
+			}
+			waitIdle(t, svc)
+			if rows := log.byKind("sample_check"); len(rows) != 1 || rows[0].CacheRead != 900 {
+				t.Errorf("pass rows = %+v, want what the failed pass spent", rows)
+			}
+		})
+	}
+}
+
+// A work's turns share one cache key, so each finds the prefix the last one
+// left; a pass opens with another prompt and has a key of its own.
+func TestCacheKey_isStableForAWorksTurnsAndApartForPasses(t *testing.T) {
+	rec := &recorder{}
+	turn := &scriptedClient{responses: []llm.ChatResponse{textReply("끝")}}
+	light := &scriptedClient{responses: []llm.ChatResponse{textReply("")}}
+	st := openStoreForAgentTests(t)
+	if _, err := st.DB().Exec(`INSERT INTO projects (id, title, genres, length_target, default_pov, created_at, updated_at)
+VALUES ('p2', 'Other', '[]', 'novel', 'first', 0, 0)`); err != nil {
+		t.Fatal(err)
+	}
+	svc := New(Deps{
+		Providers:  passProviders{client: turn, passModel: "light-model"},
+		PassClient: (&passBuilder{client: light}).build,
+		History:    companion.NewHistoryRepo(st.DB()),
+		Scope:      fakeScope{titles: map[string]string{"p1": "제목", "p2": "다른 제목"}},
+		Register:   skillTools(&skillCounter{}),
+		Notify:     rec.notify,
+		Language:   func() string { return "ko" },
+	})
+	t.Cleanup(func() { _ = svc.Close() })
+	key := func(project string) string {
+		t.Helper()
+		runID, err := svc.Run(context.Background(), RunRequest{ProjectID: project, Prompt: "go"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		waitFor(t, "the run to end", func() bool { return rec.hasTerminalFor(runID) })
+		waitIdle(t, svc)
+		turn.mu.Lock()
+		defer turn.mu.Unlock()
+		return turn.lastOpts.CacheKey
+	}
+	first := key("p1")
+	if first == "" || key("p1") != first {
+		t.Errorf("turn key = %q, want one key for the work's turns", first)
+	}
+	if other := key("p2"); other == first {
+		t.Errorf("two works share the key %q", other)
+	}
+	svc.boundedPass(context.Background(), loopState{projectID: "p1", client: light}, "self-review", nil, nil, newPassBudget(1, 0))
+	if got := light.lastOpts.CacheKey; got == "" || got == first {
+		t.Errorf("pass key = %q, want its own", got)
 	}
 }

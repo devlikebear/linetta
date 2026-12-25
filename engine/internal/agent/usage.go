@@ -31,6 +31,22 @@ func (st loopState) passerModel() string {
 	return st.model
 }
 
+// cacheKey groups requests that open with the same system prompt, tools and
+// growing history: a work's turns, and each kind of pass over it. A provider
+// that keeps its prompt cache by key then finds the last request's prefix.
+func (st loopState) cacheKey(kind string) string {
+	return st.projectID + "/" + kind
+}
+
+// spentUsage is what a call cost, whether or not it succeeded: a provider that
+// failed after spending tokens reports them on the error, not the response.
+func spentUsage(resp llm.ChatResponse, err error) llm.Usage {
+	if partial, ok := llm.PartialUsageFromError(err); ok {
+		return partial.Usage
+	}
+	return resp.Usage
+}
+
 // recordUsage keeps one request's tokens. Best effort, and outside the turn's
 // cancellation: the tokens were spent whether or not the writer stopped the
 // turn after them.
