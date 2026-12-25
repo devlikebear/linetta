@@ -275,7 +275,7 @@ func (s *Service) loopCLI(ctx context.Context, st loopState) {
 		// ignores the "stop" answer from going on forever.
 		ClaudeCodeHarness: &llm.ClaudeCodeHarnessOptions{MaxTurns: st.maxToolCalls + 8},
 	})
-	s.recordUsage(ctx, st, usageKindTurn, st.model, resp.Usage)
+	s.recordUsage(ctx, st, usageKindTurn, st.model, spentUsage(resp, err))
 
 	turn.mu.Lock()
 	// Nothing streamed but there is a reply: the CLI said it only in its

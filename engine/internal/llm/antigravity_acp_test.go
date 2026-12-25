@@ -683,6 +683,14 @@ func TestAntigravityACPHelperProcess(t *testing.T) {
 		return
 	}
 	a := &acpAgent{in: bufio.NewScanner(os.Stdin), out: os.Stdout}
+	if os.Getenv("GO_WANT_ANTIGRAVITY_ACP_HELPER_PROCESS_SPENDS") == "1" {
+		// Finishes two model calls, then never says another word.
+		a.serve(func(a *acpAgent, _ acpRequest) {
+			a.update(acpUsageUpdate(100, 10, 0))
+			a.update(acpUsageUpdate(120, 25, 90))
+		})
+		os.Exit(0)
+	}
 	if os.Getenv("GO_WANT_ANTIGRAVITY_ACP_HELPER_PROCESS_SILENT") == "1" {
 		// Takes the prompt and never says another word.
 		a.serve(func(*acpAgent, acpRequest) {})
@@ -698,4 +706,77 @@ func TestAntigravityACPHelperProcess(t *testing.T) {
 	})
 	// stdin closed: the client is done with the server.
 	os.Exit(0)
+}
+
+// acpUsageUpdate is what agy 1.6.4 sends after each model call: the prompt's
+// tokens so far, not that call's.
+func acpUsageUpdate(input, output, cachedRead int) map[string]any {
+	return map[string]any{"sessionUpdate": "usage_update", "used": input + output, "size": 1048576,
+		"_meta": map[string]any{"antigravity": map[string]any{"turnUsage": map[string]any{
+			"inputTokens": input, "outputTokens": output, "cachedReadTokens": cachedRead, "cachedWriteTokens": 0,
+		}}}}
+}
+
+// A turn killed at its deadline gets no result, so what it spent is the last
+// running count. The usage and the session both come off the one error.
+func TestAntigravityACPClient_ChatReportsWhatACutOffTurnSpent(t *testing.T) {
+	t.Setenv("GO_WANT_ANTIGRAVITY_ACP_HELPER_PROCESS", "1")
+	t.Setenv("GO_WANT_ANTIGRAVITY_ACP_HELPER_PROCESS_SPENDS", "1")
+	want := Usage{InputTokens: 120, OutputTokens: 25, CacheReadTokens: 90}
+	for name, idle := range map[string]string{"deadline": "1m", "silence": "1s"} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv(antigravityCLITimeoutEnv, idle)
+			client := &AntigravityACPClient{cliPath: "agy", workDir: t.TempDir()}
+			client.commandContext = func(ctx context.Context, _ string, _ ...string) *exec.Cmd {
+				return exec.CommandContext(ctx, os.Args[0], "-test.run=TestAntigravityACPHelperProcess")
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			_, err := client.Chat(ctx, []ChatMessage{{Role: "user", Content: "hello?"}}, ChatOptions{})
+			spent, ok := PartialUsageFromError(err)
+			if !ok || spent.Usage != want {
+				t.Errorf("usage on %v = %+v, want %+v", err, spent, want)
+			}
+			if got := UpstreamSessionIDFromError(err); got != acpSessionID {
+				t.Errorf("session on the error = %q, want %q", got, acpSessionID)
+			}
+		})
+	}
+}
+
+// The final count replaces the running one rather than adding to it, and each
+// prompt of a turn sent back after a refusal is counted once.
+func TestAntigravityACPTurn_CountsEachPromptOnce(t *testing.T) {
+	usage := map[string]any{"inputTokens": 50, "outputTokens": 5, "cachedReadTokens": 40}
+	for name, last := range map[string]string{"finished": "end_turn", "cancelled": "cancelled"} {
+		t.Run(name, func(t *testing.T) {
+			prompts := 0
+			toAgentR, toAgentW := io.Pipe()
+			toClientR, toClientW := io.Pipe()
+			go func() {
+				defer func() { _ = toClientW.Close() }()
+				a := &acpAgent{in: bufio.NewScanner(toAgentR), out: toClientW}
+				a.serve(func(a *acpAgent, req acpRequest) {
+					prompts++
+					a.update(acpUsageUpdate(30, 3, 20))
+					if prompts == 1 {
+						acpRefusedCall(a, req)
+						return
+					}
+					acpSay(a, "끝")
+					a.reply(req, map[string]any{"stopReason": last, "usage": usage})
+				})
+			}()
+			turn := &antigravityACPTurn{in: bufio.NewScanner(toClientR), out: toAgentW, opts: ChatOptions{ClaudeCodePermissionHandler: acpRefuseWith("no")}}
+			_, err := turn.run(context.Background(), antigravityACPSpec{CWD: "/work", Prompt: "hi", MCPServers: antigravityACPMCPServers(nil)})
+			_ = toAgentW.Close()
+			if (err != nil) != (last == "cancelled") {
+				t.Fatalf("run: %v", err)
+			}
+			// acpRefusedCall ends the first prompt at 10 in, 2 out.
+			if got, want := turn.spent(), (Usage{InputTokens: 10 + 50, OutputTokens: 2 + 5, CacheReadTokens: 40}); got != want {
+				t.Errorf("spent = %+v, want the two final counts, %+v", got, want)
+			}
+		})
+	}
 }

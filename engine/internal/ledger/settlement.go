@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/devlikebear/linetta/engine/internal/manuscript"
 	"github.com/devlikebear/linetta/engine/internal/node"
@@ -68,7 +69,8 @@ func (r *Settlements) Version(ctx context.Context, nodeID string) (int, error) {
 // record for the same version is not overwritten by a later pass that did not
 // finish: the scene stays settled. The hash of the prose is kept only when the
 // scene is still at version: if it moved on during the pass, the words the
-// pass read are gone and only the version can say what was settled.
+// pass read are gone and only the version can say what was settled. Passes that
+// did not finish are counted while the words stay the same (see NextBatch).
 func (r *Settlements) Record(ctx context.Context, projectID, nodeID string, version int, outcome string, now int64) error {
 	if !ValidSettlementOutcome(outcome) {
 		return fmt.Errorf("ledger: unknown settlement outcome %q", outcome)
@@ -78,9 +80,15 @@ func (r *Settlements) Record(ctx context.Context, projectID, nodeID string, vers
 		hash = ProseHash(n.ContentDoc)
 	}
 	_, err := r.s.DB().ExecContext(ctx, `
-INSERT INTO scene_settlements (node_id, project_id, content_version, outcome, settled_at, text_hash)
-VALUES (?, ?, ?, ?, ?, ?)
+INSERT INTO scene_settlements (node_id, project_id, content_version, outcome, settled_at, text_hash, attempts)
+VALUES (?, ?, ?, ?, ?, ?, CASE WHEN ? = 'done' THEN 0 ELSE 1 END)
 ON CONFLICT(node_id) DO UPDATE SET
+  attempts = CASE
+    WHEN excluded.outcome = 'done' THEN 0
+    WHEN scene_settlements.content_version = excluded.content_version
+      OR (excluded.text_hash <> '' AND scene_settlements.text_hash = excluded.text_hash)
+    THEN scene_settlements.attempts + 1
+    ELSE 1 END,
   project_id = excluded.project_id,
   content_version = excluded.content_version,
   outcome = excluded.outcome,
@@ -89,7 +97,7 @@ ON CONFLICT(node_id) DO UPDATE SET
 WHERE NOT (scene_settlements.outcome = 'done'
            AND scene_settlements.content_version = excluded.content_version
            AND excluded.outcome <> 'done')`,
-		nodeID, projectID, version, outcome, now, hash)
+		nodeID, projectID, version, outcome, now, hash, outcome)
 	return err
 }
 
@@ -121,6 +129,82 @@ func (r *Settlements) Settled(ctx context.Context, nodeID string) (outcome strin
 // is not in the work, asks about the whole work. Nothing is pending while
 // settlement is off.
 func (r *Settlements) Pending(ctx context.Context, projectID, beforeNodeID string) ([]string, error) {
+	waiting, err := r.waiting(ctx, projectID, beforeNodeID)
+	if err != nil || len(waiting) == 0 {
+		return nil, err
+	}
+	out := make([]string, 0, len(waiting))
+	for _, w := range waiting {
+		out = append(out, w.id)
+	}
+	return out, nil
+}
+
+// A pass that did not finish is worth another try, but not on every write: a
+// scene the provider cannot settle in the time it gets would cost a pass a
+// turn for as long as the writer kept writing. So it waits longer each time
+// (ms), and never for good: another provider or model may well manage it.
+var settlementRetryWaits = [...]int64{
+	(30 * time.Minute).Milliseconds(),
+	(6 * time.Hour).Milliseconds(),
+	(24 * time.Hour).Milliseconds(),
+	(7 * 24 * time.Hour).Milliseconds(),
+}
+
+// settlementFailedWaits is how many of those waits a pass the provider failed
+// outright can reach. Being signed out or over a limit says nothing about the
+// scene, and such a pass costs little.
+const settlementFailedWaits = 3
+
+// NextBatch picks, from the scenes Pending lists, the ones a pass should
+// settle now: up to limit in story order, leaving out those whose last pass
+// did not finish too recently (settlementRetryWaits). A scene that has not
+// finished before is tried on its own, since one slow scene fails every scene
+// it shares a pass with. Whatever is left out is still in Pending.
+func (r *Settlements) NextBatch(ctx context.Context, projectID, beforeNodeID string, limit int, now int64) ([]string, error) {
+	waiting, err := r.waiting(ctx, projectID, beforeNodeID)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, w := range waiting {
+		if len(out) >= limit {
+			break
+		}
+		if w.attempts == 0 {
+			out = append(out, w.id)
+			continue
+		}
+		if !w.retryDue(now) {
+			continue
+		}
+		if len(out) == 0 {
+			return []string{w.id}, nil
+		}
+		break
+	}
+	return out, nil
+}
+
+// waitingScene is a scene not settled yet, and how its last pass over the same
+// words went. attempts is 0 when there was none.
+type waitingScene struct {
+	id       string
+	attempts int
+	outcome  string
+	last     int64
+}
+
+func (w waitingScene) retryDue(now int64) bool {
+	longest := len(settlementRetryWaits)
+	if w.outcome == SettlementFailed {
+		longest = settlementFailedWaits
+	}
+	return now-w.last >= settlementRetryWaits[min(w.attempts, longest)-1]
+}
+
+// waiting is Pending with each scene's unfinished passes.
+func (r *Settlements) waiting(ctx context.Context, projectID, beforeNodeID string) ([]waitingScene, error) {
 	if r == nil || r.enable == nil {
 		return nil, nil
 	}
@@ -141,45 +225,53 @@ func (r *Settlements) Pending(ctx context.Context, projectID, beforeNodeID strin
 			end = first
 		}
 	}
-	done, err := r.doneVersions(ctx, projectID)
+	last, err := r.lastPasses(ctx, projectID)
 	if err != nil {
 		return nil, err
 	}
-	var out []string
+	var out []waitingScene
 	for _, n := range t.leaves[:end] {
 		if n.WordCount == 0 || n.UpdatedAt < since {
 			continue
 		}
-		if d, ok := done[n.ID]; ok && (d.version == n.ContentVersion || (d.hash != "" && d.hash == ProseHash(n.ContentDoc))) {
-			continue
+		w := waitingScene{id: n.ID}
+		if p, ok := last[n.ID]; ok && (p.version == n.ContentVersion || (p.hash != "" && p.hash == ProseHash(n.ContentDoc))) {
+			if p.outcome == SettlementDone {
+				continue
+			}
+			// A row from before attempts were counted stands for one.
+			w.attempts, w.outcome, w.last = max(p.attempts, 1), p.outcome, p.at
 		}
-		out = append(out, n.ID)
+		out = append(out, w)
 	}
 	return out, nil
 }
 
-type settledAt struct {
-	version int
-	hash    string
+// lastPass is a scene's row: the version and words its last pass read, how it
+// ended, and how many in a row have not finished.
+type lastPass struct {
+	version  int
+	hash     string
+	outcome  string
+	at       int64
+	attempts int
 }
 
-// doneVersions maps each scene settled done to the version and words it was
-// settled at.
-func (r *Settlements) doneVersions(ctx context.Context, projectID string) (map[string]settledAt, error) {
+func (r *Settlements) lastPasses(ctx context.Context, projectID string) (map[string]lastPass, error) {
 	rows, err := r.s.DB().QueryContext(ctx,
-		`SELECT node_id, content_version, text_hash FROM scene_settlements WHERE project_id = ? AND outcome = 'done'`, projectID)
+		`SELECT node_id, content_version, text_hash, outcome, settled_at, attempts FROM scene_settlements WHERE project_id = ?`, projectID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	out := map[string]settledAt{}
+	out := map[string]lastPass{}
 	for rows.Next() {
 		var id string
-		var d settledAt
-		if err := rows.Scan(&id, &d.version, &d.hash); err != nil {
+		var p lastPass
+		if err := rows.Scan(&id, &p.version, &p.hash, &p.outcome, &p.at, &p.attempts); err != nil {
 			return nil, err
 		}
-		out[id] = d
+		out[id] = p
 	}
 	return out, rows.Err()
 }

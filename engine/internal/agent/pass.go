@@ -159,7 +159,7 @@ func (s *Service) cliPass(ctx context.Context, st loopState, name string, msgs [
 		ClaudeCodeMCPServers: []llm.ClaudeCodeMCPServer{bridge.server()},
 		ClaudeCodeHarness:    &llm.ClaudeCodeHarnessOptions{MaxTurns: budget.total() + passTurnsOver},
 	})
-	s.recordUsage(ctx, st, usageKind(name), st.passerModel(), resp.Usage)
+	s.recordUsage(ctx, st, usageKind(name), st.passerModel(), spentUsage(resp, err))
 	if err != nil {
 		// As in boundedPass: the writer is not waiting on this, so it is a log
 		// line, never an agent.error under a turn they have moved on from.

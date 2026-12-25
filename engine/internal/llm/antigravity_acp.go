@@ -204,7 +204,8 @@ func (c *AntigravityACPClient) Chat(ctx context.Context, messages []ChatMessage,
 		}
 		// agy saves a conversation as it goes, so a failed turn still
 		// names one the next turn can resume.
-		return ChatResponse{}, withUpstreamSession(runErr, resp.SessionID)
+		// The tokens it spent are spent either way, so they go on the error.
+		return ChatResponse{}, withUpstreamSession(withPartialUsage(runErr, turn.spent(), nil), resp.SessionID)
 	}
 	return resp, nil
 }
@@ -394,6 +395,9 @@ type antigravityACPTurn struct {
 	tools     []ToolCall
 	started   map[string]int // toolCallId -> index in tools
 	finished  map[string]bool
+	// usage is what the prompts already answered cost; promptUsage is the
+	// running count of the one in progress, as of its last model call.
+	usage, promptUsage Usage
 	// refusal is why the last call was refused, "" once the agent has said
 	// something since: it then ended the turn itself.
 	refusal string
@@ -448,20 +452,15 @@ func (t *antigravityACPTurn) run(ctx context.Context, spec antigravityACPSpec) (
 		}
 	}
 
-	stop, usage, err := t.prompt(ctx, spec.Prompt)
+	stop, err := t.prompt(ctx, spec.Prompt)
 	for sent := 0; err == nil && t.refusal != "" && sent < antigravityACPMaxRefusalPrompts; sent++ {
 		if t.text.Len() > 0 {
 			// What was said before the refusal and what comes after it are
 			// separate messages.
 			t.say("\n\n")
 		}
-		var more Usage
-		stop, more, err = t.prompt(ctx, "Your last tool call was refused: "+t.refusal+
+		stop, err = t.prompt(ctx, "Your last tool call was refused: "+t.refusal+
 			"\nDo not try it again or work around it. Carry on with the request from where you stopped, and finish it.")
-		usage.InputTokens += more.InputTokens
-		usage.OutputTokens += more.OutputTokens
-		usage.CacheReadTokens += more.CacheReadTokens
-		usage.CacheWriteTokens += more.CacheWriteTokens
 	}
 	if err != nil {
 		return failed(err)
@@ -470,48 +469,70 @@ func (t *antigravityACPTurn) run(ctx context.Context, spec antigravityACPSpec) (
 		// Tool calls are already run, by the agent; see
 		// ChatResponse.ProviderExecutedTools.
 		Message:               ChatMessage{Role: "assistant", Content: strings.TrimSpace(t.text.String())},
-		Usage:                 usage,
+		Usage:                 t.spent(),
 		StopReason:            stop,
 		SessionID:             t.sessionID,
 		ProviderExecutedTools: t.tools,
 	}, nil
 }
 
+// antigravityACPUsage is agy's token count for one prompt. agy counts cache
+// reads beside inputTokens, not inside it (totalTokens is the sum of all
+// three), so they go in CacheReadTokens — unlike print mode's input_tokens.
+type antigravityACPUsage struct {
+	InputTokens       int `json:"inputTokens"`
+	OutputTokens      int `json:"outputTokens"`
+	CachedReadTokens  int `json:"cachedReadTokens"`
+	CachedWriteTokens int `json:"cachedWriteTokens"`
+}
+
+func (u antigravityACPUsage) usage() Usage {
+	return Usage{
+		InputTokens:      u.InputTokens,
+		OutputTokens:     u.OutputTokens,
+		CacheReadTokens:  u.CachedReadTokens,
+		CacheWriteTokens: u.CachedWriteTokens,
+	}
+}
+
+// spent is what the turn has cost so far, a prompt cut off midway included.
+func (t *antigravityACPTurn) spent() Usage {
+	sum := t.usage
+	sum.InputTokens += t.promptUsage.InputTokens
+	sum.OutputTokens += t.promptUsage.OutputTokens
+	sum.CacheReadTokens += t.promptUsage.CacheReadTokens
+	sum.CacheWriteTokens += t.promptUsage.CacheWriteTokens
+	return sum
+}
+
 // prompt sends one session/prompt and serves the agent until it ends.
-func (t *antigravityACPTurn) prompt(ctx context.Context, text string) (string, Usage, error) {
+func (t *antigravityACPTurn) prompt(ctx context.Context, text string) (string, error) {
 	t.refusal = ""
+	t.usage, t.promptUsage = t.spent(), Usage{}
 	raw, err := t.call(ctx, "session/prompt", map[string]any{
 		"sessionId": t.sessionID,
 		"prompt":    []map[string]any{{"type": "text", "text": text}},
 	})
 	if err != nil {
-		return "", Usage{}, err
+		return "", err
 	}
 	var result struct {
-		StopReason string `json:"stopReason"`
-		Usage      struct {
-			InputTokens       int `json:"inputTokens"`
-			OutputTokens      int `json:"outputTokens"`
-			CachedReadTokens  int `json:"cachedReadTokens"`
-			CachedWriteTokens int `json:"cachedWriteTokens"`
-		} `json:"usage"`
+		StopReason string               `json:"stopReason"`
+		Usage      *antigravityACPUsage `json:"usage"`
 	}
 	if err := json.Unmarshal(raw, &result); err != nil {
-		return "", Usage{}, newProviderError(antigravityACPProviderLabel, "parse", fmt.Errorf("decode prompt result: %w", err))
+		return "", newProviderError(antigravityACPProviderLabel, "parse", fmt.Errorf("decode prompt result: %w", err))
+	}
+	// The counts are this prompt's, not the session's, and final: they replace
+	// the running count. A cancelled prompt reports them too.
+	if result.Usage != nil {
+		t.promptUsage = result.Usage.usage()
 	}
 	stop := strings.TrimSpace(result.StopReason)
 	if stop == "cancelled" {
-		return "", Usage{}, newProviderError(antigravityACPProviderLabel, "request", errors.New("the agent cancelled the turn"))
+		return "", newProviderError(antigravityACPProviderLabel, "request", errors.New("the agent cancelled the turn"))
 	}
-	// agy counts cache reads beside inputTokens, not inside it (totalTokens is
-	// the sum of all three), so they go in CacheReadTokens — unlike print
-	// mode's input_tokens. The counts are this prompt's, not the session's.
-	return stop, Usage{
-		InputTokens:      result.Usage.InputTokens,
-		OutputTokens:     result.Usage.OutputTokens,
-		CacheReadTokens:  result.Usage.CachedReadTokens,
-		CacheWriteTokens: result.Usage.CachedWriteTokens,
-	}, nil
+	return stop, nil
 }
 
 // say adds reply text and streams it.
@@ -654,6 +675,20 @@ func (t *antigravityACPTurn) update(params json.RawMessage) {
 	case "agent_thought_chunk":
 		if head.Content.Text != "" && t.opts.OnReasoningDelta != nil {
 			t.opts.OnReasoningDelta(head.Content.Text)
+		}
+	case "usage_update":
+		// Sent after each model call, cumulative over the prompt. It is all a
+		// turn that is killed midway leaves behind; the call it was killed in
+		// is not in it.
+		var update struct {
+			Meta struct {
+				Antigravity struct {
+					TurnUsage *antigravityACPUsage `json:"turnUsage"`
+				} `json:"antigravity"`
+			} `json:"_meta"`
+		}
+		if json.Unmarshal(envelope.Update, &update) == nil && update.Meta.Antigravity.TurnUsage != nil {
+			t.promptUsage = update.Meta.Antigravity.TurnUsage.usage()
 		}
 	case "tool_call", "tool_call_update":
 		var call antigravityACPToolCall

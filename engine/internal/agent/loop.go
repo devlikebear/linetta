@@ -518,13 +518,14 @@ func (s *Service) loop(ctx context.Context, st loopState) {
 			OnDelta:         func(text string) { s.streamDelta(st, text) },
 			OnToolCallStart: func(name string) { s.composing(st, name) },
 			ReasoningEffort: st.effort,
+			CacheKey:        st.cacheKey(usageKindTurn),
 		})
+		s.recordUsage(ctx, st, usageKindTurn, st.model, spentUsage(resp, err))
 		if err != nil {
 			s.endWithError(ctx, st, err)
 			return
 		}
 		usage.add(resp.Usage)
-		s.recordUsage(ctx, st, usageKindTurn, st.model, resp.Usage)
 
 		if text := strings.TrimSpace(resp.Message.Content); text != "" {
 			// Written with a context that survives the turn's own
@@ -745,7 +746,9 @@ func (s *Service) wrapUp(ctx context.Context, st loopState, msgs []llm.ChatMessa
 		ToolChoice:      llm.ToolChoiceNone(),
 		OnDelta:         func(text string) { s.streamDelta(st, text) },
 		ReasoningEffort: st.effort,
+		CacheKey:        st.cacheKey(usageKindTurn),
 	})
+	s.recordUsage(ctx, st, usageKindTurn, st.model, spentUsage(resp, err))
 	// Whatever streamed is either about to become a transcript row or was cut
 	// off with the call; it is no longer the reply in progress.
 	defer s.runs.committed(st.runID)
@@ -753,7 +756,6 @@ func (s *Service) wrapUp(ctx context.Context, st loopState, msgs []llm.ChatMessa
 		logf("wrap-up for turn %s: %v", st.runID, err)
 		return
 	}
-	s.recordUsage(ctx, st, usageKindTurn, st.model, resp.Usage)
 	if strings.TrimSpace(resp.Message.Content) == "" {
 		return
 	}

@@ -212,8 +212,8 @@ func (s *Service) boundedPass(ctx context.Context, st loopState, name string, ms
 			return passTimeout
 		}
 		rounds++
-		resp, err := st.passer().Chat(ctx, msgs, llm.ChatOptions{Tools: tools, ReasoningEffort: st.effort})
-		s.recordUsage(ctx, st, usageKind(name), st.passerModel(), resp.Usage)
+		resp, err := st.passer().Chat(ctx, msgs, llm.ChatOptions{Tools: tools, ReasoningEffort: st.effort, CacheKey: st.cacheKey(usageKind(name))})
+		s.recordUsage(ctx, st, usageKind(name), st.passerModel(), spentUsage(resp, err))
 		if err != nil {
 			// The writer asked for none of this and is not waiting on it, so a
 			// failed review is a log line, never an agent.error under a turn

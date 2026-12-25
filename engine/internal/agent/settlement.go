@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -20,6 +21,9 @@ type SettlementLedger interface {
 	// Pending lists, in story order, the scenes before beforeNodeID still
 	// waiting for a settlement. Empty while settlement is off.
 	Pending(ctx context.Context, projectID, beforeNodeID string) ([]string, error)
+	// NextBatch picks, from those, up to limit scenes to settle now. Empty
+	// when every one of them was tried too recently.
+	NextBatch(ctx context.Context, projectID, beforeNodeID string, limit int, now int64) ([]string, error)
 }
 
 // settle runs the settlement pass over scenes and records, scene by scene, how
@@ -41,7 +45,9 @@ func (s *Service) settle(ctx context.Context, st loopState, name string, scenes 
 		{Role: "system", Content: settlementSystemPrompt},
 		{Role: "user", Content: settlementRequest(st.req.ProjectID, scenes)},
 	}, settlementTools, newPassBudget(settlementCallsPerScene*len(scenes), 0))
-	if s.deps.Settlements == nil {
+	// A pass the writer stopped, or the app closing, says nothing about the
+	// scenes: it must not use up one of their tries.
+	if s.deps.Settlements == nil || (outcome != passDone && errors.Is(ctx.Err(), context.Canceled)) {
 		return outcome
 	}
 	now := s.now()
@@ -50,8 +56,8 @@ func (s *Service) settle(ctx context.Context, st loopState, name string, scenes 
 		if !ok {
 			continue
 		}
-		// Recorded even when the pass was cut off: the record is what says it
-		// was, and a cancelled context must not lose it.
+		// Recorded even when the pass ran out of time: the record is what says
+		// it did, and an expired context must not lose it.
 		if err := s.deps.Settlements.Record(context.WithoutCancel(ctx), st.req.ProjectID, id, v, outcome, now); err != nil {
 			logf("%s after turn %s: recording %s: %v", name, st.runID, id, err)
 		}
@@ -64,7 +70,8 @@ func (s *Service) settle(ctx context.Context, st loopState, name string, scenes 
 // act on: settlement is a pass, not a tool it can call. So the turn's first
 // prose write — once both gates let it through — catches up, oldest first and
 // within a short budget, and goes ahead whatever happens; the scenes still
-// waiting are named in a line on that write's result. A turn that writes no
+// waiting are named in a line on that write's result. A scene whose pass did not
+// finish waits longer before each new try. A turn that writes no
 // prose — a question, a world edit — never waits on a settlement.
 const (
 	catchUpMaxScenes = 3
@@ -111,7 +118,14 @@ func (s *Service) catchUp(ctx context.Context, st loopState, target string) stri
 	if len(pending) == 0 {
 		return ""
 	}
-	batch := pending[:min(len(pending), catchUpMaxScenes)]
+	// Waiting but not due: name them, and spend nothing.
+	batch, err := s.deps.Settlements.NextBatch(ctx, st.req.ProjectID, target, catchUpMaxScenes, s.now())
+	if err != nil {
+		logf("settlement catch-up for turn %s: %v", st.runID, err)
+	}
+	if len(batch) == 0 {
+		return s.pendingNotice(ctx, pending)
+	}
 	passCtx, cancel := context.WithTimeout(ctx, catchUpTimeout)
 	started := time.Now()
 	outcome := s.settle(passCtx, st, "settlement catch-up", batch)
