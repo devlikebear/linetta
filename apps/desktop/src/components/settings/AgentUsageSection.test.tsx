@@ -35,6 +35,7 @@ describe("AgentUsageSection", () => {
       rows: [
         row({ calls: 12, input: 100, output: 900, cache_read: 8000, cache_write: 1900 }),
         row({ kind: "self_review", model: "claude-haiku-5-5", calls: 3, input: 0, output: 50 }),
+        row({ kind: "organize", model: "claude-haiku-5-5" }),
       ],
     });
     render(<AgentUsageSection />);
@@ -42,11 +43,12 @@ describe("AgentUsageSection", () => {
       "settings.agentUsage.total:calls=15,rate=80%",
     );
     const rows = screen.getAllByTestId("agent-usage-row");
-    expect(rows).toHaveLength(2);
+    expect(rows).toHaveLength(3);
     expect(rows[0]).toHaveTextContent("settings.agentUsage.kind.turn · claude-opus-5-5");
     // Input is all of what was sent, not only the part outside the cache.
     expect(rows[0]).toHaveTextContent("input=10K,cacheRead=8K");
     expect(rows[1]).toHaveTextContent("settings.agentUsage.kind.self_review · claude-haiku-5-5");
+    expect(rows[2]).toHaveTextContent("settings.agentUsage.kind.organize · claude-haiku-5-5");
   });
 });
 

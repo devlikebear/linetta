@@ -16,6 +16,21 @@
   breaks, lists, captions, the title page and the contents now each have their
   own ("리네타 본문", "리네타 제목 1"…), so changing one in Hangul restyles
   every paragraph of that kind. The manuscript looks the same as before.
+- Fixed: when settling earlier scenes into the story ledger ran out of time, the
+  agent started the same work over after every turn that wrote prose, and each
+  try used up tokens. It now waits longer between tries, from 30 minutes up to
+  7 days, and takes one scene at a time. Changing the scene starts the count
+  over.
+- Fixed: tokens used by a Claude Code or Antigravity reply that failed or timed
+  out were missing from the usage in Settings. The numbers there may look higher
+  than before.
+- Changed: ChatGPT (Codex) and OpenAI requests now help the service reuse its
+  cache within a work, which can lower what a long turn uses.
+- Fixed: the usage list in Settings showed suggestions for episodes you write as
+  "organize" instead of by name.
+- Note: this version updates your library, and v1.32.0 or earlier cannot open it
+  afterwards. If you sync, update Linetta on every device: one still on an
+  earlier version cannot take in works sent from this one.
 
 ## v1.32.0 - 2026-12-24
 
