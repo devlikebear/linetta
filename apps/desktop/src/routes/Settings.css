@@ -1028,3 +1028,43 @@
   }
 }
 .settings .vault-advanced { margin-top: 12px; }
+
+/* Subscription limits: one line per limit, its columns lined up down the list. */
+.settings .quota-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.settings .quota-limit {
+  display: grid;
+  grid-template-columns: 9em minmax(80px, 1fr) 6.5em 17em;
+  align-items: center;
+  gap: 2px 14px;
+  font-size: var(--set-text-sm);
+  color: var(--ink-soft);
+}
+.settings .quota-track {
+  height: 6px;
+  background: var(--surface-3);
+}
+.settings .quota-track > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.settings .quota-left {
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.settings .quota-spent { grid-column: 2 / -1; }
+.settings .quota-limit.is-low .quota-left { color: var(--warn); }
+.settings .quota-limit.is-low .quota-track > span { background: var(--warn); }
+.settings .quota-limit.is-out .quota-left { color: var(--danger); }
+.settings .quota-limit.is-out .quota-track > span { background: var(--danger); }
+@media (max-width: 720px) {
+  .settings .quota-limit { grid-template-columns: 1fr auto; }
+  .settings .quota-track { grid-column: 1 / -1; order: 1; }
+  .settings .quota-reset,
+  .settings .quota-spent { grid-column: 1 / -1; order: 2; }
+}

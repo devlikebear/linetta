@@ -171,6 +171,7 @@ const RENDERER_ENGINE_METHODS: &[&str] = &[
     "proposals.undo",
     "providers.list",
     "providers.list_models",
+    "providers.quota",
     "providers.test",
     "providers.update_cli",
     "publish.approval_answer",

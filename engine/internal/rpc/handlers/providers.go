@@ -18,6 +18,9 @@ type ProviderService interface {
 	// UpdateCLI runs `claude update` on the Claude Code CLI Linetta uses and
 	// returns the version it ends on ("" when it cannot tell).
 	UpdateCLI(ctx context.Context) (string, error)
+	// Quota reports what is left of a subscription. It never fails: a
+	// provider with no limits, or whose limits cannot be read, has none.
+	Quota(ctx context.Context, id string, refresh bool) (json.RawMessage, error)
 }
 
 type providerParams struct {
@@ -86,5 +89,26 @@ func ProvidersUpdateCLI(svc ProviderService) rpc.Handler {
 			OK      bool   `json:"ok"`
 			Version string `json:"version,omitempty"`
 		}{true, version})
+	}
+}
+
+// ProvidersQuota returns a handler for providers.quota: the share left of each
+// usage limit of a subscription provider, and the tokens Linetta itself spent
+// in that window. An empty list means there is nothing to show. refresh asks
+// for a newer answer than the cached one.
+func ProvidersQuota(svc ProviderService) rpc.Handler {
+	return func(ctx context.Context, params json.RawMessage) (json.RawMessage, error) {
+		var p struct {
+			Provider string `json:"provider"`
+			Refresh  bool   `json:"refresh"`
+		}
+		if len(params) > 0 {
+			_ = json.Unmarshal(params, &p)
+		}
+		out, err := svc.Quota(ctx, p.Provider, p.Refresh)
+		if err != nil {
+			return nil, rpc.MethodErrorFrom(err)
+		}
+		return out, nil
 	}
 }

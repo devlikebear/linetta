@@ -107,6 +107,18 @@ SELECT kind, provider, model, COUNT(*),
 	return out, rows.Err()
 }
 
+// Spent is every token the requests to one provider used at or after since:
+// input, cache reads and writes, and output. Cached is left out because it is
+// already part of input.
+func (r *Repo) Spent(ctx context.Context, provider string, since int64) (int64, error) {
+	var total int64
+	err := r.db.QueryRowContext(ctx, `
+SELECT COALESCE(SUM(input_tokens + cache_read_tokens + cache_write_tokens + output_tokens), 0)
+  FROM agent_usage
+ WHERE provider = ? AND created_at >= ?`, provider, since).Scan(&total)
+	return total, err
+}
+
 // Prune drops the rows older than before.
 func (r *Repo) Prune(ctx context.Context, before int64) error {
 	_, err := r.db.ExecContext(ctx, `DELETE FROM agent_usage WHERE created_at < ?`, before)

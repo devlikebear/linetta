@@ -87,6 +87,9 @@ vi.mock("../components/settings/WriterStyleSection", () => ({
 vi.mock("../components/settings/AgentUsageSection", () => ({
   AgentUsageSection: () => <div data-testid="agent-usage-section-stub">agent-usage-section</div>,
 }));
+vi.mock("../components/settings/QuotaSection", () => ({
+  QuotaSection: () => <div data-testid="quota-section-stub">quota-section</div>,
+}));
 vi.mock("../components/settings/SummarizerSection", () => ({
   SummarizerSection: () => <div data-testid="summarizer-section-stub">summarizer-section</div>,
 }));

@@ -14,6 +14,9 @@ type CodexRateLimitWindow struct {
 	UsedPercent       float64 `json:"used_percent"`
 	WindowMinutes     int     `json:"window_minutes,omitempty"`
 	ResetAfterSeconds int     `json:"reset_after_seconds,omitempty"`
+	// ResetAt is the reset as Unix seconds. The Codex CLI reads this header
+	// (`-reset-at`); older responses carried `-reset-after-seconds` instead.
+	ResetAt int64 `json:"reset_at,omitempty"`
 }
 
 // CodexRateLimitSnapshot is the most recently observed Codex subscription
@@ -71,7 +74,8 @@ func parseCodexWindow(raw map[string]string, kind string) *CodexRateLimitWindow 
 	used, hasUsed := raw[codexHeaderPrefix+kind+"-used-percent"]
 	window, hasWindow := raw[codexHeaderPrefix+kind+"-window-minutes"]
 	reset, hasReset := raw[codexHeaderPrefix+kind+"-reset-after-seconds"]
-	if !hasUsed && !hasWindow && !hasReset {
+	resetAt, hasResetAt := raw[codexHeaderPrefix+kind+"-reset-at"]
+	if !hasUsed && !hasWindow && !hasReset && !hasResetAt {
 		return nil
 	}
 	w := &CodexRateLimitWindow{}
@@ -88,6 +92,11 @@ func parseCodexWindow(raw map[string]string, kind string) *CodexRateLimitWindow 
 	if hasReset {
 		if v, err := strconv.Atoi(reset); err == nil {
 			w.ResetAfterSeconds = v
+		}
+	}
+	if hasResetAt {
+		if v, err := strconv.ParseInt(resetAt, 10, 64); err == nil {
+			w.ResetAt = v
 		}
 	}
 	return w

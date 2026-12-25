@@ -514,6 +514,31 @@ export interface AgentUsageRow {
   cache_write: number;
 }
 
+/** What is left of one usage limit of a subscription (providers.quota). The
+ *  limit is the account's, so use outside Linetta counts against it; `spent` is
+ *  the part Linetta's agent knows of its own. */
+export interface ProviderQuotaLimit {
+  window_minutes: number;
+  /** The models the limit covers, as the provider names them. Absent for a
+   *  limit on all of them, and only those carry `spent`. */
+  model?: string;
+  /** The share left, 0 to 1. No provider says how many tokens that is. */
+  remaining: number;
+  /** Unix ms. Absent when the provider did not say. */
+  resets_at?: number;
+  /** Tokens Linetta's agent used in this window. */
+  spent?: number;
+}
+
+/** No `limits` means there is nothing to show: no subscription, or an answer
+ *  the engine could not get. */
+export interface ProviderQuota {
+  provider: string;
+  /** Unix ms, 0 when nothing is known. */
+  checked_at: number;
+  limits: ProviderQuotaLimit[];
+}
+
 /** How one scene's independent review stands (agent.review_status). `state`
  *  is derived by the engine: a review of prose that has since changed reads
  *  `stale` whatever it said. `reason` explains `failed`/`skipped`. */

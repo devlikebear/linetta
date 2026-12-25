@@ -484,7 +484,7 @@ func (a *App) register(ctx context.Context, home string, st *store.Store, secret
 	})
 	a.closers = append(a.closers, stopMCP)
 
-	providers := providerService{src: providerSrc}
+	providers := providerService{src: providerSrc, usage: agentUsage, now: clock}
 	a.providerSrc = providerSrc
 
 	// The built-in agent (#93). A second storyops service of its own, for the
@@ -740,6 +740,7 @@ func (a *App) register(ctx context.Context, home string, st *store.Store, secret
 	s.Handle("providers.list_models", handlers.ProvidersListModels(providers))
 	s.Handle("providers.test", handlers.ProvidersTest(providers))
 	s.Handle("providers.update_cli", handlers.ProvidersUpdateCLI(providers))
+	s.Handle("providers.quota", handlers.ProvidersQuota(providers))
 	// Illustration drawing. The painter is the provider's Draw, gated on the
 	// image consent; the gallery and the prompt preview never reach a provider.
 	imageProviders := imageProviderService{src: providerSrc}
@@ -758,7 +759,7 @@ func (a *App) register(ctx context.Context, home string, st *store.Store, secret
 	s.Handle("illustration_requests.get", handlers.IllustrationRequestsGet(illustrationRequests))
 	s.Handle("illustration_requests.approve", handlers.IllustrationRequestsApprove(illustrationRequests))
 	s.Handle("illustration_requests.reject", handlers.IllustrationRequestsReject(illustrationRequests))
-	codex := codexService{svc: codexSvc}
+	codex := codexService{svc: codexSvc, onLogout: providerSrc.ForgetCodexQuota}
 	s.Handle("codex.login_start", handlers.CodexLoginStart(codex))
 	s.Handle("codex.login_status", handlers.CodexLoginStatus(codex))
 	s.Handle("codex.logout", handlers.CodexLogout(codex))
