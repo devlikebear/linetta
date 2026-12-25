@@ -912,7 +912,7 @@ credential at all.
 
 ### Can I bring an existing manuscript?
 
-Yes. Linetta supports Markdown import and export so your writing is not locked into the app. **Export…** in the command palette, or a work's menu in the library, also writes the whole work, a part, an episode or a scene as a Word document (DOCX), a Hangul document (HWPX) or plain text. The DOCX uses named styles (body, headings, quote, scene break), so whoever receives it can restyle the manuscript in one place; mention links and note markers never go into any of them.
+Yes. Linetta supports Markdown import and export so your writing is not locked into the app. **Export…** in the command palette, or a work's menu in the library, also writes the whole work, a part, an episode or a scene as a Word document (DOCX), a Hangul document (HWPX) or plain text. The DOCX and HWPX use named styles (body, headings, quote, scene break and so on), so whoever receives one can restyle the manuscript in one place; mention links and note markers never go into any of them.
 
 ### Is my work uploaded to a Linetta cloud?
 

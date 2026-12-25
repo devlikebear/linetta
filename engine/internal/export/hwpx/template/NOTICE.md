@@ -8,7 +8,8 @@ shape Hangul is known to open (#383).
 
 Changes: `settings.xml`'s caret position is reset to 0. `header.xml` and
 `section0.xml` are read as templates by `hwpx.go`: the writer appends its own
-character and paragraph shapes to the header and replaces the body.
+character shapes, paragraph shapes and named styles to the header and
+replaces the body.
 
 python-hwpx NOTICE: Copyright 2025-2026 airmang. Licensed under the Apache
 License, Version 2.0.
