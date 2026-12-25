@@ -16,14 +16,90 @@ type listLedgerInput struct {
 	Status    string   `json:"status,omitempty"`
 	Query     string   `json:"query,omitempty" jsonschema:"only entries whose subject or body contains this"`
 	Cursor    string   `json:"cursor,omitempty" jsonschema:"next_cursor from the previous page"`
+	Replaced  bool     `json:"replaced,omitempty" jsonschema:"also facts a later one replaced"`
 }
 
 func (in listLedgerInput) scope() (string, string) { return in.ProjectID, "" }
 
 type listLedgerOutput struct {
-	Entries    []ledger.Entry `json:"entries"`
-	Total      int            `json:"total"`
-	NextCursor string         `json:"next_cursor,omitempty"`
+	Entries    []ledgerRow `json:"entries"`
+	Total      int         `json:"total"`
+	NextCursor string      `json:"next_cursor,omitempty"`
+	// ReplacedLeftOut counts the matching facts left out because a later one
+	// replaced them, so nothing is missing unannounced.
+	ReplacedLeftOut int `json:"replaced_left_out,omitempty"`
+}
+
+// ledgerPageRunes is a page of the ledger. A settlement looks subjects up ten
+// times and more, and a name most entries mention filled pageMaxRunes each
+// time; the entries about the name now come first, so the page can be shorter.
+// A list of kinds alone keeps pageMaxRunes: it is asked for to be read whole,
+// as when an event may be on record under another name.
+const ledgerPageRunes = 12000
+
+// ledgerRow is a ledger entry as a model reads it: without the work's id and
+// the timestamps, which say nothing about the story and were a quarter of
+// every row, and without values that are only the default.
+type ledgerRow struct {
+	ID      string `json:"id"`
+	Kind    string `json:"kind"`
+	Subject string `json:"subject,omitempty"`
+	Body    string `json:"body"`
+	// Status is left out of a settled entry that is in force.
+	Status        string   `json:"status,omitempty"`
+	Attribute     string   `json:"attribute,omitempty"`
+	ValueNum      *float64 `json:"value_num,omitempty"`
+	Strength      string   `json:"strength,omitempty"` // soft; hard is left out
+	About         string   `json:"about,omitempty"`
+	Answer        string   `json:"answer,omitempty"`
+	Reach         string   `json:"reach,omitempty"` // volume or work; arc is left out
+	PlantedNodeID string   `json:"planted_node_id,omitempty"`
+	PlantedQuote  string   `json:"planted_quote,omitempty"`
+	DueNodeID     string   `json:"due_node_id,omitempty"`
+	PaidNodeID    string   `json:"paid_node_id,omitempty"`
+	PaidQuote     string   `json:"paid_quote,omitempty"`
+	ValidToNodeID string   `json:"valid_to_node_id,omitempty"`
+	SupersededBy  string   `json:"superseded_by,omitempty"`
+	Pinned        bool     `json:"pinned,omitempty"`
+	Source        string   `json:"source,omitempty"` // writer; an agent's own is left out
+}
+
+func newLedgerRow(e ledger.Entry) ledgerRow {
+	r := ledgerRow{
+		ID: e.ID, Kind: e.Kind, Subject: e.Subject, Body: e.Body, Status: e.Status,
+		Attribute: e.Attribute, ValueNum: e.ValueNum, Strength: e.Strength, About: e.About, Answer: e.Answer, Reach: e.Reach,
+		PlantedNodeID: e.PlantedNodeID, PlantedQuote: e.PlantedQuote, DueNodeID: e.DueNodeID,
+		PaidNodeID: e.PaidNodeID, PaidQuote: e.PaidQuote,
+		ValidToNodeID: e.ValidToNodeID, SupersededBy: e.SupersededBy, Pinned: e.Pinned, Source: e.Source,
+	}
+	if e.Status == ledger.StatusOpen && !ledger.Tracked(e.Kind) {
+		r.Status = ""
+	}
+	if e.Strength == ledger.StrengthHard {
+		r.Strength = ""
+	}
+	if e.Reach == ledger.ReachArc {
+		r.Reach = ""
+	}
+	if e.Source != ledger.SourceWriter {
+		r.Source = ""
+	}
+	return r
+}
+
+// ledgerMatch ranks an entry against a query: 0 when it is about it, 1 when its
+// subject names it, 2 when only its body does, and -1 for no match. An empty
+// query matches everything alike.
+func ledgerMatch(e ledger.Entry, query string) int {
+	switch {
+	case query == "" || e.Subject == query:
+		return 0
+	case strings.Contains(e.Subject, query):
+		return 1
+	case strings.Contains(e.Body, query):
+		return 2
+	}
+	return -1
 }
 
 type editLedgerInput struct {
@@ -52,8 +128,8 @@ type editLedgerInput struct {
 func (in editLedgerInput) scope() (string, string) { return in.ProjectID, "" }
 
 type editLedgerOutput struct {
-	Entry   *ledger.Entry `json:"entry,omitempty"`
-	Deleted bool          `json:"deleted,omitempty"`
+	Entry   *ledgerRow `json:"entry,omitempty"`
+	Deleted bool       `json:"deleted,omitempty"`
 	// Conflicts are recorded facts this one disagrees with. It is saved anyway.
 	// Replace one with supersedes if it changed, or report it if it is a mistake.
 	Conflicts []ledger.Conflict `json:"conflicts,omitempty"`
@@ -88,8 +164,9 @@ func (d ToolDeps) registerLedgerReadTool(s *mcp.Server) {
 			"listed: to read after a decision or fact changes. It ranks by text; reading decides.",
 	}, record(d, "linetta_find_impact", d.findImpact))
 	mcp.AddTool(s, &mcp.Tool{
-		Name:        "linetta_list_ledger",
-		Description: "List the work's ledger, newest first: what the story owes the reader and what is settled. Follow next_cursor for the rest.",
+		Name: "linetta_list_ledger",
+		Description: "List the work's ledger, newest first: what the story owes the reader and what is settled. " +
+			"With query, entries about it come before those that only mention it. strength hard and reach arc are not shown. Follow next_cursor for the rest.",
 	}, record(d, "linetta_list_ledger", d.listLedger))
 }
 
@@ -120,17 +197,27 @@ func (d ToolDeps) listLedger(ctx context.Context, _ *mcp.CallToolRequest, in lis
 		return toolErr("could not read the ledger: %v", err), listLedgerOutput{}, nil
 	}
 	// Newest first: the end of the list is what a page cuts, and the latest
-	// decisions are the ones a turn is likeliest to need.
-	rows := make([]ledger.Entry, 0, len(entries))
-	query := strings.TrimSpace(in.Query)
+	// decisions are the ones a turn is likeliest to need. Among those, what is
+	// about the query comes before what only mentions it.
+	var ranked [3][]ledgerRow
+	query, replaced := strings.TrimSpace(in.Query), 0
 	for i := len(entries) - 1; i >= 0; i-- {
-		e := entries[i]
-		if query == "" || strings.Contains(e.Subject, query) || strings.Contains(e.Body, query) {
-			rows = append(rows, e)
+		rank := ledgerMatch(entries[i], query)
+		if rank < 0 {
+			continue
 		}
+		if entries[i].SupersededBy != "" && !in.Replaced {
+			replaced++
+			continue
+		}
+		ranked[rank] = append(ranked[rank], newLedgerRow(entries[i]))
 	}
-	page, next, total := pageRows(rows, in.Cursor, pageMaxRunes)
-	return nil, listLedgerOutput{Entries: page, Total: total, NextCursor: next}, nil
+	pageRunes := ledgerPageRunes
+	if query == "" && len(in.Kinds) > 0 {
+		pageRunes = pageMaxRunes
+	}
+	page, next, total := pageRows(append(append(append([]ledgerRow{}, ranked[0]...), ranked[1]...), ranked[2]...), in.Cursor, pageRunes)
+	return nil, listLedgerOutput{Entries: page, Total: total, NextCursor: next, ReplacedLeftOut: replaced}, nil
 }
 
 func (d ToolDeps) findImpact(ctx context.Context, _ *mcp.CallToolRequest, in findImpactInput) (*mcp.CallToolResult, findImpactOutput, error) {
@@ -166,6 +253,7 @@ func (d ToolDeps) editLedger(ctx context.Context, _ *mcp.CallToolRequest, in edi
 		}
 	}
 	var out editLedgerOutput
+	var saved *ledger.Entry
 	switch {
 	case in.Delete:
 		if id == "" {
@@ -186,7 +274,7 @@ func (d ToolDeps) editLedger(ctx context.Context, _ *mcp.CallToolRequest, in edi
 		if err != nil {
 			return ledgerToolErr(err), editLedgerOutput{}, nil
 		}
-		out.Entry = &e
+		saved = &e
 	default:
 		if in.Supersedes != "" {
 			old, err := d.Ledger.Get(ctx, in.Supersedes)
@@ -207,15 +295,17 @@ func (d ToolDeps) editLedger(ctx context.Context, _ *mcp.CallToolRequest, in edi
 		if err != nil {
 			return ledgerToolErr(err), editLedgerOutput{}, nil
 		}
-		out.Entry = &e
+		saved = &e
 		if in.Supersedes != "" {
 			if err := d.Ledger.Supersede(ctx, d.now(), in.Supersedes, e); err != nil {
 				return ledgerToolErr(err), editLedgerOutput{}, nil
 			}
 		}
 	}
-	if out.Entry != nil {
-		conflicts, previous, err := d.Ledger.Conflicts(ctx, *out.Entry)
+	if saved != nil {
+		row := newLedgerRow(*saved)
+		out.Entry = &row
+		conflicts, previous, err := d.Ledger.Conflicts(ctx, *saved)
 		if err != nil {
 			return toolErr("saved, but could not compare it with the ledger: %v", err), editLedgerOutput{}, nil
 		}

@@ -926,6 +926,10 @@ func (d ToolDeps) searchManuscript(ctx context.Context, _ *mcp.CallToolRequest, 
 	return nil, out, nil
 }
 
+// minEntityRunes is how much of the element list the first page keeps however
+// long the lists that come with it are.
+const minEntityRunes = 4000
+
 func (d ToolDeps) listCharacters(ctx context.Context, _ *mcp.CallToolRequest, in listCharactersInput) (*mcp.CallToolResult, listCharactersOutput, error) {
 	p, errResult := d.requireProject(ctx, in.ProjectID)
 	if errResult != nil {
@@ -956,10 +960,12 @@ func (d ToolDeps) listCharacters(ctx context.Context, _ *mcp.CallToolRequest, in
 		})
 	}
 	out := listCharactersOutput{}
-	out.Entities, out.NextCursor, out.Total = pageRows(rows, in.Cursor, pageMaxRunes)
 	// The relationship and storyline lists are one answer each, not paged with
-	// the elements, so they come with the first page only.
+	// the elements, so they come with the first page only, and that page holds
+	// fewer elements to leave them room: past the agent's result cap the end of
+	// the result, which is these lists, was cut.
 	if in.Cursor != "" {
+		out.Entities, out.NextCursor, out.Total = pageRows(rows, in.Cursor, pageMaxRunes)
 		return nil, out, nil
 	}
 	if in.IncludeRelationships && d.Relationships != nil {
@@ -1000,6 +1006,7 @@ func (d ToolDeps) listCharacters(ctx context.Context, _ *mcp.CallToolRequest, in
 		}
 		out.Threads = rows
 	}
+	out.Entities, out.NextCursor, out.Total = pageRows(rows, "", max(pageMaxRunes-jsonRunes(out.Relationships)-jsonRunes(out.Threads), minEntityRunes))
 	return nil, out, nil
 }
 
