@@ -16,7 +16,9 @@ package agenttest
 
 import (
 	"context"
+	"strconv"
 	"sync"
+	"time"
 
 	"github.com/devlikebear/linetta/engine/internal/llm"
 	"github.com/devlikebear/linetta/engine/internal/provider"
@@ -31,6 +33,10 @@ type ScriptedTurn struct {
 	// What the response reports having cost; zero reports nothing. Plain
 	// fields, so a test outside the agent need not import internal/llm.
 	InputTokens, OutputTokens, CacheReadTokens, CacheWriteTokens int
+	// CodexResetsAt (Unix seconds), when set, makes the response carry a
+	// five-hour Codex limit with CodexUsedPercent of it gone.
+	CodexResetsAt    int64
+	CodexUsedPercent float64
 }
 
 // NewScriptedClientFactory returns a provider.ClientFactory that plays turns
@@ -55,10 +61,13 @@ func NewFailingClientFactory(fail func(args ...any)) provider.ClientFactory {
 }
 
 type scriptedClient struct {
-	mu    sync.Mutex
-	turn  int
-	turns []ScriptedTurn
+	mu     sync.Mutex
+	turn   int
+	turns  []ScriptedTurn
+	limits func(llm.CodexRateLimitSnapshot)
 }
+
+func (c *scriptedClient) SetRateLimitObserver(fn func(llm.CodexRateLimitSnapshot)) { c.limits = fn }
 
 func (c *scriptedClient) Ask(context.Context, string) (string, error) { return "", nil }
 
@@ -74,6 +83,15 @@ func (c *scriptedClient) Chat(ctx context.Context, _ []llm.ChatMessage, opts llm
 	}
 	c.turn++
 	t := c.turns[i]
+	if t.CodexResetsAt > 0 && c.limits != nil {
+		c.limits(llm.CodexRateLimitSnapshot{
+			Primary: &llm.CodexRateLimitWindow{
+				UsedPercent: t.CodexUsedPercent, WindowMinutes: llm.FiveHourWindowMinutes, ResetAt: t.CodexResetsAt,
+			},
+			RawHeaders: map[string]string{"x-codex-primary-used-percent": strconv.FormatFloat(t.CodexUsedPercent, 'f', -1, 64)},
+			CapturedAt: time.Now().UTC(),
+		})
+	}
 	msg := llm.ChatMessage{Role: "assistant", Content: t.Text}
 	if t.ToolName != "" {
 		msg.ToolCalls = []llm.ToolCall{{ID: "c" + t.ToolName, Name: t.ToolName, Arguments: t.ToolArgs}}

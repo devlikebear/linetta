@@ -10,10 +10,11 @@ import (
 )
 
 type fakeProviderService struct {
-	list   json.RawMessage
-	models []string
-	err    error
-	seenID string
+	list    json.RawMessage
+	models  []string
+	err     error
+	seenID  string
+	refresh bool
 }
 
 func (f *fakeProviderService) List(context.Context) (json.RawMessage, error) { return f.list, f.err }
@@ -30,6 +31,22 @@ func (f *fakeProviderService) UpdateCLI(context.Context) (string, error) {
 		return "", f.err
 	}
 	return "2.1.330 (Claude Code)", nil
+}
+
+func (f *fakeProviderService) Quota(_ context.Context, id string, refresh bool) (json.RawMessage, error) {
+	f.seenID, f.refresh = id, refresh
+	return json.RawMessage(`{"provider":"claude-code","limits":[]}`), f.err
+}
+
+func TestProvidersQuota_passesTheProviderAndTheRefresh(t *testing.T) {
+	svc := &fakeProviderService{}
+	res, err := ProvidersQuota(svc)(context.Background(), json.RawMessage(`{"provider":"claude-code","refresh":true}`))
+	if err != nil {
+		t.Fatalf("handler: %v", err)
+	}
+	if svc.seenID != "claude-code" || !svc.refresh || string(res) != `{"provider":"claude-code","limits":[]}` {
+		t.Errorf("id = %q, refresh = %v, payload = %s", svc.seenID, svc.refresh, res)
+	}
 }
 
 func TestProvidersList_returnsTheServicePayload(t *testing.T) {

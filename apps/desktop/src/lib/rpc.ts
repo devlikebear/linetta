@@ -89,6 +89,7 @@ import type {
   OpsStatus,
   PlotSpine,
   Project,
+  ProviderQuota,
   ProviderStatus,
   Relationship,
   ResolveTargetInput,
@@ -483,6 +484,9 @@ export const providers = {
   // Runs `claude update` on the Claude Code CLI Linetta uses. Takes as long as
   // the download does.
   updateCli: () => rpcCall<{ ok: true; version?: string }>("providers.update_cli"),
+  /** What is left of a subscription's limits. Costs no tokens, but may start a
+   *  CLI, so the engine caches it; `refresh` asks for a newer answer. */
+  quota: (provider: string, refresh = false) => rpcCall<ProviderQuota>("providers.quota", { provider, refresh }),
 };
 
 export const imageProviders = {

@@ -19,6 +19,7 @@ const rpc = vi.hoisted(() => ({
   settingsGet: vi.fn(),
   agentPrompts: vi.fn(),
   trialStatus: vi.fn(),
+  providersQuota: vi.fn().mockResolvedValue({ provider: "", checked_at: 0, limits: [] }),
 }));
 
 // What the engine's agent.prompts answers with every tool group on (#133).
@@ -47,7 +48,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 }));
 
 vi.mock("../../lib/rpc", () => ({
-  providers: { list: rpc.providersList, updateCli: rpc.providersUpdateCli },
+  providers: { list: rpc.providersList, updateCli: rpc.providersUpdateCli, quota: rpc.providersQuota },
   agent: { undo: rpc.agentUndo, run: rpc.agentRun, cancel: rpc.agentCancel, steer: rpc.agentSteer, history: rpc.agentHistory, startFresh: rpc.agentStartFresh, prompts: rpc.agentPrompts },
   settings: { get: rpc.settingsGet },
   proposals: { list: rpc.proposalsList, accept: rpc.proposalsAccept },
@@ -1172,6 +1173,39 @@ describe("AgentPanel composer, stop, starters, and usage (#95 Task 6)", () => {
     expect(usage).toHaveLength(1);
     expect(usage[0].textContent).toBe("agentPanel.usage:input=120,output=340");
     expect(usage[0].textContent).not.toContain("$");
+  });
+
+  it("counts what went through the cache as input, and says how much came from it", async () => {
+    await renderReady();
+
+    await emit("agent-delta", { run_id: "r1", text: "답변" });
+    await emit("agent-done", { run_id: "r1", usage: { input: 4, output: 340, cache_read: 600, cache_write: 96 } });
+
+    // 4 alone is what Claude calls input here; the turn sent 700.
+    expect(screen.getByTestId("agent-usage").textContent).toBe("agentPanel.usageCached:input=700,cache=600,output=340");
+  });
+
+  it("shows what is left of a subscription, and asks again when a turn ends", async () => {
+    rpc.providersQuota.mockResolvedValue({
+      provider: "claude-code",
+      checked_at: Date.now(),
+      limits: [{ window_minutes: 300, remaining: 0.6, spent: 0 }],
+    });
+    rpc.providersList.mockResolvedValue([row({ id: "claude-code", auth: "cli", configured: true, consented: true })]);
+    renderPanel();
+    expect(await screen.findByTestId("agent-quota")).toHaveTextContent("quota.remaining:percent=60");
+    expect(rpc.providersQuota).toHaveBeenLastCalledWith("claude-code", false);
+
+    await emit("agent-delta", { run_id: "r1", text: "답변" });
+    await emit("agent-done", { run_id: "r1", usage: { input: 1, output: 1 } });
+    expect(rpc.providersQuota).toHaveBeenLastCalledWith("claude-code", true);
+  });
+
+  it("has no gauge for a provider billed by the token", async () => {
+    rpc.providersQuota.mockClear();
+    await renderReady();
+    expect(screen.queryByTestId("agent-quota")).toBeNull();
+    expect(rpc.providersQuota).not.toHaveBeenCalled();
   });
 
   it("renders the second turn's reply after the first is done, in the same mount", async () => {

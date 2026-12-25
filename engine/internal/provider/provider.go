@@ -205,6 +205,10 @@ type Source struct {
 	agy       *cliDetector
 	// codexCache is the Codex model list a turn picks its default from.
 	codexCache codexModelCache
+	// codexQuota and cliQuotas are what is known of the subscriptions' limits
+	// (quota.go).
+	codexQuota codexQuota
+	cliQuotas  cliQuotas
 	// cliWorkDir is where the Claude Code CLI runs: an empty directory of
 	// Linetta's own. A Finder-launched app's working directory is "/", and
 	// the CLI's file tools — switched off, but the directory is still its
@@ -377,6 +381,7 @@ func (s *Source) client(ctx context.Context, id string, pass bool) (llm.Client, 
 	if err != nil {
 		return nil, r, Classify(r.ID, err)
 	}
+	s.watchCodexQuota(c, r)
 	switch r.ID {
 	case settings.ProviderClaudeCode:
 		// The only way a claude-code client leaves this package.

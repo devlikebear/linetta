@@ -14,6 +14,8 @@ import (
 // translate.
 type codexService struct {
 	svc *codexauth.Service
+	// onLogout drops what is remembered of the account that signed out.
+	onLogout func()
 }
 
 func (c codexService) LoginStart(ctx context.Context) (json.RawMessage, error) {
@@ -34,6 +36,7 @@ func (c codexService) Logout(context.Context) error {
 	if err := c.svc.Logout(); err != nil {
 		return codexReason(err)
 	}
+	c.onLogout()
 	return nil
 }
 

@@ -425,6 +425,37 @@ Settings → agent shows the last 30 days through `agent.usage`, by kind and
 model, with the cache hit rate. Rows older than 90 days are pruned at engine
 start. The table stays on the device and is not part of the vault.
 
+Every place that shows an input count adds the cache reads and writes to it
+(`totalInput` in `lib/usage.ts`). Claude reports only the uncached remainder as
+input, which on a long conversation is a handful of tokens.
+
+## Subscription limits
+
+`providers.quota` reports what is left of a subscription, for the gauge under
+the agent panel's model picker and for Settings → agent. Each limit has its
+window in minutes, the share left (0 to 1), when it resets, and `spent`: the
+tokens `agent_usage` holds for that provider since the window began. No provider
+says how many tokens are left, and the limits cover the whole account, so use
+outside Linetta counts too.
+
+| Provider | Source | Notes |
+| --- | --- | --- |
+| `claude-code` | `get_usage` on the CLI's control protocol, in a process of its own that gets no prompt | Undocumented; seen on 2.1.357. Also reports limits for single models |
+| `antigravity` | `agy usage --json` | Reports the share left, not used. Only the `gemini-` limits are read. It cannot run on `~/.gemini/linetta`, but the sign-in is the same |
+| `openai-codex` | the `x-codex-*` headers of every reply | Nothing until the first reply after the engine starts |
+
+None of these costs tokens. The engine asks only a provider the writer has
+consented to, keeps a CLI's answer for five minutes (15 seconds when the app
+asks for a newer one, as it does after a turn) and a failure for one. It answers
+with an empty list for an API key provider or anything it could not read, and
+the app then shows nothing.
+
+To check the two CLIs against the real thing:
+
+```sh
+cd engine && LINETTA_LIVE_QUOTA=1 go test -tags integration -run TestQuotaLive -v ./internal/provider
+```
+
 ## Versioning and builds
 
 Keep all app version surfaces aligned with:

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Added: on Claude Code, Antigravity and ChatGPT (Codex), the agent panel shows
+  what is left of your subscription's 5-hour and weekly limits. Settings → Agent
+  has the details: when each limit resets, limits for single models, and how
+  many tokens Linetta's agent used in that time. The services report a share of
+  your whole account, not a number of tokens, and Codex only reports it with a
+  reply.
+- Fixed: the token count under an agent reply left out what went through the
+  service's cache, so a Claude turn that sent a hundred thousand tokens could
+  read "Input 12".
 - Fixed: a Hangul (HWPX) export put every paragraph in Hangul's default style,
   although v1.26.0 said it used named styles. Body, headings, quotes, scene
   breaks, lists, captions, the title page and the contents now each have their

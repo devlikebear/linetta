@@ -18,6 +18,7 @@ import { McpSection } from "../components/settings/McpSection";
 import { MemorySection } from "../components/settings/MemorySection";
 import { ProviderSection } from "../components/settings/ProviderSection";
 import { AgentUsageSection } from "../components/settings/AgentUsageSection";
+import { QuotaSection } from "../components/settings/QuotaSection";
 import { SummarizerSection } from "../components/settings/SummarizerSection";
 import { WriterStyleSection } from "../components/settings/WriterStyleSection";
 import { SemanticSearchSection } from "../components/settings/SemanticSearchSection";
@@ -819,6 +820,8 @@ export function Settings() {
             )}
 
             {tab === "agent" && agentPanes && <MemorySection />}
+
+            {tab === "agent" && agentPanes && <QuotaSection />}
 
             {tab === "agent" && agentPanes && <AgentUsageSection />}
 

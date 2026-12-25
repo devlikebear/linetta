@@ -41,6 +41,10 @@ export const takesApiKey = (id: ProviderID) =>
  *  writer's trial tokens, so it has no model choice and no connection test. */
 export const isTrial = (id: ProviderID | undefined) => id === "linetta-trial";
 
+/** Providers used on a subscription with usage limits, which the engine can
+ *  report on (providers.quota). The rest are billed by the token. */
+export const hasSubscription = (id: ProviderID | undefined) => id === "openai-codex" || isCliProvider(id);
+
 /** The i18n key naming one provider, for interpolation into a sentence that
  *  has to say which company it means. */
 export const nameKeyFor = (id: ProviderID): MessageKey =>

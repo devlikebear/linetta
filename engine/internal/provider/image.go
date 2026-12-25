@@ -80,6 +80,7 @@ func (s *Source) ImageGenerator(ctx context.Context, id string) (llm.ImageGenera
 	if err != nil {
 		return nil, r, Classify(r.ID, err)
 	}
+	s.watchCodexQuota(c, r)
 	gen, ok := c.(llm.ImageGenerator)
 	if !ok {
 		return nil, r, fmt.Errorf("%s client %T cannot generate images", r.ID, c)

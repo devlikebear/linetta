@@ -8,9 +8,10 @@ import { toolKind, toolLabelKey, toolVerbKey } from "../../lib/agentTools";
 import { reasonMessage, rpcErrorMessage } from "../../lib/rpcMessage";
 import { IMAGE_ACCEPT, ImageFileProblem, imageFiles, readImageFile } from "../../lib/imageFile";
 import type { ReadImage } from "../../lib/imageFile";
+import { formatTokens, totalInput } from "../../lib/usage";
 import { useEngineEvent } from "../../hooks/useEngineEvent";
 import { useSmoothStream } from "../../hooks/useSmoothStream";
-import { isProviderReady, isTrial } from "../../lib/providers";
+import { hasSubscription, isProviderReady, isTrial } from "../../lib/providers";
 import { formatMillions, TRIAL_LOW_TOKENS, useTrialStatus } from "../../hooks/useTrialStatus";
 import { AgentSetup } from "./AgentSetup";
 import { AskCard } from "./AskCard";
@@ -18,6 +19,7 @@ import { Markdown } from "./Markdown";
 import { ReviewStatus } from "./ReviewStatus";
 import { SourceCards, sourcePlace, sourceTarget } from "./SourceCards";
 import { ProviderPicker } from "./ProviderPicker";
+import { QuotaGauge } from "./QuotaGauge";
 import { IllustrationRequestCard } from "../illustration/IllustrationRequestCard";
 import { UpdateCliButton } from "../settings/UpdateCliButton";
 import "./AgentPanel.css";
@@ -64,7 +66,7 @@ type Line =
       kind: "assistant";
       id: string;
       text: string;
-      usage?: { input: number; output: number };
+      usage?: TurnUsage;
       /** Set on a restored line only: the run its row belongs to, so the
        *  usage of a turn this panel rejoined partway can find its reply. A
        *  live line carries the run in its id. */
@@ -189,6 +191,15 @@ interface AgentComposingPayload extends AgentEventBase {
   name: string;
 }
 
+/** What a turn cost (agent.done). The cache fields come on top of `input`
+ *  (see totalInput); a provider that counts them inside it sends none. */
+interface TurnUsage {
+  input: number;
+  output: number;
+  cache_read?: number;
+  cache_write?: number;
+}
+
 interface AgentDonePayload extends AgentEventBase {
   /** Never read, and deliberately kept — the same argument `summary` and
    *  `node_ids` above are kept on: the usage footer says what the turn cost,
@@ -199,7 +210,7 @@ interface AgentDonePayload extends AgentEventBase {
    *  shape readable here; the alternative is deleting it and rediscovering
    *  that agent.done carries it. */
   model?: string;
-  usage: { input: number; output: number };
+  usage: TurnUsage;
 }
 
 interface AgentErrorPayload extends AgentEventBase {
@@ -697,7 +708,11 @@ export function AgentPanel({
   const [providerRows, setProviderRows] = useState<ProviderStatus[]>([]);
   // The Linetta trial: its remaining tokens sit in the header while it is the
   // provider in use, read again after every turn it runs.
-  const onTrial = isTrial(providerRows.find((row) => row.active)?.id);
+  const activeRow = providerRows.find((row) => row.active);
+  const onTrial = isTrial(activeRow?.id);
+  /** Turns that ended while the panel was open, however they ended: each has
+   *  spent some of the subscription the gauge shows. */
+  const [turnsEnded, setTurnsEnded] = useState(0);
   const { status: trialStatus, refresh: refreshTrial } = useTrialStatus(Boolean(ready && onTrial));
   const [lines, setLines] = useState<Line[]>([]);
   // Whether the current run is still producing text. Feeds useSmoothStream:
@@ -1095,7 +1110,7 @@ export function AgentPanel({
    *  Only while that run is still the last thing this panel did: once the
    *  writer has sent another turn, the log holds lines the re-read would draw
    *  a second time, and a cosmetic gap in an older turn is the better trade. */
-  function settleRejoinedRun(runId: string, usage?: { input: number; output: number }) {
+  function settleRejoinedRun(runId: string, usage?: TurnUsage) {
     if (rejoinedRef.current?.runId !== runId) return;
     rejoinedRef.current = null;
     const forProject = projectId;
@@ -1251,6 +1266,7 @@ export function AgentPanel({
   useEngineEvent<AgentDonePayload>("agent-done", whileNotSending<AgentDonePayload>((payload) => {
     if (!acceptRun(payload.run_id)) return;
     if (onTrial) refreshTrial();
+    setTurnsEnded((n) => n + 1);
     setRunning(false);
     setComposing(null);
     // The composer's send control returns from "stop" to "send" once this
@@ -1283,6 +1299,7 @@ export function AgentPanel({
   useEngineEvent<AgentErrorPayload>("agent-error", whileNotSending<AgentErrorPayload>((payload) => {
     if (!acceptRun(payload.run_id)) return;
     if (onTrial) refreshTrial();
+    setTurnsEnded((n) => n + 1);
     setRunning(false);
     setComposing(null);
     setTurn(null);
@@ -1297,6 +1314,7 @@ export function AgentPanel({
 
   useEngineEvent<AgentCancelledPayload>("agent-cancelled", whileNotSending<AgentCancelledPayload>((payload) => {
     if (!acceptRun(payload.run_id)) return;
+    setTurnsEnded((n) => n + 1);
     setRunning(false);
     setComposing(null);
     setTurn(null);
@@ -2012,8 +2030,12 @@ export function AgentPanel({
                   {line.usage ? (
                     // No cost figure: prices differ per provider and change
                     // often, and a wrong number is worse than none.
-                    <div className="msg-usage" data-testid="agent-usage">
-                      {t("agentPanel.usage", { input: line.usage.input, output: line.usage.output })}
+                    <div className="msg-usage" data-testid="agent-usage" title={t("agentPanel.usageHint")}>
+                      {t(line.usage.cache_read ? "agentPanel.usageCached" : "agentPanel.usage", {
+                        input: formatTokens(language, totalInput(line.usage)),
+                        ...(line.usage.cache_read ? { cache: formatTokens(language, line.usage.cache_read) } : {}),
+                        output: formatTokens(language, line.usage.output),
+                      })}
                     </div>
                   ) : null}
                 </div>
@@ -2403,6 +2425,9 @@ export function AgentPanel({
             onRows={setProviderRows}
             onError={(err) => setSendError(rpcErrorMessage(err, t))}
           />
+          {activeRow && hasSubscription(activeRow.id) ? (
+            <QuotaGauge key={activeRow.id} provider={activeRow.id} model={activeRow.model} turns={turnsEnded} />
+          ) : null}
         </div>
         </>
       ) : (

@@ -4,6 +4,7 @@ import type { MessageKey } from "../../lib/i18n";
 import { useI18n } from "../../lib/i18n";
 import { agent as agentApi } from "../../lib/rpc";
 import type { AgentUsageRow, AgentUsageSummary } from "../../lib/types";
+import { formatTokens, totalInput } from "../../lib/usage";
 
 /** The days the section sums. The engine keeps 90. */
 const USAGE_DAYS = 30;
@@ -26,7 +27,7 @@ export function cacheHitRate(rows: AgentUsageRow[]): number | null {
   let prompt = 0;
   for (const r of rows) {
     hit += r.cache_read + r.cached;
-    prompt += r.input + r.cache_read + r.cache_write;
+    prompt += totalInput(r);
   }
   return prompt > 0 ? hit / prompt : null;
 }
@@ -53,7 +54,7 @@ export function AgentUsageSection() {
 
   if (!summary) return null;
   const rows = summary.rows ?? [];
-  const num = (n: number) => new Intl.NumberFormat(language, { notation: "compact", maximumFractionDigits: 1 }).format(n);
+  const num = (n: number) => formatTokens(language, n);
   const calls = rows.reduce((sum, r) => sum + r.calls, 0);
   const rate = cacheHitRate(rows);
 
@@ -85,7 +86,7 @@ export function AgentUsageSection() {
                   <span className="sd">
                     {t("settings.agentUsage.row", {
                       calls: num(r.calls),
-                      input: num(r.input),
+                      input: num(totalInput(r)),
                       cacheRead: num(r.cache_read + r.cached),
                       cacheWrite: num(r.cache_write),
                       output: num(r.output),
