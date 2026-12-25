@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.32.0 - 2026-12-24
 
 - Fixed: on Windows, choosing Antigravity opened an empty terminal window, and so
   did each of its replies. Codex replies, updating Claude Code from Settings and
