@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.33.0 - 2026-12-25
 
 - Added: on Claude Code, Antigravity and ChatGPT (Codex), the agent panel shows
   what is left of your subscription's 5-hour and weekly limits. Settings → Agent
