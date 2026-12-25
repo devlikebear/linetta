@@ -81,6 +81,9 @@ func TestListLedgerPutsWhatTheQueryIsAboutFirst(t *testing.T) {
 // What a later fact replaced is history: left out, counted, and there on asking.
 func TestListLedgerLeavesOutReplacedFactsAndSaysSo(t *testing.T) {
 	ctx, d, pid := ledgerDeps(t)
+	// Entries made in one millisecond have no newest, so each gets its own.
+	var now int64
+	d.Clock = func() int64 { now++; return now }
 	add := func(body, supersedes string) string {
 		t.Helper()
 		subject, attribute, kind := "서진", "소지금", ledger.KindNumber
@@ -91,19 +94,19 @@ func TestListLedgerLeavesOutReplacedFactsAndSaysSo(t *testing.T) {
 		return out.Entry.ID
 	}
 	old := add("삼백 냥", "")
-	now := add("십 냥", old)
+	latest := add("십 냥", old)
 	_, out, err := d.listLedger(ctx, nil, listLedgerInput{ProjectID: pid, Query: "서진"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(out.Entries) != 1 || out.Entries[0].ID != now || out.Total != 1 || out.ReplacedLeftOut != 1 {
+	if len(out.Entries) != 1 || out.Entries[0].ID != latest || out.Total != 1 || out.ReplacedLeftOut != 1 {
 		t.Fatalf("got %+v", out)
 	}
 	_, out, err = d.listLedger(ctx, nil, listLedgerInput{ProjectID: pid, Query: "서진", Replaced: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(out.Entries) != 2 || out.Entries[1].SupersededBy != now || out.ReplacedLeftOut != 0 {
+	if len(out.Entries) != 2 || out.Entries[1].SupersededBy != latest || out.ReplacedLeftOut != 0 {
 		t.Fatalf("got %+v", out)
 	}
 }
