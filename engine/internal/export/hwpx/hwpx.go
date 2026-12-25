@@ -2,8 +2,9 @@
 // an OWPML (KS X 6101) package Hancom Office Hangul opens. Hangul is strict
 // about a package's shape, so the writer does not compose one from the spec:
 // it starts from a document Hangul itself saved (template/, see NOTICE.md),
-// keeps every part as it is, appends the character and paragraph shapes the
-// manuscript needs to that document's header, and replaces only its body.
+// keeps every part as it is, appends the character shapes, paragraph shapes and
+// named styles the manuscript needs to that document's header, and replaces
+// only its body.
 //
 // Only archive/zip and the standard library: the engine stays pure Go.
 package hwpx
@@ -76,6 +77,7 @@ func Write(doc manuscriptir.Doc, opts Options) ([]byte, error) {
 	w := &writer{opts: opts, base: int(opts.SizePt*100 + 0.5), chars: map[charShape]int{}, paras: map[paraShape]int{}}
 	w.charBase = w.countIn(headerTemplate, "charProperties")
 	w.paraBase = w.countIn(headerTemplate, "paraProperties")
+	w.defineStyles()
 	body, preview := w.body(doc)
 	header, err := w.header()
 	if err != nil {
@@ -136,6 +138,15 @@ type charShape struct {
 	bold, italic, underline, strike bool
 }
 
+// with is the shape with a run's own marks on top.
+func (s charShape) with(r manuscriptir.Run) charShape {
+	s.bold = s.bold || r.Bold
+	s.italic = s.italic || r.Italic
+	s.underline = s.underline || r.Underline || r.Href != ""
+	s.strike = s.strike || r.Strike
+	return s
+}
+
 type paraShape struct {
 	align                                string // JUSTIFY, CENTER, LEFT
 	indent, left, right, prev, next, pct int
@@ -148,6 +159,8 @@ type writer struct {
 	charBase, paraBase int // how many shapes the template header already defines
 	chars              map[charShape]int
 	paras              map[paraShape]int
+	styles             [styleCount]style
+	styleBase          int // how many styles the template header already defines
 	// bins is each embedded picture once, in first-use order; binOf its
 	// index by gallery id.
 	bins  []binItem
@@ -202,37 +215,93 @@ func (w *writer) paraID(s paraShape) int {
 	return id
 }
 
-// The paragraph kinds the manuscript uses, as Hangul shapes. Lengths are
-// HWPUNIT, a hundredth of a point.
-func (w *writer) bodyPara() paraShape {
-	s := paraShape{align: "JUSTIFY", pct: w.opts.LineSpacingPct}
+// styleKind is one of the document's named styles. Every paragraph points at
+// one, so whoever receives the manuscript restyles all of a kind at once.
+type styleKind int
+
+const (
+	styleBody styleKind = iota
+	styleHeading1
+	styleHeading2
+	styleHeading3
+	styleQuote
+	styleSceneBreak
+	styleTitle
+	styleContents
+	stylePicture
+	styleCaption
+	styleList
+	styleCode
+	styleCount
+)
+
+// style is a named style and the shapes it stands for. A paragraph of the
+// style uses these very shapes, so Hangul sees no local formatting on it;
+// only a run's own marks and a deeper list or contents level differ.
+type style struct {
+	name, engName string
+	para          paraShape
+	char          charShape
+}
+
+func headingStyle(level int) styleKind {
+	return styleHeading1 + styleKind(min(max(level, 1), 3)-1)
+}
+
+// defineStyles sets the styles for the options, and claims their shapes.
+// Lengths are HWPUNIT, a hundredth of a point. The names match the DOCX
+// writer's; the prefix keeps them apart from the template's own 본문, 캡션…,
+// whose shapes know nothing of the options.
+func (w *writer) defineStyles() {
+	pct := w.opts.LineSpacingPct
+	body := paraShape{align: "JUSTIFY", pct: pct}
 	if w.opts.FirstLineIndent {
-		s.indent = w.base // one character of the body size
+		body.indent = w.base // one character of the body size
 	}
-	return s
+	text := charShape{height: w.base}
+	heading := func(name, engName string, bump int) style {
+		return style{name, engName, paraShape{align: "LEFT", prev: 1200, next: 600, pct: pct, keepWithNext: true}, charShape{height: w.base + bump, bold: true}}
+	}
+	w.styles = [styleCount]style{
+		styleBody:       {"리네타 본문", "Linetta Body", body, text},
+		styleHeading1:   heading("리네타 제목 1", "Linetta Heading 1", 600),
+		styleHeading2:   heading("리네타 제목 2", "Linetta Heading 2", 300),
+		styleHeading3:   heading("리네타 제목 3", "Linetta Heading 3", 100),
+		styleQuote:      {"리네타 인용", "Linetta Quote", paraShape{align: "JUSTIFY", left: 2000, right: 2000, pct: pct}, charShape{height: w.base, italic: true}},
+		styleSceneBreak: {"리네타 장면 구분", "Linetta Scene Break", paraShape{align: "CENTER", prev: 600, next: 600, pct: pct}, text},
+		styleTitle:      {"리네타 표지 제목", "Linetta Title", paraShape{align: "CENTER", prev: 24000, next: 2400, pct: 100}, charShape{height: w.base*2 + 400, bold: true}},
+		styleContents:   {"리네타 차례", "Linetta Contents", paraShape{align: "LEFT", pct: pct}, text},
+		stylePicture:    {"리네타 그림", "Linetta Picture", paraShape{align: "CENTER", prev: 600, pct: 100}, text},
+		styleCaption:    {"리네타 그림 설명", "Linetta Caption", paraShape{align: "CENTER", next: 600, pct: pct}, charShape{height: max(w.base-100, 600)}},
+		styleList:       {"리네타 목록", "Linetta List", paraShape{align: "LEFT", left: 1500, pct: pct}, text},
+		styleCode:       {"리네타 코드", "Linetta Code", paraShape{align: "LEFT", pct: pct}, text},
+	}
+	w.styleBase = w.countIn(headerTemplate, "styles")
+	for _, s := range w.styles {
+		w.paraID(s.para)
+		w.charID(s.char)
+	}
 }
 
-func (w *writer) headingPara() paraShape {
-	return paraShape{align: "LEFT", prev: 1200, next: 600, pct: w.opts.LineSpacingPct, keepWithNext: true}
-}
+func (w *writer) styleID(k styleKind) int { return w.styleBase + int(k) }
 
-func (w *writer) centerPara() paraShape {
-	return paraShape{align: "CENTER", prev: 600, next: 600, pct: w.opts.LineSpacingPct}
-}
-
-func (w *writer) quotePara() paraShape {
-	return paraShape{align: "JUSTIFY", left: 2000, right: 2000, pct: w.opts.LineSpacingPct}
-}
-
-func (w *writer) listPara(level int) paraShape {
-	return paraShape{align: "LEFT", left: 1500 * max(level, 1), pct: w.opts.LineSpacingPct}
+// styleXML is the style as Hangul saves one a person added.
+func (w *writer) styleXML(k styleKind) string {
+	next := k
+	switch k {
+	case styleHeading1, styleHeading2, styleHeading3, styleSceneBreak, styleTitle, stylePicture, styleCaption:
+		next = styleBody // what Enter starts after one of these
+	}
+	s := w.styles[k]
+	return fmt.Sprintf(`<hh:style id="%d" type="PARA" name="%s" engName="%s" paraPrIDRef="%d" charPrIDRef="%d" nextStyleIDRef="%d" langID="1042" lockForm="0"/>`,
+		w.styleID(k), attr(s.name), attr(s.engName), w.paraID(s.para), w.charID(s.char), w.styleID(next))
 }
 
 type paragraph struct {
-	para      int
+	style     styleKind
+	left      int // on top of the style's own left margin
 	pageBreak bool
 	runs      []manuscriptir.Run
-	charOf    func(manuscriptir.Run) charShape
 	// pic, when set, is the paragraph's only content: a picture.
 	pic *picRef
 }
@@ -243,39 +312,21 @@ type picRef struct {
 }
 
 func (w *writer) body(doc manuscriptir.Doc) (section, preview string) {
-	plain := func(r manuscriptir.Run) charShape {
-		return charShape{height: w.base, bold: r.Bold, italic: r.Italic, underline: r.Underline || r.Href != "", strike: r.Strike}
-	}
-	heading := func(level int) func(manuscriptir.Run) charShape {
-		bump := map[int]int{1: 600, 2: 300, 3: 100}[min(max(level, 1), 3)]
-		return func(r manuscriptir.Run) charShape {
-			s := plain(r)
-			s.height, s.bold = w.base+bump, true
-			return s
-		}
-	}
-	quote := func(r manuscriptir.Run) charShape {
-		s := plain(r)
-		s.italic = true
-		return s
-	}
-
 	var paras []paragraph
 	var lines []string
 	// The cover and the contents each fill a page; the manuscript starts on
 	// the next one.
 	pendingBreak := false
 	if w.opts.Cover {
-		title := func(manuscriptir.Run) charShape { return charShape{height: w.base*2 + 400, bold: true} }
-		paras = append(paras, paragraph{para: w.paraID(paraShape{align: "CENTER", prev: 24000, next: 2400, pct: 100}), runs: []manuscriptir.Run{{Text: doc.Title}}, charOf: title})
+		paras = append(paras, paragraph{style: styleTitle, runs: []manuscriptir.Run{{Text: doc.Title}}})
 		lines = append(lines, doc.Title)
 		pendingBreak = true
 	}
 	if entries := doc.Contents(2); w.opts.Contents && len(entries) > 0 {
-		paras = append(paras, paragraph{para: w.paraID(w.headingPara()), pageBreak: pendingBreak, runs: []manuscriptir.Run{{Text: w.opts.ContentsLabel}}, charOf: heading(1)})
+		paras = append(paras, paragraph{style: styleHeading1, pageBreak: pendingBreak, runs: []manuscriptir.Run{{Text: w.opts.ContentsLabel}}})
 		lines = append(lines, w.opts.ContentsLabel)
 		for _, e := range entries {
-			paras = append(paras, paragraph{para: w.paraID(paraShape{align: "LEFT", left: 1500 * (e.Level - 1), pct: w.opts.LineSpacingPct}), runs: []manuscriptir.Run{{Text: e.Heading}}, charOf: plain})
+			paras = append(paras, paragraph{style: styleContents, left: 1500 * (e.Level - 1), runs: []manuscriptir.Run{{Text: e.Heading}}})
 			lines = append(lines, e.Heading)
 		}
 		pendingBreak = true
@@ -309,32 +360,31 @@ func (w *writer) body(doc manuscriptir.Doc) (section, preview string) {
 			lines = append(lines, sb.String())
 		}
 		if sec.Heading != "" {
-			add(paragraph{para: w.paraID(w.headingPara()), runs: []manuscriptir.Run{{Text: sec.Heading}}, charOf: heading(sec.Level)})
+			add(paragraph{style: headingStyle(sec.Level), runs: []manuscriptir.Run{{Text: sec.Heading}}})
 		}
 		for _, b := range sec.Blocks {
 			switch b.Kind {
 			case manuscriptir.Heading:
-				add(paragraph{para: w.paraID(w.headingPara()), runs: b.Runs, charOf: heading(b.Level)})
+				add(paragraph{style: headingStyle(b.Level), runs: b.Runs})
 			case manuscriptir.Quote:
-				add(paragraph{para: w.paraID(w.quotePara()), runs: b.Runs, charOf: quote})
+				add(paragraph{style: styleQuote, runs: b.Runs})
 			case manuscriptir.SceneBreak:
-				add(paragraph{para: w.paraID(w.centerPara()), runs: []manuscriptir.Run{{Text: w.opts.SceneBreak}}, charOf: plain})
+				add(paragraph{style: styleSceneBreak, runs: []manuscriptir.Run{{Text: w.opts.SceneBreak}}})
 			case manuscriptir.ListItem:
 				runs := b.Runs
 				if b.Marker != "" {
 					runs = append([]manuscriptir.Run{{Text: b.Marker + " "}}, runs...)
 				}
-				add(paragraph{para: w.paraID(w.listPara(b.Level)), runs: runs, charOf: plain})
+				add(paragraph{style: styleList, left: 1500 * (max(b.Level, 1) - 1), runs: runs})
 			case manuscriptir.CodeLine:
-				add(paragraph{para: w.paraID(paraShape{align: "LEFT", pct: w.opts.LineSpacingPct}), runs: b.Runs, charOf: plain})
+				add(paragraph{style: styleCode, runs: b.Runs})
 			case manuscriptir.IllustrationPlaceholder:
 				if pic, ok := w.opts.Pictures[b.ImageID]; ok && len(pic.Data) > 0 {
 					wmm, hmm := pic.SizeMM(pictureMaxWMM, pictureMaxHMM)
-					add(paragraph{para: w.paraID(paraShape{align: "CENTER", prev: 600, pct: 100}), charOf: plain,
+					add(paragraph{style: stylePicture,
 						pic: &picRef{bin: w.bin(b.ImageID, pic), width: mmToHWP(wmm), height: mmToHWP(hmm)}})
 					if caption := strings.TrimSpace(b.Text()); caption != "" {
-						small := func(manuscriptir.Run) charShape { return charShape{height: max(w.base-100, 600)} }
-						add(paragraph{para: w.paraID(paraShape{align: "CENTER", next: 600, pct: w.opts.LineSpacingPct}), runs: []manuscriptir.Run{{Text: caption}}, charOf: small})
+						add(paragraph{style: styleCaption, runs: []manuscriptir.Run{{Text: caption}}})
 					}
 					continue
 				}
@@ -345,14 +395,14 @@ func (w *writer) body(doc manuscriptir.Doc) (section, preview string) {
 				if caption := strings.TrimSpace(b.Text()); caption != "" {
 					text = fmt.Sprintf("[%s: %s]", w.opts.IllustrationLabel, caption)
 				}
-				add(paragraph{para: w.paraID(w.centerPara()), runs: []manuscriptir.Run{{Text: text}}, charOf: plain})
+				add(paragraph{style: styleSceneBreak, runs: []manuscriptir.Run{{Text: text}}})
 			default:
-				add(paragraph{para: w.paraID(w.bodyPara()), runs: b.Runs, charOf: plain})
+				add(paragraph{style: styleBody, runs: b.Runs})
 			}
 		}
 	}
 	if len(paras) == 0 {
-		paras = append(paras, paragraph{para: w.paraID(w.bodyPara()), charOf: plain})
+		paras = append(paras, paragraph{style: styleBody})
 	}
 
 	tmpl := part("section0.xml")
@@ -372,7 +422,10 @@ func (w *writer) body(doc manuscriptir.Doc) (section, preview string) {
 		if p.pageBreak {
 			pb = "1"
 		}
-		fmt.Fprintf(&b, `<hp:p id="%d" paraPrIDRef="%d" styleIDRef="0" pageBreak="%s" columnBreak="0" merged="0">`, i, p.para, pb)
+		st := w.styles[p.style]
+		para := st.para
+		para.left += p.left
+		fmt.Fprintf(&b, `<hp:p id="%d" paraPrIDRef="%d" styleIDRef="%d" pageBreak="%s" columnBreak="0" merged="0">`, i, w.paraID(para), w.styleID(p.style), pb)
 		if i == 0 {
 			// The section's page settings ride on the first paragraph, as
 			// Hangul writes them.
@@ -380,7 +433,7 @@ func (w *writer) body(doc manuscriptir.Doc) (section, preview string) {
 		}
 		wrote := false
 		if p.pic != nil {
-			fmt.Fprintf(&b, `<hp:run charPrIDRef="%d">`, w.charID(charShape{height: w.base}))
+			fmt.Fprintf(&b, `<hp:run charPrIDRef="%d">`, w.charID(st.char))
 			b.WriteString(picXML(1000000+i, *p.pic))
 			b.WriteString(`</hp:run>`)
 			wrote = true
@@ -389,7 +442,7 @@ func (w *writer) body(doc manuscriptir.Doc) (section, preview string) {
 			if r.Text == "" && !r.Break {
 				continue
 			}
-			fmt.Fprintf(&b, `<hp:run charPrIDRef="%d"><hp:t>`, w.charID(p.charOf(r)))
+			fmt.Fprintf(&b, `<hp:run charPrIDRef="%d"><hp:t>`, w.charID(st.char.with(r)))
 			if r.Break {
 				b.WriteString(`<hp:lineBreak/>`)
 			} else {
@@ -399,7 +452,7 @@ func (w *writer) body(doc manuscriptir.Doc) (section, preview string) {
 			wrote = true
 		}
 		if !wrote {
-			fmt.Fprintf(&b, `<hp:run charPrIDRef="%d"><hp:t/></hp:run>`, w.charID(charShape{height: w.base}))
+			fmt.Fprintf(&b, `<hp:run charPrIDRef="%d"><hp:t/></hp:run>`, w.charID(st.char))
 		}
 		b.WriteString(`</hp:p>`)
 	}
@@ -470,8 +523,8 @@ var (
 	paraPrTemplate = regexp.MustCompile(`(?s)<hh:paraPr id="0".*?</hh:paraPr>`).FindString(headerTemplate)
 )
 
-// header is the template's header with the writer's shapes appended and the
-// body font swapped in.
+// header is the template's header with the writer's shapes and styles appended
+// and the body font swapped in.
 func (w *writer) header() (string, error) {
 	if charPrTemplate == "" || paraPrTemplate == "" {
 		return "", fmt.Errorf("hwpx: template header has no shape 0 to copy")
@@ -507,6 +560,11 @@ func (w *writer) header() (string, error) {
 	}
 	h = appendTo(h, "charProperties", w.charBase, chars)
 	h = appendTo(h, "paraProperties", w.paraBase, paras)
+	var styles []entry
+	for k := range styleCount {
+		styles = append(styles, entry{w.styleID(k), w.styleXML(k)})
+	}
+	h = appendTo(h, "styles", w.styleBase, styles)
 	return h, nil
 }
 

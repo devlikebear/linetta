@@ -258,3 +258,137 @@ func TestWriteOptionsChangeTheLook(t *testing.T) {
 		t.Error("an illustration was written without being asked for")
 	}
 }
+
+// everyKind is a document with one of everything the writer has a style for.
+func everyKind() (manuscriptir.Doc, Options) {
+	run := func(s string) []manuscriptir.Run { return []manuscriptir.Run{{Text: s}} }
+	doc := manuscriptir.Doc{Title: "표지", Sections: []manuscriptir.Section{
+		{Heading: "1부", Level: 1},
+		{Heading: "1화", Level: 2, HoldsScenes: true, Blocks: []manuscriptir.Block{
+			{Kind: manuscriptir.Paragraph, Runs: []manuscriptir.Run{{Text: "본문"}, {Text: "굵게", Bold: true}}},
+			{Kind: manuscriptir.Heading, Level: 5, Runs: run("소제목")},
+			{Kind: manuscriptir.Quote, Runs: run("인용")},
+			{Kind: manuscriptir.SceneBreak},
+			{Kind: manuscriptir.ListItem, Level: 1, Marker: "•", Runs: run("목록")},
+			{Kind: manuscriptir.ListItem, Level: 2, Marker: "•", Runs: run("하위 목록")},
+			{Kind: manuscriptir.CodeLine, Runs: run("코드")},
+			{Kind: manuscriptir.IllustrationPlaceholder, ImageID: "pic", Runs: run("그림 설명")},
+			{Kind: manuscriptir.IllustrationPlaceholder, ImageID: "none", Runs: run("없음")},
+		}},
+	}}
+	opts := DefaultOptions()
+	opts.Font, opts.SizePt, opts.LineSpacingPct = "나눔명조", 11, 180
+	opts.Cover, opts.Contents, opts.Illustrations = true, true, true
+	opts.Pictures = map[string]manuscriptir.Picture{"pic": {Ext: "png", MIME: "image/png", Data: []byte("x"), Width: 40, Height: 30}}
+	return doc, opts
+}
+
+func attrOf(tag, name string) string {
+	m := regexp.MustCompile(` ` + name + `="([^"]*)"`).FindStringSubmatch(tag)
+	if m == nil {
+		return ""
+	}
+	return m[1]
+}
+
+// Each kind of paragraph carries its own named style and exactly the shapes
+// that style stands for. A paragraph with shapes of its own would keep them
+// when the reader edits the style, which is what the styles are for.
+func TestWriteGivesEveryParagraphItsNamedStyle(t *testing.T) {
+	doc, opts := everyKind()
+	data, err := Write(doc, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, files := open(t, data)
+	header, section := files["Contents/header.xml"], files["Contents/section0.xml"]
+	styles := map[string]string{}
+	for _, tag := range regexp.MustCompile(`<hh:style [^>]*>`).FindAllString(header, -1) {
+		styles[attrOf(tag, "id")] = tag
+	}
+
+	want := []struct {
+		text, style string
+		ownPara     bool // indented further than its style
+	}{
+		{"표지", "Linetta Title", false},
+		{"차례", "Linetta Heading 1", false},
+		{"1부", "Linetta Contents", false},
+		{"1화", "Linetta Contents", true},
+		{"1부", "Linetta Heading 1", false},
+		{"1화", "Linetta Heading 2", false},
+		{"본문굵게", "Linetta Body", false},
+		{"소제목", "Linetta Heading 3", false},
+		{"인용", "Linetta Quote", false},
+		{"* * *", "Linetta Scene Break", false},
+		{"• 목록", "Linetta List", false},
+		{"• 하위 목록", "Linetta List", true},
+		{"코드", "Linetta Code", false},
+		{"", "Linetta Picture", false},
+		{"그림 설명", "Linetta Caption", false},
+		{"[삽화: 없음]", "Linetta Scene Break", false},
+	}
+	texts := paragraphsOf(t, section)
+	tags := regexp.MustCompile(`<hp:p [^>]*>`).FindAllString(section, -1)
+	if len(texts) != len(want) || len(tags) != len(want) {
+		t.Fatalf("%d paragraphs, want %d", len(tags), len(want))
+	}
+	for i, w := range want {
+		style := styles[attrOf(tags[i], "styleIDRef")]
+		if texts[i].text != w.text || attrOf(style, "engName") != w.style {
+			t.Errorf("paragraph %d %q has style %q, want %q %q", i, texts[i].text, attrOf(style, "engName"), w.text, w.style)
+			continue
+		}
+		if own := attrOf(tags[i], "paraPrIDRef") != attrOf(style, "paraPrIDRef"); own != w.ownPara {
+			t.Errorf("paragraph %d %q: own paragraph shape = %v, want %v", i, w.text, own, w.ownPara)
+		}
+		shapes := texts[i].shapes
+		if i == 0 {
+			shapes = shapes[1:] // the run that holds the section's page settings
+		}
+		for j, id := range shapes {
+			marked := w.text == "본문굵게" && j == 1
+			if own := id != attrOf(style, "charPrIDRef"); own != marked {
+				t.Errorf("paragraph %d %q run %d: own character shape = %v, want %v", i, w.text, j, own, marked)
+			}
+		}
+	}
+}
+
+// The style list stays one Hangul will read: the template's own entries as
+// they were, ids in order, names used once, and every reference defined.
+func TestWriteAppendsStylesToTheTemplates(t *testing.T) {
+	doc, opts := everyKind()
+	data, err := Write(doc, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, files := open(t, data)
+	header := files["Contents/header.xml"]
+	re := regexp.MustCompile(`<hh:style [^>]*>`)
+	before, tags := re.FindAllString(headerTemplate, -1), re.FindAllString(header, -1)
+	if len(tags) != len(before)+int(styleCount) || !strings.Contains(header, `<hh:styles itemCnt="`+strconv.Itoa(len(tags))+`">`) {
+		t.Fatalf("%d styles, and itemCnt does not say so", len(tags))
+	}
+	seen := map[string]bool{}
+	for i, tag := range tags {
+		if i < len(before) && tag != before[i] {
+			t.Errorf("template style %d changed: %s", i, tag)
+		}
+		if attrOf(tag, "id") != strconv.Itoa(i) {
+			t.Errorf("style %d has id %s", i, attrOf(tag, "id"))
+		}
+		for _, name := range []string{attrOf(tag, "name"), attrOf(tag, "engName")} {
+			if name == "" || seen[name] {
+				t.Errorf("style name %q is empty or used twice", name)
+			}
+			seen[name] = true
+		}
+		if n, err := strconv.Atoi(attrOf(tag, "nextStyleIDRef")); err != nil || n >= len(tags) {
+			t.Errorf("style %d is followed by an undefined style", i)
+		}
+		if !strings.Contains(header, `<hh:charPr id="`+attrOf(tag, "charPrIDRef")+`"`) || !strings.Contains(header, `<hh:paraPr id="`+attrOf(tag, "paraPrIDRef")+`"`) {
+			t.Errorf("style %d points at an undefined shape: %s", i, tag)
+		}
+	}
+}

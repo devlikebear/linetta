@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: a Hangul (HWPX) export put every paragraph in Hangul's default style,
+  although v1.26.0 said it used named styles. Body, headings, quotes, scene
+  breaks, lists, captions, the title page and the contents now each have their
+  own ("리네타 본문", "리네타 제목 1"…), so changing one in Hangul restyles
+  every paragraph of that kind. The manuscript looks the same as before.
+
 ## v1.32.0 - 2026-12-24
 
 - Fixed: on Windows, choosing Antigravity opened an empty terminal window, and so
