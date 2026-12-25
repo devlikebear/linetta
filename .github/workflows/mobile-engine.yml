@@ -37,6 +37,38 @@ env:
   ANDROID_NDK_VERSION: "27.2.12479018"
 
 jobs:
+  # macOS runners are scarce enough that this job was often cancelled unstarted,
+  # so it runs once per change that can affect iOS: on the pull request, not
+  # again on main. Dispatch the workflow to build iOS from main.
+  ios-changes:
+    name: Check for iOS changes
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      needed: ${{ steps.check.outputs.needed }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+
+      - name: Check changed files
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          needed=true
+          if [ -n "${PR}" ]; then
+            gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR}/files?per_page=100" \
+              --jq '.[] | .filename, (.previous_filename // empty)' > /tmp/changed-files
+            needed="$(bash scripts/ios-build-needed.sh < /tmp/changed-files)"
+          fi
+          echo "iOS build needed: ${needed}"
+          echo "needed=${needed}" >> "${GITHUB_OUTPUT}"
+
   mobile-tag-tests:
     name: Go mobile tag tests
     runs-on: ubuntu-latest
@@ -65,6 +97,8 @@ jobs:
 
   ios-engine:
     name: iOS xcframework
+    needs: ios-changes
+    if: needs.ios-changes.outputs.needed == 'true'
     runs-on: macos-latest
     steps:
       - name: Checkout

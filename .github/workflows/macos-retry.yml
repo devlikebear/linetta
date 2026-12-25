@@ -1,0 +1,37 @@
+name: Retry macOS
+
+# GitHub cancels a macOS job that no hosted runner takes within 15 minutes.
+# This gives those jobs another try, so a shortage delays a macOS build
+# instead of leaving it to be rerun by hand. A schedule rather than
+# workflow_run: a rerun started with GITHUB_TOKEN may not trigger one.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "8,38 * * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-retry
+  cancel-in-progress: false
+
+jobs:
+  retry:
+    name: Rerun unstarted macOS jobs
+    if: github.repository == 'devlikebear/linetta'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+
+      - name: Rerun
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: bash scripts/rerun-unstarted-macos.sh

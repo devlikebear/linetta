@@ -152,4 +152,26 @@ if grep -Fq '"linux-x86_64-deb"' "${tmp}/latest.json"; then
   fail "latest.json lists an installer that has no signature"
 fi
 
+# A release without the macOS files must still render a manifest.
+rm "${updater_assets}/Linetta-macos.app.tar.gz" "${updater_assets}/Linetta-macos.app.tar.gz.sig"
+"${ROOT}/scripts/render-updater-manifest.sh" \
+  "0.4.0" \
+  "https://github.com/devlikebear/linetta/releases/download/v0.4.0" \
+  "${updater_assets}" > "${tmp}/latest-no-macos.json" 2>/dev/null
+require_rendered_contains "${tmp}/latest-no-macos.json" '"windows-x86_64-nsis"'
+if grep -Fq '"darwin-' "${tmp}/latest-no-macos.json"; then
+  fail "latest.json lists macOS without a macOS build"
+fi
+
+expect_ios_build() {
+  local want="$1" got
+  shift
+  got="$(printf '%s\n' "$@" | bash "${ROOT}/scripts/ios-build-needed.sh")"
+  [[ "${got}" == "${want}" ]] || fail "ios-build-needed.sh said ${got}, want ${want}, for: $*"
+}
+expect_ios_build false CHANGELOG.md apps/desktop/package.json apps/desktop/src-tauri/tauri.conf.json engine/internal/appversion/version.go
+expect_ios_build false apps/desktop/src/App.tsx engine/internal/llm/client_test.go
+expect_ios_build true README.md engine/internal/llm/client.go
+expect_ios_build true apps/desktop/src-tauri/src/ffi.rs
+
 echo "distribution metadata ok"
