@@ -306,14 +306,36 @@ jobs:
   publish-release:
     name: Publish release
     needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
+    # Runs even when a build did not succeed: "Check builds" decides. A macOS
+    # job that no runner took must not hold back Windows and Linux.
+    if: "!cancelled() && startsWith(github.ref, 'refs/tags/v')"
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: write
     outputs:
       version: ${{ steps.meta.outputs.version }}
       macos_sha: ${{ steps.meta.outputs.macos_sha }}
     steps:
+      # A cancelled macOS job never got a runner, so the release goes out
+      # without it; Retry macOS reruns that job and this one, which adds the
+      # macOS files. A build that failed on any platform still stops here.
+      - name: Check builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/jobs?filter=latest&per_page=100" \
+            --jq '.jobs[] | "\(.name)=\(.conclusion)"' > /tmp/builds
+          cat /tmp/builds
+          grep -qx 'Windows=success' /tmp/builds
+          grep -qx 'Linux=success' /tmp/builds
+          if grep -qx 'macOS=cancelled' /tmp/builds; then
+            echo "::warning::No macOS runner was available. Publishing without the macOS files for now."
+          else
+            grep -qx 'macOS=success' /tmp/builds
+          fi
+
       - name: Checkout
         uses: actions/checkout@v7
 
@@ -330,8 +352,10 @@ jobs:
           set -euo pipefail
           version="${GITHUB_REF_NAME#v}"
           macos_asset="dist/Linetta-macos.app.tar.gz"
-          test -f "${macos_asset}"
-          macos_sha="$(shasum -a 256 "${macos_asset}" | awk '{print $1}')"
+          macos_sha=""
+          if [ -f "${macos_asset}" ]; then
+            macos_sha="$(shasum -a 256 "${macos_asset}" | awk '{print $1}')"
+          fi
           printf 'version=%s\n' "${version}" >> "${GITHUB_OUTPUT}"
           printf 'macos_sha=%s\n' "${macos_sha}" >> "${GITHUB_OUTPUT}"
 
@@ -394,7 +418,8 @@ jobs:
   update-homebrew:
     name: Update Homebrew tap
     needs: publish-release
-    if: startsWith(github.ref, 'refs/tags/v')
+    # The cask stays on the previous version until the macOS files are out.
+    if: "!cancelled() && needs.publish-release.result == 'success' && needs.publish-release.outputs.macos_sha != ''"
     runs-on: ubuntu-latest
     permissions:
       contents: read

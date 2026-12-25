@@ -438,10 +438,11 @@ This updates the desktop `package.json`, Tauri configuration, Cargo metadata, th
 GitHub Actions workflows:
 
 - `.github/workflows/ci.yml`: runs `make test` on pull requests and pushes to `main`;
-- `.github/workflows/build.yml`: builds desktop artifacts on manual dispatch and `v*` tags, and publishes the release from a tag;
+- `.github/workflows/build.yml`: builds desktop artifacts on manual dispatch and `v*` tags, and publishes the release from a tag. If no macOS runner is available, Windows and Linux are published first and the macOS files follow;
 - `.github/workflows/release-tag.yml`: when a `chore: release vX.Y.Z` commit lands on `main`, tags it and starts `build.yml` on that tag, so merging the release PR is the whole release step;
 - `.github/workflows/release-cache.yml`: keeps the Rust release build cached on `main`, the only ref every tag can read from, when third-party crates change and weekly;
-- `.github/workflows/mobile-engine.yml`: verifies the mobile-tagged engine and uploads iOS and Android engine artifacts;
+- `.github/workflows/mobile-engine.yml`: verifies the mobile-tagged engine and uploads iOS and Android engine artifacts. The iOS job runs only on pull requests that can affect it (`scripts/ios-build-needed.sh`) and on manual dispatch;
+- `.github/workflows/macos-retry.yml`: every half hour, reruns macOS jobs from the last day that were cancelled because no runner took them;
 - `.github/workflows/mobile-release.yml`: builds signed Tauri mobile artifacts and can upload them to an existing GitHub release.
 
 ## Mac App Store release
