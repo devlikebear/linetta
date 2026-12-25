@@ -5,9 +5,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 
@@ -81,8 +83,9 @@ func roundWindow(minutes int) int {
 // the CLI's /usage screen runs on, but it is not documented (seen on 2.1.357),
 // so a caller must treat an error as "unknown" and nothing worse.
 //
-// The process gets the same lock-down and environment as a Linetta turn, which
-// is also what makes it answer for the login those turns use.
+// The process gets the same lock-down as a Linetta turn and the same
+// environment but for claudeCodeUsageEnv, which is also what makes it answer
+// for the login those turns use.
 func ReadClaudeCodeLimits(ctx context.Context, workDir string) ([]SubscriptionLimit, error) {
 	cliPath, err := FindClaudeCodeCLIPath()
 	if err != nil {
@@ -96,7 +99,7 @@ func ReadClaudeCodeLimits(ctx context.Context, workDir string) ([]SubscriptionLi
 	}
 	cmd := exec.CommandContext(ctx, cliPath, args...)
 	cmd.Dir = workDir
-	cmd.Env = claudeCodeCLIEnv(claudeCodeHarnessBaseEnv(os.Environ()))
+	cmd.Env = claudeCodeUsageEnv(os.Environ())
 	configureClaudeCodeCLIProcess(cmd)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
@@ -147,6 +150,17 @@ func ReadClaudeCodeLimits(ctx context.Context, workDir string) ([]SubscriptionLi
 	return parseClaudeCodeLimits(got.payload)
 }
 
+// claudeCodeUsageEnv is a turn's environment without the switch that turns off
+// the CLI's nonessential traffic. Asking the service for the limits counts as
+// such: with the switch on, the CLI (2.1.357) only repeats what another Claude
+// Code on this computer last fetched, however old, or answers with no limits
+// and no error.
+func claudeCodeUsageEnv(base []string) []string {
+	return slices.DeleteFunc(claudeCodeCLIEnv(claudeCodeHarnessBaseEnv(base)), func(kv string) bool {
+		return strings.HasPrefix(kv, "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=")
+	})
+}
+
 // claudeCodeLimit is one window of get_usage. Utilization is the rounded
 // percentage /usage shows, so the two agree.
 type claudeCodeLimit struct {
@@ -171,8 +185,11 @@ func parseClaudeCodeLimits(raw json.RawMessage) ([]SubscriptionLimit, error) {
 	if err := json.Unmarshal(raw, &wire); err != nil {
 		return nil, fmt.Errorf("decode get_usage: %w", err)
 	}
-	if wire.RateLimits == nil || (wire.Available != nil && !*wire.Available) {
+	if wire.Available != nil && !*wire.Available {
 		return nil, nil // signed in with an API key: billed, not limited
+	}
+	if wire.RateLimits == nil {
+		return nil, errors.New("get_usage: the CLI has no limits to report")
 	}
 	var out []SubscriptionLimit
 	seen := map[string]bool{}

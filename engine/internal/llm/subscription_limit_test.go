@@ -58,12 +58,17 @@ func TestParseClaudeCodeLimits(t *testing.T) {
 
 	for name, raw := range map[string]string{
 		"an API key login":         `{"rate_limits_available":false,"rate_limits":{"five_hour":{"utilization":1}}}`,
-		"no limits in the answer":  `{"rate_limits_available":true,"rate_limits":null}`,
 		"windows that say nothing": `{"rate_limits":{"five_hour":null,"seven_day":{"utilization":null}}}`,
 	} {
 		if got, err := parseClaudeCodeLimits([]byte(raw)); err != nil || len(got) != 0 {
 			t.Errorf("%s: limits = %+v, err = %v; want none", name, got, err)
 		}
+	}
+
+	// A plan whose limits the CLI could not fetch is a failed read, which is
+	// tried again sooner than an answer is.
+	if _, err := parseClaudeCodeLimits([]byte(`{"rate_limits_available":true,"rate_limits":null}`)); err == nil {
+		t.Error("a plan without its limits must be an error")
 	}
 }
 
@@ -76,6 +81,7 @@ func usageStub(t *testing.T, reply string) string {
 	path := func(name string) string { return shellQuote(filepath.Join(dir, name)) }
 	script := `#!/bin/sh
 printf '%s\n' "$@" > ` + path("args.txt") + `
+env > ` + path("env.txt") + `
 reqid() { printf '%s' "$1" | sed -n 's/.*"request_id":"\([^"]*\)".*/\1/p'; }
 IFS= read -r init
 printf '%s\n' '{"type":"control_response","response":{"subtype":"success","request_id":"REQ_ID","response":{}}}' | sed "s/REQ_ID/$(reqid "$init")/"
@@ -114,6 +120,14 @@ func TestReadClaudeCodeLimits_asksWithoutAPrompt(t *testing.T) {
 		if !strings.Contains(string(args), want+"\n") {
 			t.Errorf("args lack %s:\n%s", want, args)
 		}
+	}
+	// With this switch on, the CLI does not ask the service at all.
+	env, _ := os.ReadFile(filepath.Join(dir, "env.txt"))
+	if strings.Contains(string(env), "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC") {
+		t.Error("the usage read must not turn off nonessential traffic")
+	}
+	if !strings.Contains(string(env), "DISABLE_AUTOUPDATER=1") {
+		t.Error("the usage read lost the rest of a turn's environment")
 	}
 }
 
