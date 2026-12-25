@@ -11,6 +11,18 @@ import (
 // model never learns what followed.
 const pageMaxRunes = 20000
 
+// jsonRunes is how many runes v takes in a result; nil takes none.
+func jsonRunes(v any) int {
+	if v == nil {
+		return 0
+	}
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return 0
+	}
+	return utf8.RuneCount(raw)
+}
+
 // pageRows returns the rows from cursor that fit in maxRunes of JSON, the cursor
 // of the next page ("" on the last), and how many rows there are. A row longer
 // than maxRunes still gets a page of its own, so paging always moves forward.

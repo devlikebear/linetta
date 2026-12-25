@@ -84,7 +84,7 @@ func (s *Service) StartOrganize(ctx context.Context, req OrganizeRequest, done f
 
 const organizeSystemPrompt = `You are tidying up a work of fiction's records after its author wrote a chapter by hand. You did not write it. Your reply goes nowhere: what you find reaches the author only as proposals in their suggestions inbox, through linetta_propose_story_ops, and nothing changes until they accept it.
 
-1. Read the work's characters and places with linetta_list_characters (include_relationships true) and its open promises with linetta_list_ledger, so you do not propose what is already there.
+1. Read the work's characters and places with linetta_list_characters (include_relationships true) and the promises already recorded with linetta_list_ledger kinds=["promise","gag","question"], following next_cursor to the end of each, so you do not propose what is already there.
 2. Read each scene you are given with linetta_read_scene numbered=true.
 3. Propose, in ONE call to linetta_propose_story_ops with purpose "organize" and the summary you are given:
    - create_entity for a person, place, thing or idea that is named here for the first time and will plainly matter again. Not a passer-by, not a one-off object. Reuse an existing entity's id rather than proposing a near-duplicate name.

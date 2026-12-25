@@ -8,6 +8,12 @@
   many tokens Linetta's agent used in that time. The services report a share of
   your whole account, not a number of tokens, and Codex only reports it with a
   reply.
+- Changed: when the agent looks things up in the story ledger it gets shorter
+  results, with entries about the name it asked for first. Facts a later one
+  replaced are left out and counted, and it can ask for them.
+- Fixed: in a work with many characters or open continuity notes, a list could
+  be too long for the agent to receive whole, and it lost the end:
+  relationships, storylines or the last notes. Those lists now come in pages.
 - Fixed: the token count under an agent reply left out what went through the
   service's cache, so a Claude turn that sent a hundred thousand tokens could
   read "Input 12".

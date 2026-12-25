@@ -49,7 +49,7 @@ type listContinuityInput struct {
 	NodeID    string   `json:"node_id,omitempty" jsonschema:"only this scene"`
 	Statuses  []string `json:"statuses,omitempty" jsonschema:"any of open, dismissed, resolved; default open"`
 	Limit     int      `json:"limit,omitempty" jsonschema:"at most 200; default 50"`
-	Offset    int      `json:"offset,omitempty"`
+	Offset    int      `json:"offset,omitempty" jsonschema:"next_offset from the previous page"`
 }
 
 func (in listContinuityInput) scope() (string, string) { return in.ProjectID, in.NodeID }
@@ -75,6 +75,7 @@ type continuityObservationOut struct {
 type listContinuityOutput struct {
 	Observations []continuityObservationOut `json:"observations"`
 	Total        int                        `json:"total" jsonschema:"matching observations in all, including any past this page"`
+	NextOffset   int                        `json:"next_offset,omitempty" jsonschema:"offset of the next page"`
 }
 
 // ---------- linetta_update_continuity ----------
@@ -174,14 +175,10 @@ func (d ToolDeps) listContinuity(ctx context.Context, _ *mcp.CallToolRequest, in
 	}
 	limit = min(limit, maxContinuityListLimit)
 	offset := max(in.Offset, 0)
-	out := listContinuityOutput{Observations: []continuityObservationOut{}}
+	rows := []continuityObservationOut{}
 	for _, c := range checks {
 		for _, o := range c.Observations {
-			out.Total++
-			if out.Total <= offset || len(out.Observations) >= limit {
-				continue
-			}
-			out.Observations = append(out.Observations, continuityObservationOut{
+			rows = append(rows, continuityObservationOut{
 				ID: o.ID, CheckID: o.CheckID, NodeID: o.NodeID,
 				Scene: node.BreadcrumbLabel(byID, byID[o.NodeID]), Stale: c.Stale, Status: o.Status,
 				Category: o.Category, Kind: o.Kind, Severity: o.Severity,
@@ -189,6 +186,14 @@ func (d ToolDeps) listContinuity(ctx context.Context, _ *mcp.CallToolRequest, in
 				ParagraphFrom: o.ParagraphFrom, ParagraphTo: o.ParagraphTo, Quote: o.Quote, Refs: o.Refs,
 			})
 		}
+	}
+	// Up to limit rows, and no more than fit: a long list used to run past the
+	// agent's result cap and lose its last observations and the total.
+	out := listContinuityOutput{Total: len(rows)}
+	page, _, _ := pageRows(rows[min(offset, len(rows)):], "", pageMaxRunes)
+	out.Observations = page[:min(limit, len(page))]
+	if end := offset + len(out.Observations); end < len(rows) && len(out.Observations) > 0 {
+		out.NextOffset = end
 	}
 	return nil, out, nil
 }
