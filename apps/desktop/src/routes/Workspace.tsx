@@ -2565,6 +2565,7 @@ export function Workspace() {
             <TiptapEditor
               key={`${load.node.id}:${load.node.content_version ?? load.node.updated_at}`}
               ref={editorRef}
+              positionKey={load.node.id}
               initialDoc={load.initialDoc}
               onChange={(doc) => {
                 editRevisionRef.current += 1;
