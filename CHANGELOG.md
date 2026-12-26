@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: opening another scene, or an agent changing the open one, threw the
+  editor to the end of the text. Each scene now opens where you left it, with
+  the cursor and the lines on screen where they were, also after a restart. A
+  scene you have not opened on this device yet starts at its top. Closing a side
+  panel no longer moves the page either.
+
 ## v1.33.0 - 2026-12-25
 
 - Added: on Claude Code, Antigravity and ChatGPT (Codex), the agent panel shows
