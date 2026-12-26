@@ -26,9 +26,21 @@ pub(crate) struct ShellPrefs {
     /// UI language pushed by the webview so tray menu labels match the app.
     #[serde(default)]
     pub language: String,
-    /// The release the startup update check last offered, so it asks once.
+    /// Download new releases in the background and apply them on quit.
+    #[serde(default = "enabled")]
+    pub auto_update: bool,
+    /// The release whose notice the writer put away. The alias is the name it
+    /// had when the startup check asked once per release.
+    #[serde(default, alias = "update_announced")]
+    pub update_dismissed: String,
+    /// Set for one launch, by a restart into an update: show the window even
+    /// though the arguments say `--hidden`.
     #[serde(default)]
-    pub update_announced: String,
+    pub reopen_window: bool,
+}
+
+fn enabled() -> bool {
+    true
 }
 
 impl Default for ShellPrefs {
@@ -36,7 +48,9 @@ impl Default for ShellPrefs {
         Self {
             close_to_tray: false,
             language: String::new(),
-            update_announced: String::new(),
+            auto_update: enabled(),
+            update_dismissed: String::new(),
+            reopen_window: false,
         }
     }
 }
@@ -110,6 +124,20 @@ pub(crate) fn show_main_window(app: &tauri::AppHandle) {
         let _ = window.unminimize();
         let _ = window.set_focus();
     }
+}
+
+/// Whether this launch must show its window; answers once.
+pub(crate) fn take_reopen_window(app: &tauri::AppHandle) -> bool {
+    let state = app.state::<TrayState>();
+    let snapshot = {
+        let mut prefs = state.prefs.lock().unwrap();
+        if !std::mem::take(&mut prefs.reopen_window) {
+            return false;
+        }
+        prefs.clone()
+    };
+    save_prefs(app, &snapshot);
+    true
 }
 
 pub(crate) fn hide_to_tray(app: &tauri::AppHandle) {
@@ -236,4 +264,19 @@ pub(crate) fn background_prefs_set(
     crate::updater::relabel(&app, &snapshot.language);
 
     Ok(background_prefs_get(app.clone()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prefs_from_before_automatic_updates_turn_them_on() {
+        let prefs: ShellPrefs =
+            serde_json::from_str(r#"{"close_to_tray":true,"language":"en","update_announced":"1.2.0"}"#)
+                .unwrap();
+        assert!(prefs.close_to_tray && prefs.auto_update && !prefs.reopen_window);
+        assert_eq!(prefs.update_dismissed, "1.2.0");
+        assert!(ShellPrefs::default().auto_update);
+    }
 }

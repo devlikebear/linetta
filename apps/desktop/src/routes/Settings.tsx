@@ -25,6 +25,7 @@ import { SemanticSearchSection } from "../components/settings/SemanticSearchSect
 import { ImageGenSection } from "../components/settings/ImageGenSection";
 import { PublishSection } from "../components/settings/PublishSection";
 import { SyncOverview } from "../components/settings/SyncOverview";
+import { UpdateSection } from "../components/settings/UpdateSection";
 import { VaultSection } from "../components/settings/VaultSection";
 import { RestoreSection } from "../components/settings/RestoreSection";
 import { SkillsSection } from "../components/settings/SkillsSection";
@@ -615,6 +616,8 @@ export function Settings() {
             )}
 
             {tab === "general" && <BackgroundSection />}
+
+            {tab === "general" && <UpdateSection />}
 
             {tab === "ai" && agentAvailable && <ProviderSection />}
 

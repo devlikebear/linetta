@@ -1,0 +1,60 @@
+/* Over the page, under dialogs and ZEN (60 and up): a download must not cut
+   into writing. */
+.update-notice {
+  position: fixed;
+  left: 16px;
+  bottom: 16px;
+  z-index: 55;
+  box-sizing: border-box;
+  width: min(256px, calc(100% - 32px));
+  padding: 13px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.5;
+  animation: updateIn .26s cubic-bezier(.2,.8,.2,1) both;
+}
+.update-notice.compact { padding: 10px 12px; }
+/* A page's entrance animation leaves it a layer of its own, and a dialog
+   inside such a page would otherwise open under this card. */
+body:has(.backdrop, .modal-backdrop, .dialog-backdrop) .update-notice { visibility: hidden; }
+.update-notice p { margin: 0; overflow-wrap: anywhere; }
+.update-notice .update-title { padding-right: 22px; font-weight: 600; }
+.update-notice .update-detail { margin-top: 2px; color: var(--muted); }
+.update-notice .update-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 11px; }
+.update-notice .update-close {
+  position: absolute; top: 8px; right: 8px;
+  display: grid; place-items: center;
+  width: 24px; height: 24px; padding: 0;
+  border: 0; border-radius: var(--r-sm);
+  background: none; color: var(--muted);
+}
+.update-notice .update-close:hover { background: var(--surface-2); color: var(--ink); }
+
+.update-progress-line { display: flex; justify-content: space-between; gap: 12px; }
+.update-progress-line span:last-child { color: var(--muted); font-variant-numeric: tabular-nums; }
+.update-bar { height: 4px; margin-top: 8px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
+.update-bar > i { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width .2s linear; }
+.update-bar.unknown > i { width: 35%; animation: updateSlide 1.3s ease-in-out infinite; }
+
+.update-settings-progress { padding: 12px 0; font-size: 13px; }
+
+.update-installing {
+  position: fixed; inset: 0; z-index: 200;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  background: var(--paper); color: var(--ink);
+  animation: fadeIn .2s ease both;
+}
+.update-installing h2 { margin: 0; font-family: var(--font-edit); font-size: 24px; font-weight: 400; }
+.update-installing p { margin: 0; color: var(--muted); font-size: 13.5px; }
+.update-installing .update-bar { width: 180px; margin-top: 16px; }
+
+@keyframes updateIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes updateSlide { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
+@media (prefers-reduced-motion: reduce) {
+  .update-notice, .update-installing { animation: none; }
+  .update-bar.unknown > i { width: 100%; animation: none; opacity: .5; }
+}

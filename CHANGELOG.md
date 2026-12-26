@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- Changed: Linetta now updates itself in the background. It looks for a new
+  version at launch and every few hours, downloads it while you write, and
+  applies it when you quit. Installs from an MSI, `.deb` or `.rpm`, which need
+  administrator rights, still wait until you ask.
+- Added: a card in the corner shows how far the download is, then offers
+  "Restart". Restarting saves your text first, shows that the new version is
+  being applied, and reopens the screen you were on. The system dialogs that
+  used to ask are gone.
+- Added: Settings → General → Updates shows your version, checks on demand, and
+  turns automatic updates off.
+- Fixed: a copy started hidden at login came back hidden after an update.
+
 ## v1.35.0 - 2026-12-27
 
 - Added: a copy button under each of your messages and each reply in the agent

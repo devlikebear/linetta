@@ -68,16 +68,22 @@ The direct macOS build is signed with an Apple Developer ID and notarized by App
 brew install --cask devlikebear/tap/linetta
 ```
 
-Linetta updates itself from then on: choose **Check for Updates…** in the
-Linetta menu or the tray menu. It also checks once after launch and asks before
-downloading anything. `brew upgrade --cask linetta` keeps working too.
+Linetta updates itself from then on. It looks for a new version at launch and
+every few hours, downloads it in the background, and applies it when you quit.
+A card in the corner shows the download and lets you restart into the new
+version right away; your text is saved first and the same screen reopens.
+**Check for Updates…** in the Linetta menu or the tray menu checks on demand,
+and Settings → General turns automatic updates off, after which Linetta only
+tells you about new versions. `brew upgrade --cask linetta` keeps working too.
 
 ### Windows and Linux
 
 Every [GitHub release](https://github.com/devlikebear/linetta/releases/latest) includes Windows NSIS and MSI installers plus Linux AppImage, `.deb`, and `.rpm` packages.
 
-These builds update themselves the same way, from **Check for Updates…** in the
-tray menu. The Mac App Store build is updated by the App Store instead.
+The NSIS installer and the AppImage update themselves the same way. MSI, `.deb`
+and `.rpm` installs need administrator rights to update, so there Linetta tells
+you about a new version and installs it only when you ask. The Mac App Store
+build is updated by the App Store instead.
 
 Intel Mac users can [build from source](#build-from-source).
 

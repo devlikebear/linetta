@@ -93,6 +93,9 @@ vi.mock("../components/settings/QuotaSection", () => ({
 vi.mock("../components/settings/SummarizerSection", () => ({
   SummarizerSection: () => <div data-testid="summarizer-section-stub">summarizer-section</div>,
 }));
+vi.mock("../components/settings/UpdateSection", () => ({
+  UpdateSection: () => null,
+}));
 vi.mock("../components/settings/McpSection", () => ({
   McpSection: () => <div data-testid="mcp-section-stub">mcp-section</div>,
 }));

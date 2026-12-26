@@ -4,6 +4,7 @@ import { Library } from "./routes/Library";
 import { ToastProvider } from "./components/ToastProvider";
 import { EngineGate } from "./components/EngineGate";
 import { PublishApprovalDialog } from "./components/PublishApprovalDialog";
+import { UpdateNotice } from "./components/UpdateNotice";
 import { I18nProvider, useI18n } from "./lib/i18n";
 import { settings as settingsApi } from "./lib/rpc";
 import type { Settings } from "./lib/types";
@@ -32,6 +33,7 @@ export function App() {
         <EngineGate>
           <AppRoutes />
         </EngineGate>
+        <UpdateNotice />
       </I18nProvider>
     </ToastProvider>
   );

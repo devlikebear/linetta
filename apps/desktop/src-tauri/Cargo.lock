@@ -2047,6 +2047,7 @@ name = "linetta-desktop"
 version = "1.35.0"
 dependencies = [
  "cc",
+ "libc",
  "libloading",
  "once_cell",
  "serde",
