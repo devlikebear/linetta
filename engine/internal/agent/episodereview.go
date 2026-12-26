@@ -59,10 +59,17 @@ Do not report: a character's deliberate evasion, a running gag, rule exposition 
 For each observation, quote the exact words with paragraph_from and paragraph_to, say in summary what the reader would miss, and in suggestion the direction of a fix, not rewritten prose. Use kind question or gap for readability and pacing findings. The same problem in two or more places is one observation: quote the first place and name the other paragraph numbers in the summary (or cite them as scene refs to this same scene).
 Report only what you can point at in the text. Taste is not a finding. Do not suggest prose longer than a sentence.` + passLanguage
 
-// passLanguage ends every pass prompt. The prompts are in English and the
+// batchCalls asks for independent calls together. Every response is a request
+// that sends the whole exchange again, so four lookups in one response cost a
+// quarter of the resending four responses do. The loop and the passes have
+// always run every call of a response; nothing had told the model so.
+const batchCalls = "Make calls that do not need each other's results together, in one response, instead of one at a time. " +
+	"A call that depends on an earlier result waits for it."
+
+// passLanguage ends every pass prompt, after batchCalls. The prompts are in English and the
 // writer reads what a pass reports in the panel: on a real model (2026-11-09)
 // the review wrote its findings in English about a Korean scene.
-const passLanguage = "\n\nWrite every summary, note and suggestion in the language the scene is written in."
+const passLanguage = "\n\n" + batchCalls + "\n\nWrite every summary, note and suggestion in the language the scene is written in."
 
 // noteWrittenScene remembers which scene a tool call wrote.
 func noteWrittenScene(written *[]string, name, args string) {
@@ -179,10 +186,16 @@ func (s *Service) maybeEpisodeReview(ctx context.Context, st loopState) {
 		}
 		entries = slices.Clone(entries)
 		passes = append(passes, func(ctx context.Context) {
+			budget := newPassBudget(impactCallsPerEntry*len(entries), 0)
+			reads := make([]preread, 0, len(entries))
+			for _, id := range entries {
+				reads = append(reads, preread{"linetta_find_impact", map[string]any{"entry_id": id}})
+			}
+			given := s.preread(ctx, st, budget, reads)
 			s.runPass(ctx, st, "impact review", []llm.ChatMessage{
 				{Role: "system", Content: impactSystemPrompt},
-				{Role: "user", Content: impactRequest(st.req.ProjectID, entries)},
-			}, impactTools, newPassBudget(impactCallsPerEntry*len(entries), 0))
+				{Role: "user", Content: impactRequest(st.req.ProjectID, entries) + given},
+			}, impactTools, budget)
 		})
 	}
 	if len(passes) > 0 && !s.startPasses(ctx, st, passes) && review != nil {

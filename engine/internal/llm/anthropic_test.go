@@ -697,6 +697,34 @@ func TestApplyAnthropicRollingCacheBreakpoints_FreshPromptTailStaysUnmarked(t *t
 	}
 }
 
+// The first request of a tool loop marks its opening message, which the next
+// one sends again. Without tools it is a one-shot, and after a completed turn
+// the slots are the rolling window's.
+func TestBuildChatRequest_MarksTheOpeningMessageOfAToolLoop(t *testing.T) {
+	client, err := NewAnthropicClient("http://localhost", "k", "claude-3-5-haiku-latest", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tools := []ToolSchema{{Type: "function", Function: ToolFunctionSchema{Name: "read", Parameters: json.RawMessage(`{"type":"object"}`)}}}
+	system := ChatMessage{Role: "system", Content: "stable"}
+	for name, tc := range map[string]struct {
+		messages []ChatMessage
+		tools    []ToolSchema
+		want     bool
+	}{
+		"opening of a tool loop": {[]ChatMessage{system, userMsg("scene")}, tools, true},
+		"one-shot":               {[]ChatMessage{system, userMsg("scene")}, nil, false},
+		"after a completed turn": {[]ChatMessage{system, userMsg("q1"), assistMsg("r1"), userMsg("q2")}, tools, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			wire := client.buildChatRequest(tc.messages, ChatOptions{Tools: tc.tools}, false)["messages"].([]anthropicWireMessage)
+			if got := anthropicWireMessageMarked(wire[len(wire)-1]); got != tc.want {
+				t.Fatalf("last message marked = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 // A breakpoint may sit ON a tool_result message (both halves of the exchange
 // land inside the cached prefix), but never between an assistant tool_use and
 // its matching result.

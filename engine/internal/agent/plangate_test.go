@@ -46,15 +46,15 @@ func (f *fakePlans) plan(id string) {
 // summary tool, whose as_plan call gives the scene its plan.
 func planTools(plans *fakePlans, withSummary bool, writes *atomic.Int32) RegisterTools {
 	return func(s *mcp.Server, _ mcphost.ToolGroups) {
-		mcp.AddTool(s, &mcp.Tool{Name: storyContextTool, Description: "the brief"},
-			func(context.Context, *mcp.CallToolRequest, struct{}) (*mcp.CallToolResult, struct{}, error) {
-				return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "brief"}}}, struct{}{}, nil
-			})
 		type sceneArgs struct {
 			NodeID  string   `json:"node_id,omitempty"`
 			NodeIDs []string `json:"node_ids,omitempty"`
 			AsPlan  bool     `json:"as_plan,omitempty"`
 		}
+		mcp.AddTool(s, &mcp.Tool{Name: storyContextTool, Description: "the brief"},
+			func(context.Context, *mcp.CallToolRequest, sceneArgs) (*mcp.CallToolResult, struct{}, error) {
+				return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "brief"}}}, struct{}{}, nil
+			})
 		for _, name := range []string{"linetta_write_scene", "linetta_revise_scene"} {
 			mcp.AddTool(s, &mcp.Tool{Name: name, Description: "prose"},
 				func(context.Context, *mcp.CallToolRequest, sceneArgs) (*mcp.CallToolResult, struct{}, error) {
@@ -267,5 +267,60 @@ func TestRunCLI_aNewEpisodeWaitsForItsPlan(t *testing.T) {
 	}
 	if cc.seen[3].IsError || writes.Load() != 1 {
 		t.Errorf("write after the plan = %q (writes %d)", textOf(cc.seen[3]), writes.Load())
+	}
+}
+
+// A write that came before both the brief and the plan is told everything at
+// once: its prose has to be sent again either way, and once is enough.
+func TestRun_aWriteBeforeTheBriefGetsTheBriefAndTheMissingPlanTogether(t *testing.T) {
+	for name, tc := range map[string]struct {
+		planned bool
+		replies []llm.ChatResponse
+	}{
+		"no plan": {false, []llm.ChatResponse{
+			toolReply("linetta_write_scene", `{"node_id":"n1"}`),
+			toolReply(planTool, `{"node_id":"n1","as_plan":true}`),
+			toolReply("linetta_write_scene", `{"node_id":"n1"}`),
+			textReply("썼어요"),
+		}},
+		"planned": {true, []llm.ChatResponse{
+			toolReply("linetta_write_scene", `{"node_id":"n1"}`),
+			toolReply("linetta_write_scene", `{"node_id":"n1"}`),
+			textReply("썼어요"),
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			plans := &fakePlans{scenes: map[string]*fakeScene{"n1": {empty: true, planned: tc.planned}}}
+			var writes atomic.Int32
+			rec := &recorder{}
+			c := &scriptedClient{responses: tc.replies}
+			st := openStoreForAgentTests(t)
+			svc := New(Deps{
+				Providers: fakeProviders{client: c},
+				History:   companion.NewHistoryRepo(st.DB()),
+				Scope:     fakeScope{titles: map[string]string{"p1": "제목"}},
+				Register:  planTools(plans, true, &writes),
+				Plans:     plans,
+				Notify:    rec.notify,
+				Language:  func() string { return "ko" },
+				Clock:     func() int64 { return 1700000000000 },
+			})
+			t.Cleanup(func() { _ = svc.Close() })
+			if _, err := svc.Run(context.Background(), RunRequest{ProjectID: "p1", Prompt: "써 줘"}); err != nil {
+				t.Fatal(err)
+			}
+			waitFor(t, "agent.done", func() bool { return rec.has("agent.done") })
+			results := toolMessages(c.messages())
+			first := results[0]
+			if !strings.HasPrefix(first, "Not written") || !strings.HasSuffix(first, "\n\nbrief") {
+				t.Errorf("the refusal did not carry the brief: %q", first)
+			}
+			if got := strings.Contains(first, "no plan yet"); got == tc.planned {
+				t.Errorf("missing plan named = %v with planned = %v: %q", got, tc.planned, first)
+			}
+			if writes.Load() != 1 || results[len(results)-1] != "written" {
+				t.Errorf("writes = %d, results = %q", writes.Load(), results)
+			}
+		})
 	}
 }

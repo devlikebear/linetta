@@ -849,7 +849,7 @@ func (s *Service) runTool(ctx context.Context, st loopState, call llm.ToolCall) 
 	} else if call.Name == reviewScenesTool {
 		result = s.reviewScenes(ctx, st, call.Arguments)
 	} else if refusal := st.brief.refusal(call.Name); refusal != "" {
-		result = toolResult{IsError: true, Text: refusal}
+		result = toolResult{IsError: true, Text: s.briefRefusal(ctx, st, call, refusal)}
 	} else if refusal, nodeID := st.plan.refusal(ctx, call.Name, call.Arguments); refusal != "" {
 		result = toolResult{IsError: true, Text: refusal}
 		s.recordGate(ctx, GateEvent{Kind: GatePlan, ProjectID: st.projectID, NodeID: nodeID, RunID: st.runID, Detail: "refused: no plan"})

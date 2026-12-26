@@ -446,6 +446,9 @@ func (c *AnthropicClient) buildChatRequest(messages []ChatMessage, opts ChatOpti
 		reservedBreakpoints++
 	}
 	applyAnthropicRollingCacheBreakpoints(wireMessages, nonSystemMessages, reservedBreakpoints)
+	if len(tools) > 0 {
+		markAnthropicOpeningMessage(wireMessages, nonSystemMessages, reservedBreakpoints)
+	}
 
 	reqBody := map[string]any{
 		"model":      c.model,
@@ -557,6 +560,23 @@ func applyAnthropicRollingCacheBreakpoints(wire []anthropicWireMessage, messages
 			placed++
 		}
 	}
+}
+
+// markAnthropicOpeningMessage marks the first message of a conversation that
+// holds nothing else yet, in a request that carries tools. Such a request is
+// most likely the first of a tool loop, and the next one sends this message
+// again: unmarked, it is paid for in full now and written to the cache then.
+// An agent pass opens with the scenes it is about to work on, so that is most
+// of what it reads.
+//
+// Only a lone opening message. After a completed turn the slots belong to the
+// rolling window, and without tools the caller is a one-shot whose prompt is
+// never sent again.
+func markAnthropicOpeningMessage(wire []anthropicWireMessage, messages []ChatMessage, reservedBreakpoints int) {
+	if len(wire) != 1 || len(messages) != 1 || !anthropicIsUserTurnStart(messages[0]) || anthropicMessageCacheBudget(reservedBreakpoints) == 0 {
+		return
+	}
+	markAnthropicCacheBreakpoint(&wire[0])
 }
 
 // anthropicCompletedTurnEndIndexes returns the index of the last message of

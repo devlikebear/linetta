@@ -19,6 +19,10 @@ import (
 // recorded, and one proposal batch.
 const organizeCallsPerScene = 6
 
+// organizePrereadScenes caps the scenes the pass starts with: an episode may
+// have any number, and the rest are read as the pass reaches them.
+const organizePrereadScenes = 3
+
 // organizeTools read and propose, and nothing else.
 var organizeTools = map[string]bool{
 	"linetta_read_scene":        true,
@@ -71,10 +75,19 @@ func (s *Service) StartOrganize(ctx context.Context, req OrganizeRequest, done f
 		return ErrOrganizeUnavailable
 	}
 	s.startPasses(ctx, st, []func(context.Context){func(ctx context.Context) {
+		budget := newPassBudget(organizeCallsPerScene*len(req.Scenes)+2, 0)
+		reads := []preread{
+			{"linetta_list_characters", map[string]any{"project_id": st.projectID, "include_relationships": true}},
+			{"linetta_list_ledger", map[string]any{"project_id": st.projectID, "kinds": []string{"promise", "gag", "question"}}},
+		}
+		for _, sc := range req.Scenes[:min(len(req.Scenes), organizePrereadScenes)] {
+			reads = append(reads, readScenePreread(sc.NodeID))
+		}
+		given := s.preread(ctx, st, budget, reads)
 		outcome := s.runPass(ctx, st, "organize", []llm.ChatMessage{
 			{Role: "system", Content: organizeSystemPrompt},
-			{Role: "user", Content: organizeRequest(req)},
-		}, organizeTools, newPassBudget(organizeCallsPerScene*len(req.Scenes)+2, 0))
+			{Role: "user", Content: organizeRequest(req) + given},
+		}, organizeTools, budget)
 		if done != nil {
 			done(context.WithoutCancel(ctx), outcome)
 		}
