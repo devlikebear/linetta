@@ -282,10 +282,14 @@ func appendExtras(ctx context.Context, ex Extras, projectID string, orderedNodes
 			}
 			for _, nt := range notes {
 				meta.Notes = append(meta.Notes, mdmeta.Note{
-					NodeID:    nt.NodeID,
-					Anchor:    nt.Anchor,
-					Body:      nt.Body,
-					CreatedAt: nt.CreatedAt,
+					NodeID:     nt.NodeID,
+					Anchor:     nt.Anchor,
+					Body:       nt.Body,
+					Quote:      nt.Quote,
+					Prefix:     nt.Prefix,
+					Paragraph:  nt.Paragraph,
+					ResolvedAt: nt.ResolvedAt,
+					CreatedAt:  nt.CreatedAt,
 				})
 			}
 		}

@@ -1544,9 +1544,21 @@ export interface Note {
   id: string;
   node_id: string;
   anchor: number;
+  /** Empty on a highlight. */
   body: string;
+  /** The passage the note is about; empty on one from before notes had it. */
+  quote: string;
+  /** The text just before the quote, to tell repeats of it apart. */
+  prefix: string;
+  /** 1-based, as the engine numbers paragraphs. */
+  paragraph: number;
+  /** When the writer ticked it off, 0 while it is open. */
+  resolved_at: number;
   created_at: number;
 }
+
+/** Where in its scene a note belongs. */
+export type NotePosition = Pick<Note, "quote" | "prefix" | "paragraph">;
 
 export type FactStatus = "verified" | "uncertain" | "intentional_fiction" | "stale";
 
@@ -1607,9 +1619,8 @@ export interface UpdateFactInput {
   category?: string;
 }
 
-export interface NewNoteInput {
+export interface NewNoteInput extends NotePosition {
   node_id: string;
-  anchor: number;
   body: string;
 }
 
@@ -2256,6 +2267,8 @@ export interface PassageTarget {
   /** Defaults to paragraphFrom. */
   paragraphTo?: number;
   quote?: string;
+  /** A note's own passage, which the editor knows even where its words repeat. */
+  noteId?: string;
 }
 
 /** One stored continuity observation. */

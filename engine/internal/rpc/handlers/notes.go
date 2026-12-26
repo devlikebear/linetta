@@ -15,8 +15,8 @@ func CreateNote(repo *note.Repo, now Clock) rpc.Handler {
 		if err := json.Unmarshal(params, &in); err != nil {
 			return nil, &rpc.MethodError{Code: rpc.CodeInvalidParams, Message: err.Error()}
 		}
-		if in.NodeID == "" || in.Body == "" {
-			return nil, &rpc.MethodError{Code: rpc.CodeInvalidParams, Message: "node_id and body required"}
+		if in.NodeID == "" || (in.Body == "" && in.Quote == "") {
+			return nil, &rpc.MethodError{Code: rpc.CodeInvalidParams, Message: "node_id and a body or quote required"}
 		}
 		n, err := repo.Create(ctx, in, now())
 		if err != nil {
@@ -44,6 +44,69 @@ func ListNotesForNode(repo *note.Repo) rpc.Handler {
 			list = []note.Note{}
 		}
 		return json.Marshal(list)
+	}
+}
+
+func ListNotesForProject(repo *note.Repo) rpc.Handler {
+	return func(ctx context.Context, params json.RawMessage) (json.RawMessage, error) {
+		var p struct {
+			ProjectID string `json:"project_id"`
+		}
+		if err := json.Unmarshal(params, &p); err != nil || p.ProjectID == "" {
+			return nil, &rpc.MethodError{Code: rpc.CodeInvalidParams, Message: "project_id required"}
+		}
+		list, err := repo.ListForProject(ctx, p.ProjectID)
+		if err != nil {
+			return nil, &rpc.MethodError{Code: rpc.CodeInternalError, Message: err.Error()}
+		}
+		if list == nil {
+			list = []note.Note{}
+		}
+		return json.Marshal(list)
+	}
+}
+
+// SetNoteResolved ticks a note off, or reopens it.
+func SetNoteResolved(repo *note.Repo, now Clock) rpc.Handler {
+	return func(ctx context.Context, params json.RawMessage) (json.RawMessage, error) {
+		var p struct {
+			ID       string `json:"id"`
+			Resolved bool   `json:"resolved"`
+		}
+		if err := json.Unmarshal(params, &p); err != nil || p.ID == "" {
+			return nil, &rpc.MethodError{Code: rpc.CodeInvalidParams, Message: "id required"}
+		}
+		at := int64(0)
+		if p.Resolved {
+			at = now()
+		}
+		if err := repo.SetResolved(ctx, p.ID, at); err != nil {
+			if errors.Is(err, note.ErrNotFound) {
+				return nil, rpc.NotFound(rpc.ReasonNoteNotFound, "note not found")
+			}
+			return nil, &rpc.MethodError{Code: rpc.CodeInternalError, Message: err.Error()}
+		}
+		got, err := repo.Get(ctx, p.ID)
+		if err != nil {
+			return nil, &rpc.MethodError{Code: rpc.CodeInternalError, Message: err.Error()}
+		}
+		return json.Marshal(got)
+	}
+}
+
+// MoveNotes records where the notes' passages stand after an edit.
+func MoveNotes(repo *note.Repo) rpc.Handler {
+	return func(ctx context.Context, params json.RawMessage) (json.RawMessage, error) {
+		var p struct {
+			Notes []note.Moved `json:"notes"`
+		}
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, &rpc.MethodError{Code: rpc.CodeInvalidParams, Message: err.Error()}
+		}
+		if err := repo.Move(ctx, p.Notes); err != nil {
+			return nil, &rpc.MethodError{Code: rpc.CodeInternalError, Message: err.Error()}
+		}
+		return json.Marshal(map[string]bool{"ok": true})
 	}
 }
 

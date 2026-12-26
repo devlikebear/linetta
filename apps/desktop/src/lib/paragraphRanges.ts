@@ -185,9 +185,22 @@ export function findQuoteInParagraphs(
   if (from < 1 || to < from || to > ranges.length) return null;
   const wanted = normalizeQuote(quote);
   if (!wanted) return null;
+  const { text, starts, ends } = normalizedText(ranges, from, to);
+  const at = text.indexOf(wanted);
+  if (at < 0) return null;
+  return { from: starts[at], to: ends[at + wanted.length - 1] };
+}
 
-  // The haystack, one entry per normalized character, each pointing back at
-  // the paragraph characters it came from.
+/** Text as normalizeQuote leaves it, one entry per character, each pointing
+ *  back at the document span it came from. */
+export interface NormalizedText {
+  text: string;
+  starts: number[];
+  ends: number[];
+}
+
+/** Paragraphs [from, to] (1-based) as one run of normalized text. */
+export function normalizedText(ranges: ParagraphRange[], from: number, to: number): NormalizedText {
   let text = "";
   const starts: number[] = [];
   const ends: number[] = [];
@@ -217,9 +230,7 @@ export function findQuoteInParagraphs(
       }
     }
   }
-  const at = text.indexOf(wanted);
-  if (at < 0) return null;
-  return { from: starts[at], to: ends[at + wanted.length - 1] };
+  return { text, starts, ends };
 }
 
 /** evidence.Normalize: NFC, then whitespace runs folded to one space. */

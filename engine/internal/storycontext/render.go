@@ -430,9 +430,7 @@ func buildUser(c Context) string {
 	if len(c.Notes) > 0 {
 		b.WriteString(langPick(lang, "## 작가 주석\n", "## Author Notes\n", "## 作家メモ（注釈）\n"))
 		for _, n := range c.Notes {
-			b.WriteString("- ")
-			b.WriteString(n.Body)
-			b.WriteString("\n")
+			b.WriteString(noteLine(n))
 		}
 		b.WriteString("\n")
 	}

@@ -5,7 +5,7 @@ import { useI18n } from "../lib/i18n";
 import { DEFAULT_SIDE_SHARE, clampSideShare } from "../lib/sideShare";
 import "./SidePane.css";
 
-export type SidePaneView = "reference" | "history";
+export type SidePaneView = "reference" | "notes" | "history";
 
 interface Props {
   view: SidePaneView;
@@ -63,7 +63,7 @@ export function SidePane({ view, onViewChange, share, onShareChange, onClose, ch
       />
       <div className="panel-head side-pane-head">
         <div className="side-pane-tabs" role="tablist" aria-label={t("sidePane.label")}>
-          {(["reference", "history"] as const).map((id) => (
+          {(["reference", "notes", "history"] as const).map((id) => (
             <button
               key={id}
               type="button"

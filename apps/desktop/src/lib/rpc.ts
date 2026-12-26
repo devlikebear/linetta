@@ -86,6 +86,7 @@ import type {
   NodeRow,
   NodeStatus,
   Note,
+  NotePosition,
   OpsStatus,
   PlotSpine,
   Project,
@@ -779,6 +780,11 @@ export const notes = {
   create: (input: NewNoteInput) => rpcCall<Note>("notes.create", input),
   listForNode: (nodeId: string) =>
     rpcCall<Note[]>("notes.list_for_node", { node_id: nodeId }),
+  listForProject: (projectId: string) =>
+    rpcCall<Note[]>("notes.list_for_project", { project_id: projectId }),
+  setResolved: (id: string, resolved: boolean) => rpcCall<Note>("notes.set_resolved", { id, resolved }),
+  /** Records where the notes' passages stand after an edit. */
+  move: (moved: Array<NotePosition & { id: string }>) => rpcCall<{ ok: true }>("notes.move", { notes: moved }),
   get: (id: string) => rpcCall<Note>("notes.get", { id }),
   update: (input: UpdateNoteInput) => rpcCall<Note>("notes.update", input),
   delete: (id: string) => rpcCall<{ ok: true }>("notes.delete", { id }),

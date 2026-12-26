@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, MouseEvent as ReactMouseEvent } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import { Search, Command as CommandIcon, Maximize2, ArrowLeft, BookOpen, BookOpenText, Pencil, Library, Replace, Menu, Keyboard, Bot, Cloud, Columns2, Image as ImageIcon } from "lucide-react";
+import { Search, Command as CommandIcon, Maximize2, ArrowLeft, BookOpen, BookOpenText, Pencil, Library, Replace, Menu, Keyboard, Bot, Cloud, Columns2, Highlighter, StickyNote, Image as ImageIcon } from "lucide-react";
 import { organizeEpisode } from "../lib/organizeEpisode";
-import { agent as agentApi, syncApi, nodes, projects, snapshots, entities as entitiesApi, mentions as mentionsApi, threads as threadsApi, beats as beatsApi, settings as settingsApi, exportApi, notes as notesApi, gitSync, stats as statsApi, diagnostics as diagnosticsApi, publishApi, vaultApi, illustrations as illustrationsApi, illustrationRequests as illustrationRequestsApi } from "../lib/rpc";
+import { agent as agentApi, syncApi, nodes, projects, snapshots, entities as entitiesApi, mentions as mentionsApi, threads as threadsApi, beats as beatsApi, settings as settingsApi, exportApi, gitSync, stats as statsApi, diagnostics as diagnosticsApi, publishApi, vaultApi, illustrations as illustrationsApi, illustrationRequests as illustrationRequestsApi } from "../lib/rpc";
 import { reasonMessage, rpcErrorMessage, saveErrorMessage } from "../lib/rpcMessage";
 import { McpToggle } from "../components/McpToggle";
 import { sceneEditorExtensions } from "../components/editor/sceneExtensions";
@@ -16,6 +16,7 @@ import { EntitySheet } from "../components/EntitySheet";
 import { ThreadSheet } from "../components/ThreadSheet";
 import { HistoryView } from "../components/HistoryView";
 import { ReferenceView } from "../components/ReferenceView";
+import { NotesView } from "../components/NotesView";
 import { SidePane, type SidePaneView } from "../components/SidePane";
 import { readSideShare, saveSideShare } from "../lib/sideShare";
 import { ExportDialog, type ExportScope } from "../components/ExportDialog";
@@ -62,6 +63,7 @@ import { useKeyedDebouncedCallback } from "../hooks/useDebouncedCallback";
 import { useIdleTimer } from "../hooks/useIdleTimer";
 import { useAutoOrganize } from "../hooks/useAutoOrganize";
 import { useThrottledCallback } from "../hooks/useThrottledCallback";
+import { MAX_NOTE_QUOTE, type NoteAt } from "../lib/noteAnchor";
 import { subscribeAppEvent, type LinettaEventMap } from "../lib/appEvents";
 import { useToast } from "../components/ToastProvider";
 import { displayNodeLabel, localeForLanguage, useI18n } from "../lib/i18n";
@@ -70,6 +72,7 @@ import { findEpisodeNode } from "../lib/outlineEpisode";
 import { planChapterCreation, type CreateNodeStep } from "../lib/outlineCreate";
 import { normalizePlatformProfile, transformPlatformText } from "../lib/platformProfiles";
 import { SceneSaveQueue } from "../lib/sceneSaveQueue";
+import { useWorkNotes } from "../hooks/useWorkNotes";
 import { useMcpChanges } from "../hooks/useMcpChanges";
 import { useEngineEvent } from "../hooks/useEngineEvent";
 import type { PassageTarget, ProposalsChangedPayload, VaultWorkState } from "../lib/types";
@@ -435,17 +438,51 @@ export function Workspace() {
   // save was in flight, the revision no longer matches when it resolves, so
   // the buffer stays dirty instead of being marked clean under it (#106).
   const editRevisionRef = useRef(0);
-  const [notePopover, setNotePopover] = useState<{
-    noteId: string;
-    targetEl: HTMLElement;
-    mode: "read" | "edit";
-  } | null>(null);
+  const {
+    notes: workNotes, sceneNotes, create: createNote, update: updateNote,
+    setResolved: setNoteResolved, remove: removeNote, move: moveNotes,
+  } = useWorkNotes(load?.project.id, load?.node.id);
+  /** The editor the writer is looking at. */
+  const liveEditor = useCallback(() => (zenOpenRef.current ? zenEditorRef.current : editorRef.current), []);
+  // A saved note by its id, or the passage a new one is being written for.
+  const [notePopover, setNotePopover] = useState<
+    | { noteId: string; rect: DOMRect; mode: "read" | "edit" }
+    | { nodeId: string; at: NoteAt; mode: "edit" }
+    | null
+  >(null);
+  const closeNotePopover = useCallback(() => setNotePopover(null), []);
+
+  /** Says why a note was not saved, then lets the caller know it was not. */
+  const noteFailed = useCallback((e: unknown): never => {
+    showToast(t("notes.saveFailed", { error: rpcErrorMessage(e, t) }));
+    throw e;
+  }, [showToast, t]);
+  const passageFits = useCallback((at: NoteAt) => {
+    if (at.position.quote.length <= MAX_NOTE_QUOTE) return true;
+    showToast(t("notes.tooLong", { max: String(MAX_NOTE_QUOTE) }));
+    return false;
+  }, [showToast, t]);
+  const startNote = useCallback((at: NoteAt | null) => {
+    const nodeId = loadRef.current?.node.id;
+    if (!at) showToast(t("notes.noText"));
+    else if (nodeId && passageFits(at)) setNotePopover({ nodeId, at, mode: "edit" });
+  }, [passageFits, showToast, t]);
+  const highlightPassage = useCallback((at: NoteAt | null) => {
+    const nodeId = loadRef.current?.node.id;
+    if (!at || !nodeId || !passageFits(at)) return;
+    createNote({ node_id: nodeId, body: "", ...at.position }).catch(noteFailed).catch(() => {});
+  }, [createNote, noteFailed, passageFits]);
+  const deleteNote = useCallback(async (id: string) => {
+    await removeNote(id);
+    // One from before notes left the document has a marker there still.
+    liveEditor()?.removeNoteMarker(id);
+  }, [liveEditor, removeNote]);
 
   useEffect(() => {
     const onHover = (detail: LinettaEventMap["linetta:note-hover"]) => {
       setNotePopover((cur) => {
-        if (cur && cur.mode === "edit" && cur.noteId === detail.noteId) return cur;
-        return { noteId: detail.noteId, targetEl: detail.target, mode: "read" };
+        if (cur?.mode === "edit") return cur;
+        return { noteId: detail.noteId, rect: detail.target.getBoundingClientRect(), mode: "read" };
       });
     };
     const onHoverEnd = (detail: LinettaEventMap["linetta:note-hover-end"]) => {
@@ -457,17 +494,25 @@ export function Workspace() {
       });
     };
     const onClick = (detail: LinettaEventMap["linetta:note-click"]) => {
-      setNotePopover({ noteId: detail.noteId, targetEl: detail.target, mode: "edit" });
+      setNotePopover({ noteId: detail.noteId, rect: detail.target.getBoundingClientRect(), mode: "edit" });
     };
     const unsubscribeHover = subscribeAppEvent("linetta:note-hover", onHover);
     const unsubscribeHoverEnd = subscribeAppEvent("linetta:note-hover-end", onHoverEnd);
     const unsubscribeClick = subscribeAppEvent("linetta:note-click", onClick);
+    const unsubscribeNew = subscribeAppEvent("linetta:note-new", startNote);
+    const unsubscribeHighlight = subscribeAppEvent("linetta:note-highlight", highlightPassage);
     return () => {
       unsubscribeHover();
       unsubscribeHoverEnd();
       unsubscribeClick();
+      unsubscribeNew();
+      unsubscribeHighlight();
     };
-  }, []);
+  }, [startNote, highlightPassage]);
+
+  // For the keydown handler, which is bound once.
+  const startNoteRef = useRef(() => {});
+  startNoteRef.current = () => startNote(liveEditor()?.pickNotePassage() ?? null);
 
   const toggleReading = useCallback(() => setReading((v) => !v), []);
   // Hand the keyboard over once the editor has changed mode: to the text when
@@ -487,11 +532,14 @@ export function Workspace() {
     // on load, entering ZEN after editing would hand the ZEN editor a stale
     // document (#103).
     const liveDoc = editorRef.current?.getDoc();
+    // The other editor finds the notes by their words, which may have changed
+    // since the last save.
+    moveNotes(editorRef.current?.notePositions() ?? []);
     if (liveDoc) {
       setLoad((prev) => (prev ? { ...prev, initialDoc: liveDoc } : prev));
     }
     setZenOpen(true);
-  }, []);
+  }, [moveNotes]);
 
   const exitZen = useCallback(() => {
     savedSelectionRef.current =
@@ -500,11 +548,12 @@ export function Workspace() {
     // Edit editor의 메모리에 반영되지 않는다. ZEN의 최신 doc을 가져와
     // load.initialDoc을 갱신하면 Edit editor가 새 길이로 remount되어 보존된다.
     const zenDoc = zenEditorRef.current?.getDoc();
+    moveNotes(zenEditorRef.current?.notePositions() ?? []);
     if (zenDoc) {
       setLoad((prev) => (prev ? { ...prev, initialDoc: zenDoc } : prev));
     }
     setZenOpen(false);
-  }, []);
+  }, [moveNotes]);
 
   const handleOutlinePresetChange = useCallback(
     async (nextPresetId: OutlinePresetId) => {
@@ -1120,6 +1169,9 @@ export function Workspace() {
         // By position, not letter: a Korean input source reports "ㄸ" here.
         e.preventDefault();
         toggleReading();
+      } else if (e.shiftKey && e.code === "KeyM") {
+        e.preventDefault();
+        startNoteRef.current();
       } else if (e.key.toLowerCase() === "j" && agentAvailableRef.current) {
         e.preventDefault();
         toggleAgent();
@@ -1147,9 +1199,12 @@ export function Workspace() {
       // exists that this response did not cover — the buffer must stay dirty
       // under it rather than being cleared out from under the writer (#106).
       const rev = editRevisionRef.current;
+      // Read now: by the time the save lands the writer may be elsewhere.
+      const notePositions = isActive() ? liveEditor()?.notePositions() ?? [] : [];
       if (isActive()) setSaveStatus({ kind: "saving" });
       try {
         await sceneSaveQueue.save(nodeId, JSON.stringify(doc));
+        moveNotes(notePositions);
         if (projectId) void syncApi.touch(projectId).catch(() => {});
         if (isActive()) {
           setSaveStatus({ kind: "saved", at: Date.now() });
@@ -1164,7 +1219,7 @@ export function Workspace() {
         }
       }
     },
-    [projectId, refreshMentioned, sceneSaveQueue, t],
+    [liveEditor, moveNotes, projectId, refreshMentioned, sceneSaveQueue, t],
   );
   const debouncedSave = useKeyedDebouncedCallback(saveNow, SAVE_DEBOUNCE_MS);
   // Flushes any pending debounced save and waits for every in-flight/queued
@@ -1325,7 +1380,9 @@ export function Workspace() {
       const rev = editRevisionRef.current;
       setSaveStatus({ kind: "saving" });
       try {
+        const notePositions = liveEditor()?.notePositions() ?? [];
         await sceneSaveQueue.save(load.node.id, JSON.stringify(doc));
+        moveNotes(notePositions);
         await snapshots.createManual(load.node.id, JSON.stringify(doc));
         setVersionsKept((n) => n + 1);
         setSaveStatus({ kind: "saved", at: Date.now() });
@@ -1337,7 +1394,7 @@ export function Workspace() {
         setSaveStatus({ kind: "error", message: saveErrorMessage(e, t) });
       }
     },
-    [debouncedSave, load, sceneSaveQueue, showToast, t],
+    [debouncedSave, liveEditor, load, moveNotes, sceneSaveQueue, showToast, t],
   );
 
   // Re-count after the writer stops typing, and after an agent or a scene
@@ -1519,6 +1576,11 @@ export function Workspace() {
     setContinuityFocusRequest((n) => (n ?? 0) + 1);
   }, []);
 
+  const runSelectionNote = (run: (at: NoteAt | null) => void) => {
+    setSelectionMenu(null);
+    run(editorRef.current?.pickNotePassage() ?? null);
+  };
+
   const runSelectionFactCheck = useCallback(() => {
     if (!selectionMenu || selectionMenu.kind !== "selection") return;
     editorRef.current?.setSelection({ from: selectionMenu.from, to: selectionMenu.to });
@@ -1553,6 +1615,7 @@ export function Workspace() {
   const pendingRevealRef = useRef<PassageTarget | null>(null);
 
   const applyReveal = useCallback((target: PassageTarget) => {
+    if (target.noteId && editorRef.current?.revealNote(target.noteId)) return;
     const result = editorRef.current?.revealParagraph(
       target.paragraphFrom,
       target.paragraphTo ?? target.paragraphFrom,
@@ -1904,26 +1967,14 @@ export function Workspace() {
       id: "add-note",
       section: sectionNode,
       label: t("workspace.command.addMarginNote"),
-      disabled: reading,
-      run: async () => {
-        const body = await promptDialog(t("workspace.prompt.noteBody"), "");
-        if (body === null) return;
-        const trimmed = body.trim();
-        if (!trimmed) return;
-        const sel = editorRef.current?.getSelection();
-        const anchor = sel?.from ?? 0;
-        try {
-          const created = await notesApi.create({
-            node_id: load.node.id,
-            anchor,
-            body: trimmed,
-          });
-          if (sel) editorRef.current?.setSelection(sel);
-          editorRef.current?.addNoteMarker(created.id);
-        } catch (e) {
-          showToast(t("workspace.toast.noteCreateFailed", { error: String(e) }));
-        }
-      },
+      // Once the palette has given the keyboard back to the editor.
+      run: () => { window.setTimeout(() => startNoteRef.current(), 50); },
+    });
+    cmds.push({
+      id: "notes-list",
+      section: sectionNode,
+      label: t("workspace.command.notesList"),
+      run: () => openSidePane("notes"),
     });
     cmds.push({
       id: "rename",
@@ -2289,6 +2340,10 @@ export function Workspace() {
       </main>
     );
   }
+  const shownNote = notePopover && "noteId" in notePopover
+    ? workNotes.find((n) => n.id === notePopover.noteId)
+    : undefined;
+
   if (!load) {
     return (
       <main className="shell">
@@ -2625,6 +2680,7 @@ export function Workspace() {
               }}
               onCharCount={setCharCount}
               charCountBasis={charCountBasis}
+              notes={sceneNotes}
               typewriter={typewriter && !reading}
               focus={focus && !reading}
               readOnly={reading}
@@ -2648,6 +2704,12 @@ export function Workspace() {
                 onMouseDown={(e) => e.stopPropagation()}
                 onClick={(e) => e.stopPropagation()}
               >
+                <button type="button" role="menuitem" onClick={() => runSelectionNote(highlightPassage)}>
+                  <Highlighter size={13} /> {t("notes.highlight")}
+                </button>
+                <button type="button" role="menuitem" onClick={() => runSelectionNote(startNote)}>
+                  <StickyNote size={13} /> {t("notes.memo")}
+                </button>
                 <button type="button" role="menuitem" onClick={runSelectionFactCheck}>
                   <Search size={13} /> {t("workspace.selectionMenu.factCheck")}
                 </button>
@@ -2711,6 +2773,26 @@ export function Workspace() {
                 onMentionDoubleClick={(id) => {
                   setContextualEditOpen(false);
                   setEntitySheetId(id);
+                }}
+              />
+            ) : sidePane === "notes" ? (
+              <NotesView
+                notes={workNotes}
+                scenes={sceneChoices}
+                onOpen={(note) => {
+                  // On a phone the pane lies over the manuscript.
+                  if (sizeClass === "compact") setSidePane(null);
+                  void revealPassage({ nodeId: note.node_id, paragraphFrom: note.paragraph, quote: note.quote, noteId: note.id });
+                }}
+                onResolve={(note, resolved) => {
+                  setNoteResolved(note.id, resolved).catch(noteFailed).catch(() => {});
+                }}
+                onDelete={(note) => {
+                  void (async () => {
+                    // A highlight is one click to make again; words are not.
+                    if (note.body && !(await confirmDialog(t("notes.confirmDelete")))) return;
+                    await deleteNote(note.id).catch(noteFailed);
+                  })().catch(() => {});
                 }}
               />
             ) : (
@@ -3014,17 +3096,32 @@ export function Workspace() {
           onMountEditor={(h) => { zenEditorRef.current = h; }}
           onExit={exitZen}
           reading={reading}
+          notes={sceneNotes}
           onToggleReading={toggleReading}
         />
       )}
 
-      {notePopover && (
+      {notePopover && "at" in notePopover && (
         <NotePopover
-          noteId={notePopover.noteId}
-          targetEl={notePopover.targetEl}
+          key="new"
+          isNew
+          body=""
+          rect={notePopover.at.rect}
+          mode="edit"
+          onClose={closeNotePopover}
+          onSave={(body) => createNote({ node_id: notePopover.nodeId, body, ...notePopover.at.position }).catch(noteFailed)}
+        />
+      )}
+      {shownNote && notePopover && "rect" in notePopover && (
+        <NotePopover
+          key={`${shownNote.id}:${notePopover.mode}`}
+          body={shownNote.body}
+          rect={notePopover.rect}
           mode={notePopover.mode}
-          onClose={() => setNotePopover(null)}
-          onDeleted={(id) => { editorRef.current?.removeNoteMarker(id); }}
+          onClose={closeNotePopover}
+          onSave={(body) => updateNote(shownNote.id, body).catch(noteFailed)}
+          onDelete={() => deleteNote(shownNote.id).catch(noteFailed)}
+          onResolve={() => setNoteResolved(shownNote.id, true).catch(noteFailed)}
         />
       )}
 

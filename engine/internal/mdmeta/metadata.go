@@ -105,12 +105,17 @@ type Beat struct {
 	Intensity   int    `yaml:"intensity,omitempty" json:"intensity,omitempty"`
 }
 
-// Note is a margin note anchored to a character offset in one node.
+// Note is a margin note on a passage of one node, or a highlight when Body is
+// empty. Anchor is a character offset, all a note from before Quote has.
 type Note struct {
-	NodeID    string `yaml:"node_id,omitempty" json:"node_id,omitempty"`
-	Anchor    int    `yaml:"anchor,omitempty" json:"anchor,omitempty"`
-	Body      string `yaml:"body,omitempty" json:"body,omitempty"`
-	CreatedAt int64  `yaml:"created_at,omitempty" json:"created_at,omitempty"`
+	NodeID     string `yaml:"node_id,omitempty" json:"node_id,omitempty"`
+	Anchor     int    `yaml:"anchor,omitempty" json:"anchor,omitempty"`
+	Body       string `yaml:"body,omitempty" json:"body,omitempty"`
+	Quote      string `yaml:"quote,omitempty" json:"quote,omitempty"`
+	Prefix     string `yaml:"prefix,omitempty" json:"prefix,omitempty"`
+	Paragraph  int    `yaml:"paragraph,omitempty" json:"paragraph,omitempty"`
+	ResolvedAt int64  `yaml:"resolved_at,omitempty" json:"resolved_at,omitempty"`
+	CreatedAt  int64  `yaml:"created_at,omitempty" json:"created_at,omitempty"`
 }
 
 // FactCard is one fact-book research card with its sources.

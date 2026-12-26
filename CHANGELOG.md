@@ -6,6 +6,19 @@
   text so a stray key cannot change it, and the same button or key goes back to
   editing where you were reading. It stays on as you move between episodes, and
   works in ZEN mode.
+- Added: highlights, and notes that belong to a passage. In reading mode, select
+  some words and choose Highlight or Note; while editing, both are on the
+  right-click menu, and Cmd/Ctrl+Shift+M adds a note to the selection or the
+  sentence at the cursor. The side pane's new Notes tab lists every one in the
+  work, opens its passage, and ticks off the ones you are done with. An agent
+  reads your open notes with the passage they are about. It does not see
+  highlights or finished notes.
+- Fixed: when an agent rewrote a scene, its margin notes could no longer be
+  opened or deleted, although the agent kept being told them. Notes are now kept
+  outside the text and find their passage by its words. A note whose passage was
+  rewritten stays in the Notes tab.
+- Note: this version updates your library, and v1.33.0 or earlier cannot open it
+  afterwards. If you sync, update Linetta on every device.
 - Fixed: opening another scene, or an agent changing the open one, threw the
   editor to the end of the text. Each scene now opens where you left it, with
   the cursor and the lines on screen where they were, also after a restart. A

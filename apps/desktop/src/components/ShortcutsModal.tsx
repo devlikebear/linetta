@@ -19,6 +19,7 @@ const SHORTCUTS: Shortcut[] = [
   { keys: "esc", labelKey: "shortcuts.escape" },
   { keys: "⌘⇧F", labelKey: "workspace.command.contextualEdit" },
   { keys: "⌘⇧E", labelKey: "shortcuts.toggleReading" },
+  { keys: "⌘⇧M", labelKey: "shortcuts.addNote" },
   { keys: "⌘J", labelKey: "workspace.command.agentPanel" },
   { keys: "⌘Z", labelKey: "shortcuts.undoBody" },
   { keys: "⌘⇧Z", labelKey: "shortcuts.redoBody" },

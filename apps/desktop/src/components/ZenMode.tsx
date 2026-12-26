@@ -4,7 +4,7 @@ import { BookOpenText, Minimize2, Pencil } from "lucide-react";
 import "./ZenMode.css";
 import { TiptapEditor, type TiptapHandle } from "./editor/Tiptap";
 import { localeForLanguage, useI18n } from "../lib/i18n";
-import type { CharCountBasis } from "../lib/types";
+import type { CharCountBasis, Note } from "../lib/types";
 
 interface Props {
   initialDoc: object;
@@ -26,6 +26,7 @@ interface Props {
   /** Reading mode, shared with the workspace. */
   reading?: boolean;
   onToggleReading?: () => void;
+  notes?: Note[];
 }
 
 export function ZenMode({
@@ -44,6 +45,7 @@ export function ZenMode({
   onExit,
   reading = false,
   onToggleReading,
+  notes,
 }: Props) {
   const { language, t } = useI18n();
   const locale = localeForLanguage(language);
@@ -145,6 +147,7 @@ export function ZenMode({
           charCountBasis={charCountBasis}
           onManualSave={onManualSave}
           readOnly={reading}
+          notes={notes}
         />
       </div>
     </div>
