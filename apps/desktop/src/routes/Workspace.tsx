@@ -71,6 +71,7 @@ import { outlineNumberLabel, outlinePresetById, repairOutlineTree, type OutlineP
 import { findEpisodeNode } from "../lib/outlineEpisode";
 import { planChapterCreation, type CreateNodeStep } from "../lib/outlineCreate";
 import { normalizePlatformProfile, transformPlatformText } from "../lib/platformProfiles";
+import { onBeforeRestart } from "../lib/beforeRestart";
 import { SceneSaveQueue } from "../lib/sceneSaveQueue";
 import { useWorkNotes } from "../hooks/useWorkNotes";
 import { useMcpChanges } from "../hooks/useMcpChanges";
@@ -1191,6 +1192,9 @@ export function Workspace() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Scenes whose last save failed: their newest text is only on screen.
+  const unsavedScenesRef = useRef(new Set<string>());
+
   const saveNow = useCallback(
     async (nodeId: string, doc: object) => {
       const isActive = () => loadRef.current?.node.id === nodeId;
@@ -1204,6 +1208,7 @@ export function Workspace() {
       if (isActive()) setSaveStatus({ kind: "saving" });
       try {
         await sceneSaveQueue.save(nodeId, JSON.stringify(doc));
+        unsavedScenesRef.current.delete(nodeId);
         moveNotes(notePositions);
         if (projectId) void syncApi.touch(projectId).catch(() => {});
         if (isActive()) {
@@ -1212,6 +1217,7 @@ export function Workspace() {
         }
         refreshMentioned(nodeId);
       } catch (e) {
+        unsavedScenesRef.current.add(nodeId);
         // A save failure must never blank the editor out from under the
         // writer (#105) — surface it as a status, not a route-level error.
         if (isActive()) {
@@ -1230,6 +1236,17 @@ export function Workspace() {
     debouncedSave.flush();
     await sceneSaveQueue.idle();
   }, [debouncedSave, sceneSaveQueue]);
+
+  // A restart into an update ends the process, so it goes ahead only once
+  // every scene is saved.
+  useEffect(
+    () =>
+      onBeforeRestart(async () => {
+        await flushPendingSave();
+        return unsavedScenesRef.current.size === 0;
+      }),
+    [flushPendingSave],
+  );
 
   // Organizing on its own (#387): the engine runs it only when the writer
   // switched it on for that moment.
@@ -1382,6 +1399,7 @@ export function Workspace() {
       try {
         const notePositions = liveEditor()?.notePositions() ?? [];
         await sceneSaveQueue.save(load.node.id, JSON.stringify(doc));
+        unsavedScenesRef.current.delete(load.node.id);
         moveNotes(notePositions);
         await snapshots.createManual(load.node.id, JSON.stringify(doc));
         setVersionsKept((n) => n + 1);
@@ -1389,6 +1407,7 @@ export function Workspace() {
         if (rev === editRevisionRef.current) setEditorDirty(false);
         showToast(t("workspace.toast.snapshotSaved"));
       } catch (e) {
+        unsavedScenesRef.current.add(load.node.id);
         // Same contract as saveNow: never blank the editor on a save failure
         // (#105).
         setSaveStatus({ kind: "error", message: saveErrorMessage(e, t) });

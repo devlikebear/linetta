@@ -153,6 +153,61 @@ export async function backgroundPrefsSet(patch: {
   return invoke<BackgroundPrefs>("background_prefs_set", patch);
 }
 
+/** The app updating itself. Direct-download desktop builds only: where a store
+ *  does it the commands do not exist and `updateStatus` rejects. */
+export interface UpdateStatus {
+  phase:
+    | "unsupported"
+    | "idle"
+    | "checking"
+    | "up_to_date"
+    | "available"
+    | "downloading"
+    | "ready"
+    | "installing"
+    | "failed";
+  current: string;
+  version: string | null;
+  downloaded: number;
+  total: number | null;
+  error: string | null;
+  /** The writer asked for this check. */
+  explicit: boolean;
+  dismissed: boolean;
+  auto: boolean;
+  applies_on_quit: boolean;
+}
+
+export async function updateStatus(): Promise<UpdateStatus> {
+  return invoke<UpdateStatus>("update_status");
+}
+
+export async function updateCheck(): Promise<void> {
+  return invoke<void>("update_check");
+}
+
+export async function updateDownload(): Promise<void> {
+  return invoke<void>("update_download");
+}
+
+/** Installs the downloaded release and ends this process. Go through
+ *  `useUpdateRestart`, which saves the open scene first. */
+export async function updateRestart(): Promise<void> {
+  return invoke<void>("update_restart");
+}
+
+export async function updateDismiss(): Promise<UpdateStatus> {
+  return invoke<UpdateStatus>("update_dismiss");
+}
+
+export async function updateSetAuto(enabled: boolean): Promise<UpdateStatus> {
+  return invoke<UpdateStatus>("update_set_auto", { enabled });
+}
+
+export async function updateOpenReleasePage(): Promise<void> {
+  return invoke<void>("update_open_release_page");
+}
+
 export async function restoreLatestBackup(): Promise<{
   backup_path: string;
   quarantined_path: string | null;

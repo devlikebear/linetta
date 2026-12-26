@@ -1,53 +1,125 @@
 //! Self-update from GitHub releases.
 //!
-//! "Check for updates…" lives in the tray menu and, on macOS, in the app
-//! menu. The release workflow signs each installer and publishes a
-//! `latest.json` naming them; the updater plugin verifies the signature
-//! against the public key in `tauri.conf.json` before installing anything.
+//! The shell looks for a release shortly after launch and every few hours
+//! after that, downloads it in the background, and puts it in place when the
+//! writer quits or presses "restart". "Check for updates…" in the tray menu
+//! and, on macOS, the app menu does the same on demand. The release workflow
+//! signs each installer and publishes a `latest.json` naming them; the updater
+//! plugin verifies the signature against the public key in `tauri.conf.json`
+//! before installing anything.
 //!
-//! Everything here is shell-side: the webview's CSP does not let it reach
-//! GitHub, and an update must be offerable even when the engine failed to
-//! start. Mac App Store builds leave this module out — the store updates
-//! those.
+//! The work is shell-side: the webview's CSP does not let it reach GitHub.
+//! The webview only draws the `UpdateStatus` it is sent, and draws it outside
+//! the engine gate, because an update must be offerable even when the engine
+//! failed to start. Mac App Store builds leave this module out — the store
+//! updates those.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use tauri::menu::MenuItem;
-use tauri::Manager;
-use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
-use tauri_plugin_updater::UpdaterExt;
+use tauri::utils::config::BundleType;
+use tauri::{Emitter, Manager};
+use tauri_plugin_updater::{Update, UpdaterExt};
 
 use crate::tray;
 
 const RELEASES_URL: &str = "https://github.com/devlikebear/linetta/releases/latest";
+const STATUS_EVENT: &str = "update-status";
 
 /// Long enough for the engine and the first project to load, so the check
 /// does not compete with startup.
 const FIRST_CHECK_AFTER: Duration = Duration::from_secs(30);
+const CHECK_EVERY: Duration = Duration::from_secs(4 * 60 * 60);
+/// A login start often runs before the network is up.
+const RETRY_AFTER_FAILURE: Duration = Duration::from_secs(30 * 60);
+/// How often the clock is looked at. A timer for the whole interval would not
+/// count the time a laptop spends asleep.
+const CLOCK_TICK: Duration = Duration::from_secs(60);
+/// A connection that goes quiet must end, or no later check would ever run.
+const NETWORK_SILENCE: Duration = Duration::from_secs(60);
 
 #[cfg(target_os = "macos")]
 const APP_MENU_ID: &str = "app-check-updates";
 
-/// One check at a time: the menu entry stays clickable while a download runs.
-static BUSY: AtomicBool = AtomicBool::new(false);
+#[derive(Clone, Copy, PartialEq, Debug, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Phase {
+    /// This build cannot replace itself: a development build, or a package
+    /// the system's own package manager owns.
+    Unsupported,
+    Idle,
+    Checking,
+    UpToDate,
+    /// Found, and waiting for the writer to ask for the download.
+    Available,
+    Downloading,
+    /// Downloaded and verified; applied by a restart.
+    Ready,
+    Installing,
+    Failed,
+}
 
-#[derive(Default)]
+/// Everything the webview needs to draw the update notice and settings.
+#[derive(Clone, Debug, serde::Serialize)]
+pub(crate) struct UpdateStatus {
+    phase: Phase,
+    current: String,
+    version: Option<String>,
+    downloaded: u64,
+    total: Option<u64>,
+    error: Option<String>,
+    /// The writer asked for this check, so "up to date" and errors are shown.
+    explicit: bool,
+    /// The writer put this release's notice away.
+    dismissed: bool,
+    auto: bool,
+    /// Whether a downloaded release goes in by itself when the app quits.
+    applies_on_quit: bool,
+}
+
+struct Pending {
+    update: Update,
+    /// None until downloaded.
+    bytes: Option<Vec<u8>>,
+}
+
 pub(crate) struct UpdaterState {
     /// The macOS app-menu entry, kept so its label can follow the language.
     app_item: Mutex<Option<MenuItem<tauri::Wry>>>,
+    status: Mutex<UpdateStatus>,
+    pending: Mutex<Option<Pending>>,
+    /// One check or download at a time.
+    busy: AtomicBool,
+    last_check_failed: AtomicBool,
 }
 
-struct Text {
-    title: &'static str,
-    install: &'static str,
-    restart: &'static str,
-    later: &'static str,
-    close: &'static str,
-    open_releases: &'static str,
-    downloading: &'static str,
-    lang: Lang,
+impl UpdaterState {
+    pub(crate) fn new(app: &tauri::AppHandle) -> Self {
+        Self {
+            app_item: Mutex::new(None),
+            status: Mutex::new(UpdateStatus {
+                phase: if self_updating() { Phase::Idle } else { Phase::Unsupported },
+                current: app.package_info().version.to_string(),
+                version: None,
+                downloaded: 0,
+                total: None,
+                error: None,
+                explicit: false,
+                dismissed: false,
+                auto: auto_enabled(app),
+                applies_on_quit: installs_unattended(app),
+            }),
+            pending: Mutex::new(None),
+            busy: AtomicBool::new(false),
+            last_check_failed: AtomicBool::new(false),
+        }
+    }
+
+    fn is_ready(&self) -> bool {
+        self.pending.lock().unwrap().as_ref().is_some_and(|p| p.bytes.is_some())
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -75,100 +147,15 @@ pub(crate) fn menu_label(language: &str) -> &'static str {
     }
 }
 
-fn text(language: &str) -> Text {
-    match lang_of(language) {
-        Lang::En => Text {
-            title: "Linetta Update",
-            install: "Update",
-            restart: "Install and Restart",
-            later: "Later",
-            close: "Close",
-            open_releases: "Open Release Page",
-            downloading: "Linetta — downloading update…",
-            lang: Lang::En,
-        },
-        Lang::Ja => Text {
-            title: "Linetta アップデート",
-            install: "アップデート",
-            restart: "インストールして再起動",
-            later: "あとで",
-            close: "閉じる",
-            open_releases: "リリースページを開く",
-            downloading: "Linetta — アップデートをダウンロード中…",
-            lang: Lang::Ja,
-        },
-        Lang::Ko => Text {
-            title: "Linetta 업데이트",
-            install: "업데이트",
-            restart: "설치하고 재시작",
-            later: "나중에",
-            close: "닫기",
-            open_releases: "릴리스 페이지 열기",
-            downloading: "Linetta — 업데이트 내려받는 중…",
-            lang: Lang::Ko,
-        },
-    }
-}
-
-impl Text {
-    fn up_to_date(&self, current: &str) -> String {
-        match self.lang {
-            Lang::En => format!("Linetta {current} is the latest version."),
-            Lang::Ja => format!("Linetta {current} は最新バージョンです。"),
-            Lang::Ko => format!("Linetta {current}은(는) 최신 버전입니다."),
-        }
-    }
-
-    fn available(&self, latest: &str, current: &str) -> String {
-        match self.lang {
-            Lang::En => format!(
-                "Linetta {latest} is available (you have {current}).\nDownload it now?"
-            ),
-            Lang::Ja => format!(
-                "Linetta {latest} が利用できます（現在 {current}）。\n今すぐダウンロードしますか？"
-            ),
-            Lang::Ko => format!(
-                "Linetta {latest}을(를) 사용할 수 있습니다(현재 {current}).\n지금 내려받을까요?"
-            ),
-        }
-    }
-
-    fn ready(&self, latest: &str) -> String {
-        match self.lang {
-            Lang::En => format!(
-                "Linetta {latest} is downloaded.\nInstall it and restart now?"
-            ),
-            Lang::Ja => format!(
-                "Linetta {latest} をダウンロードしました。\n今すぐインストールして再起動しますか？"
-            ),
-            Lang::Ko => format!(
-                "Linetta {latest}을(를) 내려받았습니다.\n지금 설치하고 재시작할까요?"
-            ),
-        }
-    }
-
-    fn failed(&self, error: &str) -> String {
-        match self.lang {
-            Lang::En => format!("Could not update Linetta.\n\n{error}"),
-            Lang::Ja => format!("Linetta をアップデートできませんでした。\n\n{error}"),
-            Lang::Ko => format!("Linetta를 업데이트하지 못했습니다.\n\n{error}"),
-        }
-    }
-
-    /// For builds that cannot replace themselves: a development build, or a
-    /// package the system's own package manager owns.
-    fn manual(&self, current: &str) -> String {
-        match self.lang {
-            Lang::En => format!(
-                "This build of Linetta ({current}) does not update itself.\nGet the latest version from the release page or your package manager."
-            ),
-            Lang::Ja => format!(
-                "このビルドの Linetta（{current}）は自動アップデートに対応していません。\nリリースページまたはパッケージマネージャーから最新版を入手してください。"
-            ),
-            Lang::Ko => format!(
-                "이 빌드의 Linetta({current})는 스스로 업데이트하지 않습니다.\n릴리스 페이지나 패키지 관리자에서 최신 버전을 받으세요."
-            ),
-        }
+fn tooltip(phase: Phase, language: &str) -> &'static str {
+    match (phase, lang_of(language)) {
+        (Phase::Downloading, Lang::En) => "Linetta — downloading update…",
+        (Phase::Downloading, Lang::Ja) => "Linetta — アップデートをダウンロード中…",
+        (Phase::Downloading, Lang::Ko) => "Linetta — 업데이트 내려받는 중…",
+        (Phase::Ready, Lang::En) => "Linetta — update ready",
+        (Phase::Ready, Lang::Ja) => "Linetta — アップデートの準備ができました",
+        (Phase::Ready, Lang::Ko) => "Linetta — 업데이트 준비됨",
+        _ => "Linetta",
     }
 }
 
@@ -178,10 +165,96 @@ fn self_updating() -> bool {
     !cfg!(debug_assertions) && tauri::utils::platform::bundle_type().is_some()
 }
 
+/// Whether this copy can be replaced without asking for a password. The rest
+/// (MSI, deb, rpm, an app folder owned by someone else) would interrupt the
+/// writer with a prompt, so those wait for the writer to ask.
+fn installs_unattended(app: &tauri::AppHandle) -> bool {
+    if !self_updating() {
+        return false;
+    }
+    match tauri::utils::platform::bundle_type() {
+        Some(BundleType::Nsis) => true,
+        #[cfg(target_os = "linux")]
+        Some(BundleType::AppImage) => app
+            .env()
+            .appimage
+            .is_some_and(|path| replaceable(std::path::Path::new(&path))),
+        #[cfg(target_os = "macos")]
+        Some(BundleType::App | BundleType::Dmg) => {
+            let _ = app;
+            // Linetta.app/Contents/MacOS/linetta-desktop
+            tauri::utils::platform::current_exe()
+                .ok()
+                .and_then(|exe| exe.ancestors().nth(3).map(replaceable))
+                .unwrap_or(false)
+        }
+        _ => {
+            let _ = app;
+            false
+        }
+    }
+}
+
+/// Moving a file or bundle needs write access to it and to its folder.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn replaceable(target: &std::path::Path) -> bool {
+    use std::os::unix::ffi::OsStrExt;
+    let writable = |path: &std::path::Path| {
+        std::ffi::CString::new(path.as_os_str().as_bytes())
+            // SAFETY: `path` is a valid NUL-terminated string that outlives the call.
+            .is_ok_and(|path| unsafe { libc::access(path.as_ptr(), libc::W_OK) } == 0)
+    };
+    writable(target) && target.parent().is_some_and(writable)
+}
+
 fn language(app: &tauri::AppHandle) -> String {
     app.try_state::<tray::TrayState>()
         .map(|s| s.prefs.lock().unwrap().language.clone())
         .unwrap_or_default()
+}
+
+fn auto_enabled(app: &tauri::AppHandle) -> bool {
+    app.try_state::<tray::TrayState>()
+        .map(|s| s.prefs.lock().unwrap().auto_update)
+        .unwrap_or(true)
+}
+
+fn edit_prefs(app: &tauri::AppHandle, edit: impl FnOnce(&mut tray::ShellPrefs)) {
+    let Some(state) = app.try_state::<tray::TrayState>() else { return };
+    let snapshot = {
+        let mut prefs = state.prefs.lock().unwrap();
+        edit(&mut prefs);
+        prefs.clone()
+    };
+    tray::save_prefs(app, &snapshot);
+}
+
+fn was_dismissed(app: &tauri::AppHandle, version: &str) -> bool {
+    app.try_state::<tray::TrayState>()
+        .is_some_and(|s| s.prefs.lock().unwrap().update_dismissed == version)
+}
+
+/// Change the status and tell the webview and the tray.
+fn publish(app: &tauri::AppHandle, edit: impl FnOnce(&mut UpdateStatus)) -> UpdateStatus {
+    let (before, status) = {
+        let state = app.state::<UpdaterState>();
+        let mut status = state.status.lock().unwrap();
+        let before = status.phase;
+        edit(&mut status);
+        (before, status.clone())
+    };
+    if before != status.phase {
+        if let Some(state) = app.try_state::<tray::TrayState>() {
+            let text = tooltip(status.phase, &language(app));
+            if let Some(tray) = state.tray.lock().unwrap().as_ref() {
+                let _ = tray.set_tooltip(Some(text));
+            }
+        }
+    }
+    if let Err(e) = app.emit(STATUS_EVENT, &status) {
+        eprintln!("[linetta] could not send the update status: {e}");
+    }
+    status
 }
 
 /// Add "Check for Updates…" under About in the macOS app menu.
@@ -217,186 +290,318 @@ pub(crate) fn relabel(app: &tauri::AppHandle, language: &str) {
     }
 }
 
-/// Check once shortly after launch. A newer release is offered, never
-/// installed unasked.
-pub(crate) fn schedule_startup_check(app: &tauri::AppHandle) {
+/// Look for a release after launch and then every few hours.
+pub(crate) fn schedule_checks(app: &tauri::AppHandle) {
     if !self_updating() {
         return;
     }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(FIRST_CHECK_AFTER).await;
-        check(&app, false);
+        let mut last: Option<SystemTime> = None;
+        loop {
+            let failed = app.state::<UpdaterState>().last_check_failed.load(Ordering::SeqCst);
+            if check_due(last, SystemTime::now(), failed) {
+                last = Some(SystemTime::now());
+                check(&app, false);
+            }
+            tokio::time::sleep(CLOCK_TICK).await;
+        }
     });
 }
 
-/// `explicit` is the menu entry: it reports "up to date" and errors in a
-/// dialog. The startup check stays silent unless there is a release to offer.
-pub(crate) fn check(app: &tauri::AppHandle, explicit: bool) {
-    if BUSY.swap(true, Ordering::SeqCst) {
-        return;
+fn check_due(last: Option<SystemTime>, now: SystemTime, failed: bool) -> bool {
+    let wait = if failed { RETRY_AFTER_FAILURE } else { CHECK_EVERY };
+    match last.map(|last| now.duration_since(last)) {
+        Some(Ok(elapsed)) => elapsed >= wait,
+        // Never checked, or the clock was set back.
+        None | Some(Err(_)) => true,
     }
+}
+
+/// `explicit` is the writer asking: it reports "up to date" and errors. The
+/// scheduled check stays silent unless there is a release.
+pub(crate) fn check(app: &tauri::AppHandle, explicit: bool) {
+    let state = app.state::<UpdaterState>();
     if explicit {
         tray::show_main_window(app);
+        // Also what a check already running, or a release already downloaded,
+        // needs: its notice comes back and its outcome is reported.
+        publish(app, |s| {
+            s.explicit = true;
+            s.dismissed = false;
+        });
+        if !self_updating() || state.is_ready() {
+            return;
+        }
+    }
+    if state.busy.swap(true, Ordering::SeqCst) {
+        return;
     }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        run(&app, explicit).await;
-        BUSY.store(false, Ordering::SeqCst);
+        let result = run_check(&app).await;
+        finish(&app, result);
     });
 }
 
-async fn run(app: &tauri::AppHandle, explicit: bool) {
-    let t = text(&language(app));
-    let current = app.package_info().version.to_string();
-
-    if !self_updating() {
-        if explicit && ask(app, &t, t.manual(&current), t.open_releases, t.close).await {
-            open_releases(app);
+/// Release the busy flag and settle a failure. A scheduled check fails
+/// quietly and is retried; a release that was already downloaded stays ready.
+fn finish(app: &tauri::AppHandle, result: tauri_plugin_updater::Result<()>) {
+    let state = app.state::<UpdaterState>();
+    state.last_check_failed.store(result.is_err(), Ordering::SeqCst);
+    if let Err(e) = result {
+        eprintln!("[linetta] update failed: {e}");
+        if !state.is_ready() {
+            publish(app, |s| {
+                if s.phase == Phase::Installing {
+                    return;
+                }
+                s.phase = if s.explicit { Phase::Failed } else { Phase::Idle };
+                s.error = Some(e.to_string());
+            });
         }
-        return;
     }
+    state.busy.store(false, Ordering::SeqCst);
+}
 
-    let checked = match app.updater() {
-        Ok(updater) => updater.check().await,
-        Err(e) => Err(e),
-    };
-    let update = match checked {
-        Ok(Some(update)) => update,
-        Ok(None) => {
-            if explicit {
-                inform(app, &t, t.up_to_date(&current)).await;
-            }
-            return;
-        }
-        Err(e) => {
-            eprintln!("[linetta] update check failed: {e}");
-            if explicit {
-                offer_release_page(app, &t, &e.to_string()).await;
-            }
-            return;
-        }
-    };
-
-    if !explicit && !should_announce(app, &update.version) {
-        return;
+async fn run_check(app: &tauri::AppHandle) -> tauri_plugin_updater::Result<()> {
+    let state = app.state::<UpdaterState>();
+    if !state.is_ready() {
+        publish(app, |s| {
+            s.phase = Phase::Checking;
+            s.error = None;
+        });
     }
-    if !ask(app, &t, t.available(&update.version, &current), t.install, t.later).await {
-        return;
-    }
-
-    set_tooltip(app, t.downloading);
-    let downloaded = update.download(|_, _| {}, || {}).await;
-    set_tooltip(app, "Linetta");
-    let bytes = match downloaded {
-        Ok(bytes) => bytes,
-        Err(e) => {
-            eprintln!("[linetta] update download failed: {e}");
-            offer_release_page(app, &t, &e.to_string()).await;
-            return;
+    let found = app
+        .updater_builder()
+        .configure_client(|c| {
+            c.connect_timeout(NETWORK_SILENCE).read_timeout(NETWORK_SILENCE)
+        })
+        .build()?
+        .check()
+        .await?;
+    let Some(update) = found else {
+        if !state.is_ready() {
+            publish(app, |s| {
+                s.phase = if s.explicit { Phase::UpToDate } else { Phase::Idle };
+                s.version = None;
+            });
         }
+        return Ok(());
     };
 
-    // Asked again, after the download: installing ends this process, and the
-    // writer may have kept typing while it ran.
-    if !ask(app, &t, t.ready(&update.version), t.restart, t.later).await {
+    let version = update.version.clone();
+    let downloaded = state
+        .pending
+        .lock()
+        .unwrap()
+        .as_ref()
+        .is_some_and(|p| p.bytes.is_some() && p.update.version == version);
+    if downloaded {
+        return Ok(());
+    }
+    if auto_enabled(app) && installs_unattended(app) {
+        return download(app, update).await;
+    }
+    if state.is_ready() {
+        // The writer downloaded a release and a newer one came out. Keep the
+        // one in hand; the newer one is offered after the restart.
+        return Ok(());
+    }
+    *state.pending.lock().unwrap() = Some(Pending { update, bytes: None });
+    let seen = was_dismissed(app, &version);
+    publish(app, |s| {
+        s.phase = Phase::Available;
+        s.version = Some(version);
+        s.dismissed = seen && !s.explicit;
+    });
+    Ok(())
+}
+
+async fn download(app: &tauri::AppHandle, update: Update) -> tauri_plugin_updater::Result<()> {
+    let state = app.state::<UpdaterState>();
+    let version = update.version.clone();
+    let seen = was_dismissed(app, &version);
+    // A newer release replacing one that is already waiting: that one stays
+    // on offer until this one is whole.
+    let quiet = state.is_ready();
+    if !quiet {
+        publish(app, |s| {
+            s.phase = Phase::Downloading;
+            s.version = Some(version.clone());
+            s.downloaded = 0;
+            s.total = None;
+            s.error = None;
+            s.dismissed = seen && !s.explicit;
+        });
+    }
+    let mut downloaded = 0u64;
+    let mut shown = 0u64;
+    let bytes = update
+        .download(
+            |chunk, total| {
+                downloaded += chunk as u64;
+                let step = progress_step(downloaded, total);
+                if !quiet && step != shown {
+                    shown = step;
+                    publish(app, |s| {
+                        s.downloaded = downloaded;
+                        s.total = total;
+                    });
+                }
+            },
+            || {},
+        )
+        .await?;
+    {
+        let mut pending = state.pending.lock().unwrap();
+        if quiet && pending.is_none() {
+            // The older one is being installed right now.
+            return Ok(());
+        }
+        *pending = Some(Pending { update, bytes: Some(bytes) });
+    }
+    publish(app, |s| {
+        s.phase = Phase::Ready;
+        s.version = Some(version);
+        s.dismissed = seen && !s.explicit;
+    });
+    Ok(())
+}
+
+/// The status is sent once per percent, or per megabyte when the server does
+/// not say how much is coming, rather than for every network chunk.
+fn progress_step(downloaded: u64, total: Option<u64>) -> u64 {
+    match total {
+        Some(total) if total > 0 => downloaded.saturating_mul(100) / total,
+        _ => downloaded / (1024 * 1024),
+    }
+}
+
+/// Put a downloaded release in place as the app quits, so the next launch is
+/// the new version and the writer never waits for it.
+pub(crate) fn apply_on_quit(app: &tauri::AppHandle) {
+    let Some(state) = app.try_state::<UpdaterState>() else { return };
+    if !auto_enabled(app) || !installs_unattended(app) {
         return;
     }
-    let installed =
-        tauri::async_runtime::spawn_blocking(move || update.install(bytes)).await;
-    match installed {
+    let Some(Pending { update, bytes: Some(bytes) }) = state.pending.lock().unwrap().take() else {
+        return;
+    };
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.hide();
+    }
+    // Windows runs the installer after this process and must not reopen an
+    // app the writer has just closed.
+    if let Err(e) = update.restart_after_install(false).install(bytes) {
+        eprintln!("[linetta] update on quit failed: {e}");
+    }
+}
+
+#[tauri::command]
+pub(crate) fn update_status(app: tauri::AppHandle) -> UpdateStatus {
+    app.state::<UpdaterState>().status.lock().unwrap().clone()
+}
+
+#[tauri::command]
+pub(crate) fn update_check(app: tauri::AppHandle) {
+    check(&app, true);
+}
+
+/// Download the release `Phase::Available` offers.
+#[tauri::command]
+pub(crate) fn update_download(app: tauri::AppHandle) {
+    let state = app.state::<UpdaterState>();
+    if state.is_ready() || state.busy.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let Some(pending) = state.pending.lock().unwrap().take() else {
+        state.busy.store(false, Ordering::SeqCst);
+        return;
+    };
+    publish(&app, |s| s.explicit = true);
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let result = download(&app, pending.update).await;
+        finish(&app, result);
+    });
+}
+
+/// Install the downloaded release and start it. The webview saves the open
+/// scene before calling this, because the process ends here.
+#[tauri::command]
+pub(crate) async fn update_restart(app: tauri::AppHandle) -> Result<(), String> {
+    let taken = {
+        let state = app.state::<UpdaterState>();
+        let mut pending = state.pending.lock().unwrap();
+        if pending.as_ref().is_some_and(|p| p.bytes.is_some()) {
+            pending.take()
+        } else {
+            None
+        }
+    };
+    let Some(Pending { update, bytes: Some(bytes) }) = taken else {
+        return Err("no update is ready".to_string());
+    };
+    publish(&app, |s| s.phase = Phase::Installing);
+    // A copy started hidden at login restarts with the same arguments, and
+    // the writer who pressed the button expects the window back.
+    edit_prefs(&app, |p| p.reopen_window = true);
+    let installed = tauri::async_runtime::spawn_blocking(move || {
+        update.install(&bytes).map_err(|e| (e.to_string(), Pending { update, bytes: Some(bytes) }))
+    })
+    .await;
+    let error = match installed {
         Ok(Ok(())) => app.restart(),
-        Ok(Err(e)) => {
-            eprintln!("[linetta] update install failed: {e}");
-            offer_release_page(app, &t, &e.to_string()).await;
+        Ok(Err((error, pending))) => {
+            // Still downloaded: the writer can press the button again.
+            *app.state::<UpdaterState>().pending.lock().unwrap() = Some(pending);
+            error
         }
-        Err(e) => eprintln!("[linetta] update install task failed: {e}"),
-    }
-}
-
-/// The startup check offers each release once, and only over a visible
-/// window: a tray resident started at login should not open a dialog.
-fn should_announce(app: &tauri::AppHandle, version: &str) -> bool {
-    let visible = app
-        .get_webview_window("main")
-        .and_then(|w| w.is_visible().ok())
-        .unwrap_or(false);
-    if !visible {
-        return false;
-    }
-    let Some(state) = app.try_state::<tray::TrayState>() else {
-        return true;
+        Err(e) => e.to_string(),
     };
-    let snapshot = {
-        let mut prefs = state.prefs.lock().unwrap();
-        if prefs.update_announced == version {
-            return false;
-        }
-        prefs.update_announced = version.to_string();
-        prefs.clone()
-    };
-    tray::save_prefs(app, &snapshot);
-    true
+    eprintln!("[linetta] update install failed: {error}");
+    edit_prefs(&app, |p| p.reopen_window = false);
+    publish(&app, |s| {
+        s.phase = Phase::Failed;
+        s.explicit = true;
+        s.error = Some(error.clone());
+    });
+    Err(error)
 }
 
-fn set_tooltip(app: &tauri::AppHandle, tooltip: &str) {
-    if let Some(state) = app.try_state::<tray::TrayState>() {
-        if let Some(tray) = state.tray.lock().unwrap().as_ref() {
-            let _ = tray.set_tooltip(Some(tooltip));
+#[tauri::command]
+pub(crate) fn update_dismiss(app: tauri::AppHandle) -> UpdateStatus {
+    let status = publish(&app, |s| {
+        s.dismissed = true;
+        s.explicit = false;
+        if matches!(s.phase, Phase::UpToDate | Phase::Failed) {
+            s.phase = Phase::Idle;
         }
+    });
+    if let (Phase::Available | Phase::Ready, Some(version)) = (status.phase, &status.version) {
+        edit_prefs(&app, |p| p.update_dismissed = version.clone());
     }
+    status
 }
 
-fn open_releases(app: &tauri::AppHandle) {
+#[tauri::command]
+pub(crate) fn update_set_auto(app: tauri::AppHandle, enabled: bool) -> UpdateStatus {
+    edit_prefs(&app, |p| p.auto_update = enabled);
+    let status = publish(&app, |s| s.auto = enabled);
+    if enabled && self_updating() {
+        check(&app, false);
+    }
+    status
+}
+
+#[tauri::command]
+pub(crate) fn update_open_release_page(app: tauri::AppHandle) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
-    if let Err(e) = app.opener().open_url(RELEASES_URL, None::<&str>) {
-        eprintln!("[linetta] could not open the release page: {e}");
-    }
-}
-
-async fn offer_release_page(app: &tauri::AppHandle, t: &Text, error: &str) {
-    if ask(app, t, t.failed(error), t.open_releases, t.close).await {
-        open_releases(app);
-    }
-}
-
-async fn ask(app: &tauri::AppHandle, t: &Text, message: String, ok: &str, cancel: &str) -> bool {
-    let (tx, rx) = tokio::sync::oneshot::channel();
-    dialog(app, t, message)
-        .buttons(MessageDialogButtons::OkCancelCustom(
-            ok.to_string(),
-            cancel.to_string(),
-        ))
-        .show(move |yes| {
-            let _ = tx.send(yes);
-        });
-    rx.await.unwrap_or(false)
-}
-
-async fn inform(app: &tauri::AppHandle, t: &Text, message: String) {
-    let (tx, rx) = tokio::sync::oneshot::channel();
-    dialog(app, t, message)
-        .buttons(MessageDialogButtons::Ok)
-        .show(move |_| {
-            let _ = tx.send(());
-        });
-    let _ = rx.await;
-}
-
-fn dialog(
-    app: &tauri::AppHandle,
-    t: &Text,
-    message: String,
-) -> tauri_plugin_dialog::MessageDialogBuilder<tauri::Wry> {
-    let builder = app
-        .dialog()
-        .message(message)
-        .title(t.title)
-        .kind(MessageDialogKind::Info);
-    match app.get_webview_window("main") {
-        Some(window) if window.is_visible().unwrap_or(false) => builder.parent(&window),
-        _ => builder,
-    }
+    app.opener()
+        .open_url(RELEASES_URL, None::<&str>)
+        .map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
@@ -412,18 +617,34 @@ mod tests {
     }
 
     #[test]
-    fn messages_name_both_versions() {
-        for language in ["ko", "en", "ja"] {
-            let t = text(language);
-            let message = t.available("1.5.0", "1.4.0");
-            assert!(message.contains("1.5.0") && message.contains("1.4.0"));
-            assert!(t.ready("1.5.0").contains("1.5.0"));
-            assert!(t.up_to_date("1.4.0").contains("1.4.0"));
-        }
+    fn a_debug_build_does_not_update_itself() {
+        assert!(!self_updating());
     }
 
     #[test]
-    fn a_debug_build_does_not_update_itself() {
-        assert!(!self_updating());
+    fn checks_every_few_hours_and_sooner_after_a_failure() {
+        let start = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000);
+        let after = |minutes: u64| start + Duration::from_secs(minutes * 60);
+        assert!(check_due(None, start, false));
+        assert!(!check_due(Some(start), after(239), false));
+        assert!(check_due(Some(start), after(240), false));
+        assert!(!check_due(Some(start), after(29), true));
+        assert!(check_due(Some(start), after(30), true));
+        assert!(check_due(Some(after(60)), start, false), "the clock was set back");
+    }
+
+    #[test]
+    fn progress_moves_by_percent_or_by_megabyte() {
+        assert_eq!(progress_step(0, Some(200)), 0);
+        assert_eq!(progress_step(99, Some(200)), 49);
+        assert_eq!(progress_step(200, Some(200)), 100);
+        assert_eq!(progress_step(3 * 1024 * 1024 + 5, None), 3);
+        assert_eq!(progress_step(5, Some(0)), 0);
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[test]
+    fn a_missing_target_is_not_replaceable() {
+        assert!(!replaceable(std::path::Path::new("/nonexistent/Linetta.app")));
     }
 }

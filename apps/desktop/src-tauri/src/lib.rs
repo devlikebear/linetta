@@ -318,18 +318,19 @@ pub fn run() {
                 }
                 // Autostart launches with --hidden: the app becomes a tray
                 // resident until the writer asks for the window.
-                if std::env::args().any(|a| a == "--hidden") {
+                let reopen = tray::take_reopen_window(&handle);
+                if !reopen && std::env::args().any(|a| a == "--hidden") {
                     tray::hide_to_tray(&handle);
                 }
             }
             #[cfg(all(desktop, not(feature = "mas")))]
             {
-                handle.manage(updater::UpdaterState::default());
+                handle.manage(updater::UpdaterState::new(&handle));
                 #[cfg(target_os = "macos")]
                 if let Err(e) = updater::setup_app_menu(&handle) {
                     eprintln!("[linetta] update menu setup failed: {e}");
                 }
-                updater::schedule_startup_check(&handle);
+                updater::schedule_checks(&handle);
             }
             let recovery_home = resolve_recovery_home(&handle).ok();
             let state = match mobile_engine_home(&handle)
@@ -383,10 +384,30 @@ pub fn run() {
             #[cfg(desktop)]
             tray::background_prefs_get,
             #[cfg(desktop)]
-            tray::background_prefs_set
+            tray::background_prefs_set,
+            #[cfg(all(desktop, not(feature = "mas")))]
+            updater::update_status,
+            #[cfg(all(desktop, not(feature = "mas")))]
+            updater::update_check,
+            #[cfg(all(desktop, not(feature = "mas")))]
+            updater::update_download,
+            #[cfg(all(desktop, not(feature = "mas")))]
+            updater::update_restart,
+            #[cfg(all(desktop, not(feature = "mas")))]
+            updater::update_dismiss,
+            #[cfg(all(desktop, not(feature = "mas")))]
+            updater::update_set_auto,
+            #[cfg(all(desktop, not(feature = "mas")))]
+            updater::update_open_release_page
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while running tauri application")
+        .run(|_app, _event| {
+            #[cfg(all(desktop, not(feature = "mas")))]
+            if let tauri::RunEvent::Exit = _event {
+                updater::apply_on_quit(_app);
+            }
+        });
 }
 
 pub(crate) struct EngineState {
