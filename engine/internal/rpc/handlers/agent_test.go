@@ -4,20 +4,22 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/devlikebear/linetta/engine/internal/rpc"
 )
 
 type fakeAgent struct {
-	runID      string
-	runErr     error
-	sawProject string
-	sawPrompt  string
-	sawNode    string
-	sawSel     string
-	sawImages  []AgentImage
-	sawAsk     bool
+	conversationCalls []string
+	runID             string
+	runErr            error
+	sawProject        string
+	sawPrompt         string
+	sawNode           string
+	sawSel            string
+	sawImages         []AgentImage
+	sawAsk            bool
 
 	cancelErr error
 	cancelled string
@@ -92,6 +94,20 @@ func (f *fakeAgent) StartFresh(_ context.Context, projectID string) error {
 	return f.freshErr
 }
 
+func (f *fakeAgent) Conversations(_ context.Context, projectID string) (json.RawMessage, error) {
+	return json.RawMessage(`[{"id":"","project":"` + projectID + `"}]`), nil
+}
+
+func (f *fakeAgent) OpenConversation(_ context.Context, projectID, id string) error {
+	f.conversationCalls = append(f.conversationCalls, "open "+projectID+"/"+id)
+	return nil
+}
+
+func (f *fakeAgent) DeleteConversation(_ context.Context, projectID, id string) error {
+	f.conversationCalls = append(f.conversationCalls, "delete "+projectID+"/"+id)
+	return nil
+}
+
 func (f *fakeAgent) Clear(_ context.Context, projectID string) error {
 	f.cleared = projectID
 	return f.clearErr
@@ -99,6 +115,23 @@ func (f *fakeAgent) Clear(_ context.Context, projectID string) error {
 func (f *fakeAgent) Undo(_ context.Context, batchID, snapshotID string) error {
 	f.undone, f.undoneSnap = batchID, snapshotID
 	return f.undoErr
+}
+
+// "" is a real conversation, a work's first, so a call that leaves the id out
+// must be refused rather than read as that one.
+func TestAgentConversation_needsAnIDButTakesTheEmptyOne(t *testing.T) {
+	f := &fakeAgent{}
+	for _, h := range []rpc.Handler{AgentOpenConversation(f), AgentDeleteConversation(f)} {
+		if _, err := h(context.Background(), json.RawMessage(`{"project_id":"p1"}`)); err == nil {
+			t.Fatal("a missing conversation_id was accepted")
+		}
+		if _, err := h(context.Background(), json.RawMessage(`{"project_id":"p1","conversation_id":""}`)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := strings.Join(f.conversationCalls, ", "); got != "open p1/, delete p1/" {
+		t.Fatalf("calls = %s", got)
+	}
 }
 
 func TestAgentRun_decodesAttachedImages(t *testing.T) {

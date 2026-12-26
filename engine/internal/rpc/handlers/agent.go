@@ -28,9 +28,14 @@ type AgentController interface {
 	// mounts mid-turn needs to pick it back up.
 	Status(ctx context.Context, projectID string) (json.RawMessage, error)
 	Clear(ctx context.Context, projectID string) error
-	// StartFresh begins the agent's conversation anew from here. Nothing is
-	// deleted: the panel and the history search keep what came before.
+	// StartFresh opens a new, empty conversation. Nothing is deleted: the one
+	// being left stays in the list.
 	StartFresh(ctx context.Context, projectID string) error
+	// Conversations lists the work's conversations, the most recently used
+	// first.
+	Conversations(ctx context.Context, projectID string) (json.RawMessage, error)
+	OpenConversation(ctx context.Context, projectID, conversationID string) error
+	DeleteConversation(ctx context.Context, projectID, conversationID string) error
 	// StartSampleCheck compares scenes in the background, with no conversation.
 	// What it finds lands in the continuity record.
 	StartSampleCheck(ctx context.Context, projectID, request string, maxCalls int) error
@@ -201,7 +206,7 @@ type agentClearParams struct {
 	ProjectID string `json:"project_id"`
 }
 
-// AgentClear returns a handler for agent.clear. It drops the conversation;
+// AgentClear returns a handler for agent.clear. It drops every conversation;
 // the activity log is a separate record and stays.
 func AgentClear(ctrl AgentController) rpc.Handler {
 	return func(ctx context.Context, params json.RawMessage) (json.RawMessage, error) {
@@ -224,6 +229,54 @@ func AgentStartFresh(ctrl AgentController) rpc.Handler {
 			_ = json.Unmarshal(params, &p)
 		}
 		if err := ctrl.StartFresh(ctx, p.ProjectID); err != nil {
+			return nil, rpc.MethodErrorFrom(err)
+		}
+		return json.RawMessage(`{"ok":true}`), nil
+	}
+}
+
+// AgentConversations returns a handler for agent.conversations.
+func AgentConversations(ctrl AgentController) rpc.Handler {
+	return func(ctx context.Context, params json.RawMessage) (json.RawMessage, error) {
+		var p agentClearParams
+		if len(params) > 0 {
+			_ = json.Unmarshal(params, &p)
+		}
+		out, err := ctrl.Conversations(ctx, p.ProjectID)
+		if err != nil {
+			return nil, rpc.MethodErrorFrom(err)
+		}
+		return out, nil
+	}
+}
+
+type agentConversationParams struct {
+	ProjectID string `json:"project_id"`
+	// A pointer because "" names a work's first conversation: leaving the id
+	// out must not open or delete that one.
+	ConversationID *string `json:"conversation_id"`
+}
+
+// AgentOpenConversation returns a handler for agent.open_conversation.
+func AgentOpenConversation(ctrl AgentController) rpc.Handler {
+	return onConversation("agent.open_conversation", ctrl.OpenConversation)
+}
+
+// AgentDeleteConversation returns a handler for agent.delete_conversation.
+func AgentDeleteConversation(ctrl AgentController) rpc.Handler {
+	return onConversation("agent.delete_conversation", ctrl.DeleteConversation)
+}
+
+func onConversation(method string, do func(ctx context.Context, projectID, conversationID string) error) rpc.Handler {
+	return func(ctx context.Context, params json.RawMessage) (json.RawMessage, error) {
+		var p agentConversationParams
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, &rpc.MethodError{Code: rpc.CodeInvalidParams, Message: method + ": " + err.Error()}
+		}
+		if p.ConversationID == nil {
+			return nil, &rpc.MethodError{Code: rpc.CodeInvalidParams, Message: "conversation_id is required"}
+		}
+		if err := do(ctx, p.ProjectID, *p.ConversationID); err != nil {
 			return nil, rpc.MethodErrorFrom(err)
 		}
 		return json.RawMessage(`{"ok":true}`), nil

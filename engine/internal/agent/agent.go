@@ -235,12 +235,11 @@ func New(d Deps) *Service {
 // one did. Nothing has moved on the
 // first turn after a restart: the window it would be measured against is gone,
 // and agent.history already drew the boundary when the panel opened.
-func (s *Service) replayHistory(ctx context.Context, projectID string, msgs []companion.HistoryMessage, budget int) (replay []llm.ChatMessage, start string, cut, moved bool) {
-	visible := s.tr.afterMark(ctx, projectID, msgs)
+func (s *Service) replayHistory(projectID string, msgs []companion.HistoryMessage, budget int) (replay []llm.ChatMessage, start string, cut, moved bool) {
 	s.historyMu.Lock()
 	defer s.historyMu.Unlock()
 	previous := s.historyStarts[projectID]
-	replay, start = priorMessages(visible, previous, budget)
+	replay, start = priorMessages(msgs, previous, budget)
 	s.historyStarts[projectID] = start
 	cut = historyCut(msgs, start)
 	return replay, start, cut, cut && previous != "" && start != previous
@@ -270,10 +269,9 @@ func (s *Service) ReplayStart(ctx context.Context, projectID string) (string, er
 	if err != nil {
 		return "", err
 	}
-	visible := s.tr.afterMark(ctx, projectID, msgs)
 	s.historyMu.Lock()
 	defer s.historyMu.Unlock()
-	_, start := priorMessages(visible, s.historyStarts[projectID], budget)
+	_, start := priorMessages(msgs, s.historyStarts[projectID], budget)
 	if !historyCut(msgs, start) {
 		return "", nil
 	}
@@ -390,7 +388,7 @@ func (s *Service) language() string {
 	return "en"
 }
 
-// History returns the panel's conversation for a work.
+// History returns the work's open conversation.
 func (s *Service) History(ctx context.Context, projectID string, limit int) ([]companion.HistoryMessage, error) {
 	return s.tr.load(ctx, projectID, limit)
 }
@@ -400,30 +398,102 @@ func (s *Service) Status(projectID string) RunStatus {
 	return s.runs.status(strings.TrimSpace(projectID))
 }
 
-// Clear drops the conversation. The activity log survives on purpose.
+// Clear drops every conversation of the work. The activity log survives on purpose.
 func (s *Service) Clear(ctx context.Context, projectID string) error {
 	return s.tr.clear(ctx, projectID)
 }
 
-// ErrTurnRunning is why a conversation cannot start over mid-turn.
-var ErrTurnRunning = errors.New("agent: wait for the turn to finish before starting a new conversation")
+// ErrTurnRunning is why a conversation cannot be left or deleted mid-turn.
+var ErrTurnRunning = errors.New("agent: wait for the turn to finish first")
 
-// StartFresh begins the conversation anew from here. The writer chooses when:
-// the replay budget stays what it is, nothing is deleted, and the search tools
-// still reach what came before. The mark is in the database because a replay
-// window is only in memory and would not outlive a restart.
+// ErrNoConversation means the work has no conversation with that id.
+var ErrNoConversation = errors.New("agent: no such conversation in this work")
+
+// StartFresh opens a new, empty conversation. Nothing is deleted: the one being
+// left stays in the list, and the search tools still reach it.
 func (s *Service) StartFresh(ctx context.Context, projectID string) error {
+	return s.changeConversation(projectID, func(projectID string) error {
+		return s.tr.startFresh(ctx, projectID)
+	})
+}
+
+// OpenConversation goes back to an earlier conversation. The next turn replays
+// that one and adds to it.
+func (s *Service) OpenConversation(ctx context.Context, projectID, id string) error {
+	return s.changeConversation(projectID, func(projectID string) error {
+		if err := s.mustHave(ctx, projectID, id); err != nil {
+			return err
+		}
+		return s.tr.repo.SetOpenConversation(ctx, projectID, id, s.tr.now())
+	})
+}
+
+// DeleteConversation deletes one conversation for good.
+func (s *Service) DeleteConversation(ctx context.Context, projectID, id string) error {
+	return s.changeConversation(projectID, func(projectID string) error {
+		if err := s.mustHave(ctx, projectID, id); err != nil {
+			return err
+		}
+		return s.tr.deleteConversation(ctx, projectID, id)
+	})
+}
+
+func (s *Service) mustHave(ctx context.Context, projectID, id string) error {
+	found, err := s.tr.repo.HasConversation(ctx, projectID, id)
+	if err == nil && !found {
+		return ErrNoConversation
+	}
+	return err
+}
+
+// changeConversation runs change unless a turn is writing to the work's
+// conversation, and forgets where that conversation's replay began.
+func (s *Service) changeConversation(projectID string, change func(projectID string) error) error {
 	projectID = strings.TrimSpace(projectID)
 	if s.runs.status(projectID).Running {
 		return ErrTurnRunning
 	}
-	if err := s.tr.startFresh(ctx, projectID); err != nil {
+	if err := change(projectID); err != nil {
 		return err
 	}
 	s.historyMu.Lock()
 	delete(s.historyStarts, projectID)
 	s.historyMu.Unlock()
 	return nil
+}
+
+// ConversationSummary is one conversation in the panel's list.
+type ConversationSummary struct {
+	ID string `json:"id"`
+	// Title is how the writer's first message begins, Excerpt how the first
+	// reply does.
+	Title     string `json:"title"`
+	Excerpt   string `json:"excerpt,omitempty"`
+	StartedAt int64  `json:"started_at"`
+	UpdatedAt int64  `json:"updated_at"`
+	// Open marks the one the panel is showing.
+	Open bool `json:"open,omitempty"`
+}
+
+// Conversations lists the work's conversations, the most recently used first.
+func (s *Service) Conversations(ctx context.Context, projectID string) ([]ConversationSummary, error) {
+	projectID = strings.TrimSpace(projectID)
+	open, err := s.tr.repo.OpenConversation(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	list, err := s.tr.repo.Conversations(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ConversationSummary, 0, len(list))
+	for _, c := range list {
+		out = append(out, ConversationSummary{
+			ID: c.ID, Title: listLine(writersWords(c.FirstPrompt)), Excerpt: listLine(c.FirstReply),
+			StartedAt: c.StartedAt, UpdatedAt: c.UpdatedAt, Open: c.ID == open,
+		})
+	}
+	return out, nil
 }
 
 // Undo reverts what the agent last did — a structural batch (batchID) or a

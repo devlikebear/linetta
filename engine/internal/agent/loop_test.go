@@ -124,6 +124,16 @@ func (r *recorder) methods() []string {
 	return out
 }
 
+func (r *recorder) count(method string) int {
+	n := 0
+	for _, m := range r.methods() {
+		if m == method {
+			n++
+		}
+	}
+	return n
+}
+
 func (r *recorder) has(method string) bool {
 	for _, m := range r.methods() {
 		if m == method {

@@ -5,6 +5,16 @@
 - Added: a copy button under each of your messages and each reply in the agent
   panel. A reply is copied as the markdown the agent wrote, so its headings and
   lists survive when you paste it to another agent.
+- Added: a list of your conversations with the agent. "History" in the agent
+  panel shows each one's first message, date and first reply. Open one to read
+  it and go on from there, or delete it. Conversations from before this version
+  are kept together as one, because only the last place you started over was
+  recorded.
+- Changed: "New conversation" now opens an empty log. The one you were in moves
+  to the list; before, it stayed on screen above a line.
+- Fixed: a long conversation showed only its newest 100 entries, tool calls
+  included, when the panel was reopened. It now shows 300, with a button for
+  earlier ones.
 
 ## v1.34.1 - 2026-12-26
 
