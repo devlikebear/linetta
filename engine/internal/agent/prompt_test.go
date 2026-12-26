@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"sync/atomic"
@@ -1074,81 +1075,175 @@ func TestLoadRowsFor_neverFallsBelowTheFloor(t *testing.T) {
 	}
 }
 
-// Starting over is the writer's choice and deletes nothing: the next turn
-// replays only what follows, the window survives a restart because the mark is
-// stored, and the note about reaching older messages still goes to the model.
-func TestStartFresh_replaysOnlyWhatFollows(t *testing.T) {
+// A new conversation starts empty and the one before it stays whole: the next
+// turn replays only the new one, on this run of the app and the next, and
+// reopening the earlier one replays that and adds to it.
+func TestConversations_startFreshReopenAndContinue(t *testing.T) {
 	svc, ctx := newHistoryService(t)
-	appendTurns(t, svc, ctx, "p1", "이전 대화", 3)
+	appendTurns(t, svc, ctx, "p1", "첫 대화", 3)
 	if err := svc.StartFresh(ctx, "p1"); err != nil {
 		t.Fatal(err)
 	}
-	appendTurns(t, svc, ctx, "p1", "새 대화", 1)
+	if got := historyTexts(t, svc, ctx, "p1"); len(got) != 0 {
+		t.Fatalf("a new conversation shows %v", got)
+	}
+	appendTurns(t, svc, ctx, "p1", "둘째 대화", 1)
 
-	msgs, err := svc.tr.load(ctx, "p1", 100)
+	svc = New(svc.deps)
+	got := historyTexts(t, svc, ctx, "p1")
+	if len(got) != 2 || strings.Contains(strings.Join(got, ""), "첫 대화") {
+		t.Fatalf("after a restart the open conversation is %v", got)
+	}
+
+	list, err := svc.Conversations(ctx, "p1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(msgs) != 8 {
-		t.Fatalf("nothing may be deleted: %d rows", len(msgs))
+	if len(list) != 2 || !list[0].Open || list[1].Open || !strings.HasPrefix(list[1].Title, "첫 대화") {
+		t.Fatalf("list = %+v", list)
 	}
-	replay, start, cut, _ := svc.replayHistory(ctx, "p1", msgs, 100000)
-	if len(replay) != 2 || !cut {
-		t.Fatalf("replay %d rows, cut %v", len(replay), cut)
+
+	if err := svc.OpenConversation(ctx, "p1", list[1].ID); err != nil {
+		t.Fatal(err)
 	}
-	for _, m := range replay {
-		if strings.Contains(m.Content, "이전 대화") {
-			t.Fatalf("replayed %q", m.Content)
+	appendTurns(t, svc, ctx, "p1", "첫 대화 이어서", 1)
+	got = historyTexts(t, svc, ctx, "p1")
+	if len(got) != 8 || strings.Contains(strings.Join(got, ""), "둘째 대화") {
+		t.Fatalf("the continued conversation is %v", got)
+	}
+	if list, _ = svc.Conversations(ctx, "p1"); len(list) != 2 || !list[0].Open || !strings.HasPrefix(list[0].Title, "첫 대화") {
+		t.Fatalf("the continued one should lead: %+v", list)
+	}
+	if err := svc.OpenConversation(ctx, "p1", "nope"); !errors.Is(err, ErrNoConversation) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+// A new conversation has nothing cut out of it, so the prompt has to say that
+// other conversations are there to search.
+func TestRun_aNewConversationSaysThereAreOthers(t *testing.T) {
+	c := &scriptedClient{responses: []llm.ChatResponse{textReply("네"), textReply("네")}}
+	rec := &recorder{}
+	svc, ctx := newService(t, c, rec), context.Background()
+	t.Cleanup(func() { _ = svc.Close() })
+	turn := func() string {
+		t.Helper()
+		before := rec.count("agent.done")
+		if _, err := svc.Run(ctx, RunRequest{ProjectID: "p1", Prompt: "물음"}); err != nil {
+			t.Fatal(err)
+		}
+		waitFor(t, "agent.done", func() bool { return rec.count("agent.done") > before })
+		return c.messages()[0].Content
+	}
+	if strings.Contains(turn(), otherConversationsNote) {
+		t.Fatal("a work's only conversation claims there are others")
+	}
+	if err := svc.StartFresh(ctx, "p1"); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(turn(), otherConversationsNote) {
+		t.Fatal("the new conversation does not say there are others")
+	}
+	for _, m := range c.messages()[1:] {
+		if m.Role == "assistant" {
+			t.Fatalf("the earlier conversation was replayed: %q", m.Content)
 		}
 	}
-	if got, err := svc.ReplayStart(ctx, "p1"); err != nil || got != start {
-		t.Fatalf("the panel's boundary %q must be the turn's %q (%v)", got, start, err)
-	}
-
-	restarted := New(svc.deps)
-	replay, _, _, _ = restarted.replayHistory(ctx, "p1", msgs, 100000)
-	if len(replay) != 2 {
-		t.Fatalf("after a restart: %d rows", len(replay))
-	}
 }
 
-func TestStartFresh_onAnEmptyConversationDoesNothing(t *testing.T) {
+func TestStartFresh_onAnEmptyConversationAddsNothing(t *testing.T) {
 	svc, ctx := newHistoryService(t)
-	if err := svc.StartFresh(ctx, "p1"); err != nil {
-		t.Fatal(err)
+	for range 2 {
+		if err := svc.StartFresh(ctx, "p1"); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if mark, err := svc.tr.repo.Mark(ctx, "p1"); err != nil || mark != "" {
-		t.Fatalf("mark %q, err %v", mark, err)
-	}
-}
-
-func TestClear_removesTheMark(t *testing.T) {
-	svc, ctx := newHistoryService(t)
 	appendTurns(t, svc, ctx, "p1", "대화", 1)
-	if err := svc.StartFresh(ctx, "p1"); err != nil {
-		t.Fatal(err)
-	}
-	if err := svc.Clear(ctx, "p1"); err != nil {
-		t.Fatal(err)
-	}
-	if mark, err := svc.tr.repo.Mark(ctx, "p1"); err != nil || mark != "" {
-		t.Fatalf("mark %q, err %v", mark, err)
+	if list, err := svc.Conversations(ctx, "p1"); err != nil || len(list) != 1 {
+		t.Fatalf("list = %+v, %v", list, err)
 	}
 }
 
-func TestAMarkWhoseMessageIsGoneIsIgnored(t *testing.T) {
+// Deleting one conversation takes its messages and no others; deleting the open
+// one leaves an empty one open, not an older one.
+func TestDeleteConversation(t *testing.T) {
 	svc, ctx := newHistoryService(t)
-	appendTurns(t, svc, ctx, "p1", "대화", 2)
-	if err := svc.tr.repo.SetMark(ctx, "p1", "gone", 1); err != nil {
+	appendTurns(t, svc, ctx, "p1", "첫 대화", 1)
+	if err := svc.StartFresh(ctx, "p1"); err != nil {
 		t.Fatal(err)
 	}
-	msgs, err := svc.tr.load(ctx, "p1", 100)
+	appendTurns(t, svc, ctx, "p1", "둘째 대화", 1)
+	list, err := svc.Conversations(ctx, "p1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := svc.tr.afterMark(ctx, "p1", msgs); len(got) != len(msgs) {
-		t.Fatalf("kept %d of %d", len(got), len(msgs))
+	if err := svc.DeleteConversation(ctx, "p1", list[0].ID); err != nil {
+		t.Fatal(err)
 	}
+	if got := historyTexts(t, svc, ctx, "p1"); len(got) != 0 {
+		t.Fatalf("after deleting the open one the panel shows %v", got)
+	}
+	if list, _ = svc.Conversations(ctx, "p1"); len(list) != 1 || !strings.HasPrefix(list[0].Title, "첫 대화") {
+		t.Fatalf("left = %+v", list)
+	}
+	if err := svc.DeleteConversation(ctx, "p1", list[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ = svc.Conversations(ctx, "p1"); len(list) != 0 {
+		t.Fatalf("left = %+v", list)
+	}
+}
+
+// A run's later rows follow its first one, whatever is open by then, and a
+// conversation cannot be left while a turn is writing to it.
+func TestConversations_aTurnStaysInItsOwn(t *testing.T) {
+	svc, ctx := newHistoryService(t)
+	if err := svc.tr.appendUser(ctx, "p1", "", "r1", "질문"); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.StartFresh(ctx, "p1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.tr.appendAssistant(ctx, "p1", "", "r1", "늦은 답", companion.HistoryStatusDone); err != nil {
+		t.Fatal(err)
+	}
+	if got := historyTexts(t, svc, ctx, "p1"); len(got) != 0 {
+		t.Fatalf("the late reply landed in the new conversation: %v", got)
+	}
+
+	if err := svc.runs.start("p1", "r2", func() {}); err != nil {
+		t.Fatal(err)
+	}
+	for name, err := range map[string]error{
+		"start": svc.StartFresh(ctx, "p1"), "open": svc.OpenConversation(ctx, "p1", ""), "delete": svc.DeleteConversation(ctx, "p1", ""),
+	} {
+		if !errors.Is(err, ErrTurnRunning) {
+			t.Errorf("%s mid-turn: %v", name, err)
+		}
+	}
+}
+
+func TestConversationTitle_isTheWritersOwnWords(t *testing.T) {
+	stored := withImages(2, withSelection("고른 문장", "이 문장을\n다듬어 줘"))
+	if got := listLine(writersWords(stored)); got != "이 문장을 다듬어 줘" {
+		t.Fatalf("title = %q", got)
+	}
+	if got := []rune(listLine(strings.Repeat("가", 200))); len(got) != maxListLine+1 {
+		t.Fatalf("%d runes", len(got))
+	}
+}
+
+func historyTexts(t *testing.T, svc *Service, ctx context.Context, projectID string) []string {
+	t.Helper()
+	msgs, err := svc.History(ctx, projectID, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := []string{}
+	for _, m := range msgs {
+		out = append(out, m.Content)
+	}
+	return out
 }
 
 func newHistoryService(t *testing.T) (*Service, context.Context) {

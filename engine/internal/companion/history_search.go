@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/devlikebear/linetta/engine/internal/ftsquery"
@@ -173,7 +174,7 @@ func scanHistoryHits(rows *sql.Rows, cut func(string) string) ([]HistoryHit, err
 }
 
 // Window returns the message and up to before/after searchable messages around
-// it, in reading order. Tool rows are not counted: a heavy turn writes dozens,
+// it in its conversation, in reading order. Tool rows are not counted: a heavy turn writes dozens,
 // and a window of them would show nothing anyone said.
 func (r *HistoryRepo) Window(ctx context.Context, projectID, messageID string, before, after int) ([]HistoryMessage, error) {
 	if r == nil {
@@ -183,20 +184,22 @@ func (r *HistoryRepo) Window(ctx context.Context, projectID, messageID string, b
 	if err != nil {
 		return nil, err
 	}
-	key := []any{a.createdAt, a.roleRank, a.rowID}
+	key := []any{projectID, a.rowID, a.createdAt, a.roleRank, a.rowID}
 	const columns = `SELECT m.id, m.project_id, COALESCE(m.node_id, ''), '', COALESCE(m.run_id, ''),
        m.role, m.scope, m.intent, m.status, m.content, m.created_at
   FROM companion_messages m
- WHERE m.project_id = ? AND ` + searchableHistory
+ WHERE m.project_id = ?
+   AND m.conversation_id = (SELECT conversation_id FROM companion_messages WHERE rowid = ?)
+   AND ` + searchableHistory
 	const descending = `m.created_at DESC, CASE m.role WHEN 'user' THEN 0 ELSE 1 END DESC, m.rowid DESC`
 
 	earlier, err := r.list(ctx, columns+` AND (`+historyOrder+`) < (?, ?, ?) ORDER BY `+descending+` LIMIT ?`,
-		append(append([]any{projectID}, key...), max(before, 0))...)
+		append(slices.Clone(key), max(before, 0))...)
 	if err != nil {
 		return nil, fmt.Errorf("read companion history: %w", err)
 	}
 	rest, err := r.list(ctx, columns+` AND (`+historyOrder+`) >= (?, ?, ?) ORDER BY `+historyOrder+` LIMIT ?`,
-		append(append([]any{projectID}, key...), max(after, 0)+1)...)
+		append(slices.Clone(key), max(after, 0)+1)...)
 	if err != nil {
 		return nil, fmt.Errorf("read companion history: %w", err)
 	}

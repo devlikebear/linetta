@@ -1,8 +1,8 @@
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
-import { Bot, FileDiff, ImagePlus, Quote, Send, Square, X } from "lucide-react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Bot, FileDiff, History, ImagePlus, Quote, Send, Square, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { agent as agentApi, proposals as proposalsApi, providers as providersApi, settings as settingsApi } from "../../lib/rpc";
-import type { AgentAsk, AgentCitation, AgentHistoryRow, AgentPrompt, AgentRunStatus, PassageTarget, ProposalsChangedPayload, ProviderStatus } from "../../lib/types";
+import type { AgentAsk, AgentCitation, AgentConversation, AgentHistoryRow, AgentPrompt, AgentRunStatus, PassageTarget, ProposalsChangedPayload, ProviderStatus } from "../../lib/types";
 import { useI18n } from "../../lib/i18n";
 import { toolKind, toolLabelKey, toolVerbKey } from "../../lib/agentTools";
 import { reasonMessage, rpcErrorMessage } from "../../lib/rpcMessage";
@@ -15,6 +15,7 @@ import { hasSubscription, isProviderReady, isTrial } from "../../lib/providers";
 import { formatMillions, TRIAL_LOW_TOKENS, useTrialStatus } from "../../hooks/useTrialStatus";
 import { AgentSetup } from "./AgentSetup";
 import { AskCard } from "./AskCard";
+import { ConversationList } from "./ConversationList";
 import { Markdown } from "./Markdown";
 import { ReviewStatus } from "./ReviewStatus";
 import { SourceCards, sourcePlace, sourceTarget } from "./SourceCards";
@@ -452,6 +453,10 @@ function turnMayBeRunning(rows: AgentHistoryRow[]): boolean {
   return last.role !== "assistant";
 }
 
+/** Rows asked for when a conversation opens. Tool calls are rows too, so a few
+ *  long turns reach it; the rest is a click away (showEarlier). */
+const HISTORY_ROWS = 300;
+
 /** The id of one assistant bubble. A turn's reply is not one message: the
  *  model says something, calls tools, and says something else, and each of
  *  those belongs where it happened in the log. `segment` counts the tool
@@ -772,6 +777,24 @@ export function AgentPanel({
   const [sendError, setSendError] = useState<string | null>(null);
   const [confirmFresh, setConfirmFresh] = useState(false);
   const [showLongform, setShowLongform] = useState(false);
+  // The conversation list: closed, or what it holds (null while it loads).
+  const [showConversations, setShowConversations] = useState(false);
+  const [conversations, setConversations] = useState<AgentConversation[] | null>(null);
+  // How many rows the log was read with, and whether it may have more.
+  const [historyLimit, setHistoryLimit] = useState(HISTORY_ROWS);
+  const [hasEarlier, setHasEarlier] = useState(false);
+  // Counts the conversations this panel has shown. A read that was out while
+  // the writer moved to another one finds the number changed and is dropped.
+  const conversationRef = useRef(0);
+  // From asking the engine for another conversation until its log is on
+  // screen. A message sent in between would land in the new conversation and
+  // then vanish from the log. The ref is for handleSend, as with orphanedSend.
+  const switchingRef = useRef(false);
+  const [switching, setSwitchingState] = useState(false);
+  function setSwitching(next: boolean) {
+    switchingRef.current = next;
+    setSwitchingState(next);
+  }
   const [intent, setIntentState] = useState<AgentIntent>(() => readIntent(projectId));
   const setIntent = (next: AgentIntent) => {
     setIntentState(next);
@@ -1043,6 +1066,13 @@ export function AgentPanel({
     // Held events belong to the run being abandoned, and the send that opened
     // the window (if any) is fenced above and disowned below in handleSend.
     discardSendWindow();
+    conversationRef.current += 1;
+    setSwitching(false);
+    setShowConversations(false);
+    setConversations(null);
+    setConfirmFresh(false);
+    setHistoryLimit(HISTORY_ROWS);
+    setHasEarlier(false);
     setLines([]);
     setRunning(false);
     setComposing(null);
@@ -1115,7 +1145,7 @@ export function AgentPanel({
     rejoinedRef.current = null;
     const forProject = projectId;
     agentApi
-      .history(forProject)
+      .history(forProject, historyLimit)
       .then((rows) => {
         if (!mountedRef.current || projectIdRef.current !== forProject) return;
         if (currentRunIdRef.current !== runId || pendingSendRef.current) return;
@@ -1420,7 +1450,7 @@ export function AgentPanel({
     // button is disabled meanwhile, and agent.run resolves as soon as the
     // engine has minted the run id, so this is the same wait the composer
     // already does for a send of its own.
-    if (!prompt || sending || turnRunId !== null || orphanedSendRef.current) return;
+    if (!prompt || sending || turnRunId !== null || orphanedSendRef.current || switchingRef.current) return;
     // This send's identity, checked when the round trip lands. A project
     // switch clears the ref, and no later send can put this token back — so a
     // jump away and back cannot make a stale response look current again, the
@@ -1698,6 +1728,7 @@ export function AgentPanel({
   useEffect(() => {
     if (ready !== true) return;
     let cancelled = false;
+    const conversation = conversationRef.current;
     // Null when the engine cannot say (the call failed): the restore then
     // falls back to what the rows alone suggest, the way it always did.
     const readStatus = (): Promise<AgentRunStatus | null> =>
@@ -1709,7 +1740,7 @@ export function AgentPanel({
 
     (async () => {
       let status = await readStatus();
-      let rows = await agentApi.history(projectId);
+      let rows = await agentApi.history(projectId, HISTORY_ROWS);
       // Two reads are not one: a turn can write a row between them. Read the
       // status again and, if the turn moved, the transcript with it — a turn
       // busy enough to move every time is settled when it ends instead.
@@ -1717,9 +1748,15 @@ export function AgentPanel({
         const again = await readStatus();
         if (!again || sameMoment(status, again)) break;
         status = again;
-        rows = await agentApi.history(projectId);
+        rows = await agentApi.history(projectId, HISTORY_ROWS);
       }
       if (cancelled) return;
+      // The writer has moved to another conversation, which drew its own log.
+      if (conversationRef.current !== conversation) {
+        releaseRestoreHold();
+        return;
+      }
+      setHasEarlier(rows.length >= HISTORY_ROWS);
 
       // A turn is running and nothing of this visit's is in the way: rejoin
       // it. (A send still out for a work the writer left keeps its fence —
@@ -1847,16 +1884,123 @@ export function AgentPanel({
     steeredIdsRef.current = new Set();
   }, [projectId]);
 
-  const startFresh = async () => {
-    setConfirmFresh(false);
+  /** Has the engine open another conversation, then shows it from its start:
+   *  nothing of the one being left stays on screen or can still arrive. */
+  async function switchConversation(change: () => Promise<unknown>) {
+    if (busy || switchingRef.current) return;
+    const conversation = ++conversationRef.current;
+    const current = () => mountedRef.current && conversationRef.current === conversation;
+    setSwitching(true);
     setSendError(null);
     try {
-      await agentApi.startFresh(projectId);
-      setLines((prev) => [...prev, { kind: "notice", id: `notice:fresh:${prev.length}`, variant: "historyCut" }]);
+      await change();
+      if (!current()) return;
+      if (currentRunIdRef.current) abandonedRunsRef.current.add(currentRunIdRef.current);
+      currentRunIdRef.current = null;
+      rejoinedRef.current = null;
+      pendingToolRef.current.clear();
+      toolOccurrenceRef.current.clear();
+      segmentRef.current.clear();
+      setLines([]);
+      setRunning(false);
+      setComposing(null);
+      setHistoryLimit(HISTORY_ROWS);
+      setHasEarlier(false);
+      setShowConversations(false);
+      const rows = await agentApi.history(projectId, HISTORY_ROWS);
+      if (!current()) return;
+      const shown = linesFromHistory(rows);
+      if (turnMayBeRunning(rows)) {
+        shown.push({ kind: "notice", id: `history:${rows[rows.length - 1].id}:interrupted`, variant: "interrupted" });
+      }
+      followRef.current = true;
+      setLines(shown);
+      setHasEarlier(rows.length >= HISTORY_ROWS);
     } catch (err) {
+      if (current()) setSendError(rpcErrorMessage(err, t));
+    } finally {
+      if (current()) setSwitching(false);
+    }
+  }
+
+  const startFresh = () => {
+    setConfirmFresh(false);
+    return switchConversation(() => agentApi.startFresh(projectId));
+  };
+
+  async function loadConversations() {
+    const forProject = projectId;
+    try {
+      const list = await agentApi.conversations(forProject);
+      if (mountedRef.current && projectIdRef.current === forProject) setConversations(list);
+    } catch (err) {
+      if (!mountedRef.current || projectIdRef.current !== forProject) return;
+      setShowConversations(false);
       setSendError(rpcErrorMessage(err, t));
     }
-  };
+  }
+
+  function toggleConversations() {
+    setShowConversations(!showConversations);
+    if (showConversations) return;
+    setShowLongform(false);
+    setConfirmFresh(false);
+    setConversations(null);
+    void loadConversations();
+  }
+
+  function openConversation(c: AgentConversation) {
+    if (c.open) {
+      setShowConversations(false);
+      return;
+    }
+    void switchConversation(() => agentApi.openConversation(projectId, c.id));
+  }
+
+  async function deleteConversation(c: AgentConversation) {
+    if (c.open) {
+      await switchConversation(() => agentApi.deleteConversation(projectId, c.id));
+      return;
+    }
+    setSendError(null);
+    try {
+      await agentApi.deleteConversation(projectId, c.id);
+    } catch (err) {
+      if (mountedRef.current) setSendError(rpcErrorMessage(err, t));
+    }
+    await loadConversations();
+  }
+
+  /** Reads further back and puts what is new above the log, leaving the lines
+   *  already there alone: they know things a restored row does not. */
+  const keepPlaceRef = useRef<number | null>(null);
+  async function showEarlier() {
+    const conversation = conversationRef.current;
+    const limit = historyLimit * 4;
+    try {
+      const rows = await agentApi.history(projectId, limit);
+      if (!mountedRef.current || conversationRef.current !== conversation) return;
+      const all = linesFromHistory(rows);
+      const log = logRef.current;
+      if (log) keepPlaceRef.current = log.scrollHeight - log.scrollTop;
+      followRef.current = false;
+      setHistoryLimit(limit);
+      setHasEarlier(rows.length >= limit);
+      setLines((prev) => {
+        const known = new Set(prev.map((l) => l.id));
+        const from = all.findIndex((l) => known.has(l.id));
+        return from > 0 ? [...all.slice(0, from), ...prev] : prev;
+      });
+    } catch (err) {
+      if (mountedRef.current && conversationRef.current === conversation) setSendError(rpcErrorMessage(err, t));
+    }
+  }
+  // What the writer was reading stays where it was when lines arrive above it.
+  useLayoutEffect(() => {
+    const log = logRef.current;
+    if (log && keepPlaceRef.current !== null) log.scrollTop = log.scrollHeight - keepPlaceRef.current;
+    keepPlaceRef.current = null;
+  }, [lines]);
   // A question card waits until the writer says something after it.
   const lastUserLine = lines.map((l) => l.kind).lastIndexOf("user");
   const askOpen = lines.some((l, i) => l.kind === "tool" && l.ask && i > lastUserLine);
@@ -1928,13 +2072,27 @@ export function AgentPanel({
             {t("agentPanel.longform")}
           </button>
         )}
+        {ready && (
+          <button
+            type="button"
+            className="btn ghost sm"
+            data-testid="agent-conversations-toggle"
+            aria-expanded={showConversations}
+            onClick={toggleConversations}
+          >
+            <History size={13} aria-hidden="true" /> {t("agentPanel.conversations")}
+          </button>
+        )}
         {ready && lines.length > 0 && (
           <button
             type="button"
             className="btn ghost sm"
             data-testid="agent-start-fresh"
-            disabled={busy}
-            onClick={() => setConfirmFresh(true)}
+            disabled={busy || switching}
+            onClick={() => {
+              setShowConversations(false);
+              setConfirmFresh(true);
+            }}
           >
             {t("agentPanel.startFresh")}
           </button>
@@ -1960,6 +2118,14 @@ export function AgentPanel({
           ))}
         </div>
       )}
+      {showConversations && (
+        <ConversationList
+          conversations={conversations}
+          disabled={busy || switching}
+          onOpen={openConversation}
+          onDelete={(c) => void deleteConversation(c)}
+        />
+      )}
       {confirmFresh && (
         <div className="agent-fresh" data-testid="agent-start-fresh-confirm" role="alertdialog" aria-label={t("agentPanel.startFresh")}>
           <p>{t("agentPanel.startFresh.confirm")}</p>
@@ -1977,7 +2143,7 @@ export function AgentPanel({
               {t("agentPanel.startFresh.tidyLabel")}
             </button>
             <button type="button" className="btn ghost sm" onClick={() => setConfirmFresh(false)}>{t("common.cancel")}</button>
-            <button type="button" className="btn accent sm" data-testid="agent-start-fresh-go" disabled={busy} onClick={() => void startFresh()}>
+            <button type="button" className="btn accent sm" data-testid="agent-start-fresh-go" disabled={busy || switching} onClick={() => void startFresh()}>
               {t("agentPanel.startFresh.go")}
             </button>
           </div>
@@ -1991,6 +2157,11 @@ export function AgentPanel({
           ref={logRef}
           onScroll={handleLogScroll}
         >
+          {hasEarlier ? (
+            <button type="button" className="btn ghost sm agent-earlier" data-testid="agent-earlier" onClick={() => void showEarlier()}>
+              {t("agentPanel.conversations.earlier")}
+            </button>
+          ) : null}
           {lines.map((line, index) => {
             if (line.kind === "user") {
               return (
@@ -2107,7 +2278,7 @@ export function AgentPanel({
                   key={line.id}
                   ask={line.ask}
                   open={index > lastUserLine}
-                  disabled={busy || orphanedSend}
+                  disabled={busy || orphanedSend || switching}
                   onSubmit={handleSend}
                 />
               );
@@ -2383,7 +2554,7 @@ export function AgentPanel({
                 className="cmp-send"
                 data-testid="agent-send"
                 onClick={handleSteer}
-                disabled={orphanedSend}
+                disabled={orphanedSend || switching}
                 aria-label={t("agentPanel.composer.send")}
               >
                 <Send size={14} />
@@ -2409,7 +2580,7 @@ export function AgentPanel({
                 // (orphanedSendRef): handleSend refuses one anyway, and a
                 // control that silently does nothing is worse than one that
                 // says it cannot yet.
-                disabled={!draft.trim() || orphanedSend}
+                disabled={!draft.trim() || orphanedSend || switching}
                 aria-label={t("agentPanel.composer.send")}
               >
                 <Send size={14} />

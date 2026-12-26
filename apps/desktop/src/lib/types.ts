@@ -1058,6 +1058,20 @@ export interface AgentRunStatus {
   tool?: string;
 }
 
+/** agent.conversations — one of a work's conversations with the agent. The id
+ *  "" is a real one: the work's first. */
+export interface AgentConversation {
+  id: string;
+  /** How the writer's first message begins. */
+  title: string;
+  /** How the first reply begins. */
+  excerpt?: string;
+  started_at: number;
+  updated_at: number;
+  /** The one the panel is showing. */
+  open?: boolean;
+}
+
 /** agent.history — one row of the built-in agent's transcript (#93). Shape
  *  is the panel's projection of companion.HistoryMessage, not the engine's
  *  internal row (see agentHistoryRow in engine/internal/engineapp). */

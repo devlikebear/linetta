@@ -388,6 +388,42 @@
 .agent-fresh-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; }
 .agent-fresh-actions .chip { margin-right: auto; }
 
+.agent-conversations {
+  flex: none;
+  max-height: 55%;
+  margin: 0;
+  padding: 6px;
+  overflow-y: auto;
+  border-bottom: 1px solid var(--line, var(--surface-3));
+  list-style: none;
+}
+.agent-conversations.agent-empty { padding: 14px; }
+.agent-conversations li { display: flex; align-items: center; gap: 4px; padding-right: 4px; border-radius: var(--r-sm); }
+.agent-conversations li:hover, .agent-conversations li.is-open { background: var(--surface-3); }
+.agent-conversations li.is-confirming { display: block; padding: 10px; background: var(--surface-3); font-size: var(--fs-sm, 13px); }
+.agent-conversations li.is-confirming p { margin: 0 0 8px; }
+.agent-conversations li.is-confirming strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-conversations .panel-close { flex: none; }
+.agent-conversation {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 8px;
+  align-items: baseline;
+  padding: 8px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.agent-conversation:disabled { cursor: default; opacity: .6; }
+.agent-conversation-title, .agent-conversation-excerpt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-conversation-title { font-size: 13px; font-weight: 600; }
+.agent-conversation-when { color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+.agent-conversation-excerpt { grid-column: 1 / -1; color: var(--muted); font-size: 12px; }
+.agent-earlier { align-self: center; }
+
 .agent-longform { padding: 8px 14px; border-bottom: 1px solid var(--line, var(--surface-3)); }
 
 /* The Linetta trial. */
