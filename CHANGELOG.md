@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.34.1 - 2026-12-26
 
 - Changed: the passes that run after a turn (settling the ledger, the episode
   review, the impact check and organizing suggestions) now start with the scenes
