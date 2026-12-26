@@ -1,6 +1,6 @@
 import { act, render, waitFor } from "@testing-library/react";
 import { createRef } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { subscribeAppEvent } from "../../lib/appEvents";
 import type { Note } from "../../lib/types";
@@ -27,6 +27,16 @@ async function open(initialDoc: object, notes: Note[]) {
   return { ref, onChange, editor: ref.current!.editor!, container: view.container, show: (list: Note[]) => view.rerender(ui(list)) };
 }
 const extensions = [NoteMarkerExtension];
+
+// The editor scrolls its cursor into view a frame after it opens, and jsdom has
+// no layout to measure for that.
+beforeAll(() => {
+  const rect = new DOMRect(0, 0, 1, 24);
+  for (const proto of [Range.prototype, Text.prototype]) {
+    Object.defineProperty(proto, "getClientRects", { value: () => [rect], configurable: true });
+    Object.defineProperty(proto, "getBoundingClientRect", { value: () => rect, configurable: true });
+  }
+});
 
 describe("notes in the text", () => {
   it("colors the passage without touching the document", async () => {
