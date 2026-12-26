@@ -94,6 +94,13 @@ func (b *passBudget) admit(name, arguments string) (refusal string) {
 	return ""
 }
 
+// markRead records a scene the pass was given without asking for it.
+func (b *passBudget) markRead(nodeID string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.read[nodeID] = true
+}
+
 // used is how many calls ran.
 func (b *passBudget) used() int {
 	b.mu.Lock()

@@ -190,9 +190,16 @@ func (r *reviewRun) execute(ctx context.Context) []sceneReview {
 	s, st := r.s, r.st
 	budget := newPassBudget(episodeReviewCallsPerScene*len(r.targets), episodeReviewReportsPerScene*len(r.targets))
 	began := time.Now()
+	reads := sceneReads(r.ids())
+	if len(r.targets) == 1 {
+		// A brief belongs to one scene and is as long as it. With several to
+		// review, whether each needs its own is the reviewer's call.
+		reads = append(reads, preread{storyContextTool, map[string]any{"node_id": r.targets[0].id}})
+	}
+	given := s.preread(ctx, st, budget, reads)
 	outcome := s.runPass(ctx, st, "episode review", []llm.ChatMessage{
 		{Role: "system", Content: episodeReviewSystemPrompt},
-		{Role: "user", Content: episodeReviewRequest(st.projectID, r.targets)},
+		{Role: "user", Content: episodeReviewRequest(st.projectID, r.targets) + given},
 	}, episodeReviewTools, budget)
 
 	// The writer's turn context may be gone and the pass's deadline passed;

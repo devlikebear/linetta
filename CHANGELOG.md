@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- Changed: the passes that run after a turn (settling the ledger, the episode
+  review, the impact check and organizing suggestions) now start with the scenes
+  and records they always read, and the agent is asked to make independent
+  lookups together. Both mean fewer requests for the same work, so less of your
+  limit or bill.
+- Changed: when the agent tried to write before reading the story brief, it was
+  only told to read it, and could be stopped again for a missing plan. It now
+  gets the brief and hears about the plan in one answer, so it does not send the
+  whole scene an extra time.
+- Changed: on the Anthropic API, the scenes those passes start with are now
+  cached from the first request.
+
 ## v1.34.0 - 2026-12-26
 
 - Added: reading mode. "Read" on the top bar, or Cmd/Ctrl+Shift+E, locks the

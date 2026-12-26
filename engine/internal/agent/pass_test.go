@@ -184,7 +184,8 @@ func TestPassesRunOnClaudeCodeSettlingBeforeTheReview(t *testing.T) {
 	if writes.Load() != 1 {
 		t.Fatalf("writes = %d, want the turn's own", writes.Load())
 	}
-	if reads.Load() != 2 {
+	// Each pass is given the scene, and this client reads it once more.
+	if reads.Load() != 4 {
 		t.Fatalf("reads = %d", reads.Load())
 	}
 }
@@ -219,8 +220,9 @@ func TestAPassStopsAtItsToolBudget(t *testing.T) {
 	if err := svc.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if int(reads.Load()) > episodeReviewCallsPerScene {
-		t.Fatalf("reads = %d past a budget of %d", reads.Load(), episodeReviewCallsPerScene)
+	// The read the pass was given is the engine's own, not charged to it.
+	if asked := int(reads.Load()) - 1; asked != episodeReviewCallsPerScene {
+		t.Fatalf("the pass's own reads = %d, want its budget of %d", asked, episodeReviewCallsPerScene)
 	}
 }
 

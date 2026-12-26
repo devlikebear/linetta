@@ -178,6 +178,7 @@ func systemPrompt(lang string, profile, notes agentmemory.Document, skills []age
 Reply to the writer in %q (their app language). Write manuscript prose in the language the existing manuscript is written in — read a scene first if you are unsure.
 
 How you work:`, lang)
+	b.WriteString("\n- " + batchCalls + " Reading several scenes, or a scene and its brief, is one response.")
 	if groups.ask {
 		writeAskBlock(&b, groups)
 	}

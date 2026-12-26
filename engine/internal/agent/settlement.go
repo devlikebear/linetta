@@ -41,10 +41,14 @@ func (s *Service) settle(ctx context.Context, st loopState, name string, scenes 
 			versions[id] = v
 		}
 	}
+	budget := newPassBudget(settlementCallsPerScene*len(scenes), 0)
+	// The scenes only. The open questions are the last step's: read here, they
+	// would be sent again with every request before it.
+	given := s.preread(ctx, st, budget, sceneReads(scenes))
 	outcome := s.runPass(ctx, st, name, []llm.ChatMessage{
 		{Role: "system", Content: settlementSystemPrompt},
-		{Role: "user", Content: settlementRequest(st.req.ProjectID, scenes)},
-	}, settlementTools, newPassBudget(settlementCallsPerScene*len(scenes), 0))
+		{Role: "user", Content: settlementRequest(st.req.ProjectID, scenes) + given},
+	}, settlementTools, budget)
 	// A pass the writer stopped, or the app closing, says nothing about the
 	// scenes: it must not use up one of their tries.
 	if s.deps.Settlements == nil || (outcome != passDone && errors.Is(ctx.Err(), context.Canceled)) {

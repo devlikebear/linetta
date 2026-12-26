@@ -1,6 +1,8 @@
 package agent
 
 import (
+	"context"
+	"encoding/json"
 	"sync"
 
 	"github.com/devlikebear/linetta/engine/internal/llm"
@@ -17,7 +19,7 @@ import (
 //
 // So the turn refuses a prose write until it has read the brief. The refusal
 // is an ordinary tool error the model reads and acts on, the same as a
-// version conflict: one extra call, and the write goes through. This is the
+// version conflict: it carries the brief (briefRefusal), and the next write goes through. This is the
 // built-in agent's rule only. An external MCP client's workflow is its own.
 
 const storyContextTool = "linetta_get_story_context"
@@ -66,6 +68,34 @@ func (g *briefGate) refusal(name string) string {
 		return ""
 	}
 	return briefFirstRefusal
+}
+
+const briefGivenRefusal = "Not written: this turn had not read the story brief. It is below, so do not call " +
+	storyContextTool + " for it. Hold your text to the writer's style notes and the scene summaries in it, even for a one-line fix, then write again."
+
+// briefRefusal is what a write that came before the brief is told. The write
+// carried its prose with it, often a whole scene, and the model has to send
+// that again whatever happens; so the refusal brings what the retry needs, all
+// of it, rather than naming one missing thing at a time. The brief comes with
+// it, which opens the gate, and so does the plan gate's refusal when that would
+// have stopped the same write next. A write that names no scene, or a brief
+// that cannot be built, is told to ask for the brief as before.
+func (s *Service) briefRefusal(ctx context.Context, st loopState, call llm.ToolCall, refusal string) string {
+	brief := ""
+	if targets := proseTargets(call.Name, call.Arguments); len(targets) > 0 {
+		args, err := json.Marshal(map[string]string{"node_id": targets[0]})
+		if err == nil {
+			if got := st.session.call(ctx, st.runID, storyContextTool, string(args)); !got.IsError {
+				st.brief.ran(storyContextTool, true)
+				refusal, brief = briefGivenRefusal, "\n\n"+got.Text
+			}
+		}
+	}
+	if noPlan, nodeID := st.plan.refusal(ctx, call.Name, call.Arguments); noPlan != "" {
+		refusal += "\n" + noPlan
+		s.recordGate(ctx, GateEvent{Kind: GatePlan, ProjectID: st.projectID, NodeID: nodeID, RunID: st.runID, Detail: "refused: no plan"})
+	}
+	return refusal + brief
 }
 
 // ran records a call that went through.
