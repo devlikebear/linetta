@@ -6,6 +6,11 @@
   text so a stray key cannot change it, and the same button or key goes back to
   editing where you were reading. It stays on as you move between episodes, and
   works in ZEN mode.
+- Fixed: opening another scene, or an agent changing the open one, threw the
+  editor to the end of the text. Each scene now opens where you left it, with
+  the cursor and the lines on screen where they were, also after a restart. A
+  scene you have not opened on this device yet starts at its top. Closing a side
+  panel no longer moves the page either.
 - Changed: manuscript paragraphs are now set flush on both edges, like a printed
   novel, in the editor, ZEN mode and the reference pane. The right edge used to
   be ragged. To keep the spacing even, a Korean line may now break inside a word.

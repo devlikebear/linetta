@@ -8,12 +8,14 @@ import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState }
 import { FocusExtension, focusKey } from "./FocusExtension";
 import { RevealHighlightPluginKey, SearchHighlightExtension, SearchHighlightPluginKey } from "./SearchHighlightExtension";
 import { findQuoteInParagraphs, paragraphRanges } from "../../lib/paragraphRanges";
+import { findScrollableParent } from "./scroller";
+import { useReadingPosition } from "./useReadingPosition";
 import "./Tiptap.css";
 import { countDocChars, DEFAULT_CHAR_COUNT_BASIS } from "../../lib/charCount";
 import type { CharCountBasis } from "../../lib/types";
 
 export interface TiptapHandle {
-  /** Move keyboard focus into the editor (end of current document). */
+  /** Move keyboard focus into the editor, leaving the cursor and scroll where they are. */
   focus: () => void;
   /** Take the keyboard where the writer is looking: the cursor stays if it is
    *  on screen, and otherwise moves to a line that is. Never scrolls. */
@@ -109,10 +111,13 @@ interface Props {
   /** Shows the document without letting it be typed in. Can change while the
    *  editor is open: the document, the cursor and the scroll stay as they are. */
   readOnly?: boolean;
+  /** The scene whose cursor and scroll position this editor remembers: it
+   *  opens where the writer left that scene. Without it, it opens at the end. */
+  positionKey?: string;
 }
 
 export const TiptapEditor = forwardRef<TiptapHandle, Props>(function TiptapEditor(
-  { initialDoc, onChange, onCharCount, charCountBasis = DEFAULT_CHAR_COUNT_BASIS, typewriter, onManualSave, extensions, onMentionDoubleClick, focus, onSelectionContextMenu, contentErrorNotice, placeholder, onReady, readOnly = false },
+  { initialDoc, onChange, onCharCount, charCountBasis = DEFAULT_CHAR_COUNT_BASIS, typewriter, onManualSave, extensions, onMentionDoubleClick, focus, onSelectionContextMenu, contentErrorNotice, placeholder, onReady, readOnly = false, positionKey },
   ref,
 ) {
   // Stable reference for the initial doc to avoid resetting on every render.
@@ -161,7 +166,8 @@ export const TiptapEditor = forwardRef<TiptapHandle, Props>(function TiptapEdito
       },
       // On touch, focusing raises the on-screen keyboard over a scene the
       // writer has only just opened; let them tap in when they want to type.
-      autofocus: readOnly || isTouchPrimary() ? false : "end",
+      // With a remembered place, useReadingPosition focuses it instead.
+      autofocus: positionKey || readOnly || isTouchPrimary() ? false : "end",
       editorProps: {
         // Apply the global design-system prose typography to the editable area
         // so the real Tiptap surface matches the redesign's `.prose` styling.
@@ -181,6 +187,8 @@ export const TiptapEditor = forwardRef<TiptapHandle, Props>(function TiptapEdito
     // The focus effect below reacts to the prop instead of remounting.
     [initialKey],
   );
+
+  const releasePosition = useReadingPosition(editor, positionKey, !readOnly && !isTouchPrimary());
 
   // React to `focus` toggling without recreating the editor (#103) — dispatch
   // a no-op-to-history transaction meta that flips the FocusExtension plugin
@@ -266,9 +274,9 @@ export const TiptapEditor = forwardRef<TiptapHandle, Props>(function TiptapEdito
   useImperativeHandle(
     ref,
     () => ({
-      // Nothing to type into while reading, and "end" would scroll there.
+      // Nothing to type into while reading.
       focus: () => {
-        if (editor?.isEditable) editor.commands.focus("end");
+        if (editor?.isEditable) editor.commands.focus(null, { scrollIntoView: false });
       },
       focusInView: () => {
         // On touch, focus raises the keyboard over the text; see autofocus.
@@ -371,6 +379,7 @@ export const TiptapEditor = forwardRef<TiptapHandle, Props>(function TiptapEdito
         else if (inRange) target = { from: ranges[from - 1].from, to: ranges[to - 1].to, kind: "paragraph" };
         if (!target) return "missing";
 
+        releasePosition();
         window.clearTimeout(revealTimerRef.current);
         editor.view.dispatch(editor.state.tr
           .setSelection(TextSelection.create(editor.state.doc, target.from))
@@ -384,7 +393,7 @@ export const TiptapEditor = forwardRef<TiptapHandle, Props>(function TiptapEdito
       },
       editor,
     }),
-    [editor],
+    [editor, releasePosition],
   );
 
   // Clicking anywhere in the wrap (including the generous margins / typewriter
@@ -532,17 +541,6 @@ function visiblePositionFor(editor: Editor): number | null {
   } catch {
     return null;
   }
-}
-
-function findScrollableParent(el: HTMLElement | null): HTMLElement | null {
-  while (el && el !== document.body) {
-    const style = window.getComputedStyle(el);
-    if (style.overflowY === "auto" || style.overflowY === "scroll") {
-      return el;
-    }
-    el = el.parentElement;
-  }
-  return null;
 }
 
 function findTextMatches(editor: Editor, query: string): TextMatch[] {

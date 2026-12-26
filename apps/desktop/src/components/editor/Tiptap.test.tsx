@@ -458,3 +458,42 @@ describe("TiptapEditor revealParagraph", () => {
     expect(container.querySelector(".tiptap-reveal")).toBeNull();
   });
 });
+
+describe("TiptapEditor positionKey", () => {
+  const scene = (...texts: string[]) => ({
+    type: "doc",
+    content: texts.map((text) => ({ type: "paragraph", content: [{ type: "text", text }] })),
+  });
+
+  async function open(key: string, doc: object) {
+    const ref = createRef<TiptapHandle>();
+    const onReady = vi.fn();
+    const view = render(<TiptapEditor ref={ref} positionKey={key} initialDoc={doc} onChange={vi.fn()} onReady={onReady} />);
+    await waitFor(() => expect(onReady).toHaveBeenCalled());
+    return { ref, unmount: view.unmount };
+  }
+
+  const textAfterCursor = (ref: React.RefObject<TiptapHandle | null>) => {
+    const { doc, selection } = ref.current!.editor!.state;
+    return doc.textBetween(selection.from, selection.$from.end());
+  };
+
+  it("returns the cursor to its sentence after the scene is reopened on an agent's version", async () => {
+    window.localStorage.clear();
+    const first = await open("scene-1", scene("하나.", "둘 문장.", "셋."));
+    // Never opened here before: ready to go on writing at the end.
+    expect(textAfterCursor(first.ref)).toBe("");
+    fireEvent.pointerDown(window);
+    act(() => first.ref.current!.setSelection({ from: 8, to: 8 }));
+    expect(textAfterCursor(first.ref)).toBe("문장.");
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    first.unmount();
+
+    const other = await open("scene-2", scene("다른 화."));
+    expect(textAfterCursor(other.ref)).toBe("");
+    other.unmount();
+
+    const again = await open("scene-1", scene("새 문단.", "하나.", "둘 문장.", "셋."));
+    expect(textAfterCursor(again.ref)).toBe("문장.");
+  });
+});
