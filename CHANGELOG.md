@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.34.0 - 2026-12-26
 
 - Added: reading mode. "Read" on the top bar, or Cmd/Ctrl+Shift+E, locks the
   text so a stray key cannot change it, and the same button or key goes back to
@@ -17,8 +17,6 @@
   opened or deleted, although the agent kept being told them. Notes are now kept
   outside the text and find their passage by its words. A note whose passage was
   rewritten stays in the Notes tab.
-- Note: this version updates your library, and v1.33.0 or earlier cannot open it
-  afterwards. If you sync, update Linetta on every device.
 - Fixed: opening another scene, or an agent changing the open one, threw the
   editor to the end of the text. Each scene now opens where you left it, with
   the cursor and the lines on screen where they were, also after a restart. A
@@ -27,6 +25,8 @@
 - Changed: manuscript paragraphs are now set flush on both edges, like a printed
   novel, in the editor, ZEN mode and the reference pane. The right edge used to
   be ragged. To keep the spacing even, a Korean line may now break inside a word.
+- Note: this version updates your library, and v1.33.0 or earlier cannot open it
+  afterwards. If you sync, update Linetta on every device.
 
 ## v1.33.0 - 2026-12-25
 
