@@ -14,9 +14,6 @@
 }
 
 .tiptap-editor .ProseMirror {
-  /* Korean wraps between words (어절), not mid-word; overflow-wrap still
-     breaks a token longer than the line. */
-  word-break: keep-all;
   overflow-wrap: break-word;
   outline: none;
   caret-color: var(--ink);
@@ -33,6 +30,14 @@
 
 .tiptap-editor .ProseMirror p {
   min-height: calc(var(--edit-leading) * 1em);
+  /* Both edges straight, as in a printed novel. Hangul may break inside a word
+     (어절): kept whole, words leave wide gaps for justify to fill, most of all
+     on a phone or in the side pane. */
+  text-align: justify;
+  word-break: normal;
+  /* Tiptap's break-spaces gives the space at a line's end its own width, which
+     leaves that line one space short of the edge. */
+  white-space: pre-wrap;
 }
 
 .tiptap-wrap.empty-focused .tiptap-editor .ProseMirror {
