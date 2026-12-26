@@ -13,6 +13,12 @@
   whole scene an extra time.
 - Changed: on the Anthropic API, the scenes those passes start with are now
   cached from the first request.
+- Fixed: an edit made in ZEN mode that kept the text the same length, such as
+  one letter for another, was missing after leaving ZEN, and typing on saved the
+  old text over it.
+- Fixed: leaving ZEN mode went back to where you had entered it, with the cursor
+  off screen, and entering it while reading went to the top of the scene. The
+  lines on screen now stay the same both ways.
 
 ## v1.34.0 - 2026-12-26
 

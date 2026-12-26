@@ -124,6 +124,9 @@ interface Props {
   /** The scene whose cursor and scroll position this editor remembers: it
    *  opens where the writer left that scene. Without it, it opens at the end. */
   positionKey?: string;
+  /** Another editor (ZEN) is showing the scene: leave its remembered place to
+   *  that one, and take the place up again when this turns off. */
+  positionPaused?: boolean;
   /** The scene's open notes and highlights, colored in the text. An editor
    *  given none, not even an empty list, does not offer to add any. */
   notes?: Note[];
@@ -131,11 +134,13 @@ interface Props {
 
 
 export const TiptapEditor = forwardRef<TiptapHandle, Props>(function TiptapEditor(
-  { initialDoc, onChange, onCharCount, charCountBasis = DEFAULT_CHAR_COUNT_BASIS, typewriter, onManualSave, extensions, onMentionDoubleClick, focus, onSelectionContextMenu, contentErrorNotice, placeholder, onReady, readOnly = false, positionKey, notes },
+  { initialDoc, onChange, onCharCount, charCountBasis = DEFAULT_CHAR_COUNT_BASIS, typewriter, onManualSave, extensions, onMentionDoubleClick, focus, onSelectionContextMenu, contentErrorNotice, placeholder, onReady, readOnly = false, positionKey, positionPaused = false, notes },
   ref,
 ) {
   // Stable reference for the initial doc to avoid resetting on every render.
-  const initialKey = useMemo(() => JSON.stringify(initialDoc).length, [initialDoc]);
+  // The whole text, not its length: ZEN hands its edits back through
+  // `initialDoc`, and swapping one letter for another keeps the length.
+  const initialKey = useMemo(() => JSON.stringify(initialDoc), [initialDoc]);
   const [emptyFocused, setEmptyFocused] = useState(false);
   const matchesRef = useRef<TextMatch[]>([]);
   const activeMatchRef = useRef(-1);
@@ -203,7 +208,7 @@ export const TiptapEditor = forwardRef<TiptapHandle, Props>(function TiptapEdito
     [initialKey],
   );
 
-  const releasePosition = useReadingPosition(editor, positionKey, !readOnly && !isTouchPrimary());
+  const releasePosition = useReadingPosition(editor, positionPaused ? undefined : positionKey, !readOnly && !isTouchPrimary());
 
   // React to `focus` toggling without recreating the editor (#103) — dispatch
   // a no-op-to-history transaction meta that flips the FocusExtension plugin

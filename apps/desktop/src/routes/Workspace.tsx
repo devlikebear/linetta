@@ -2666,6 +2666,7 @@ export function Workspace() {
               key={`${load.node.id}:${load.node.content_version ?? load.node.updated_at}`}
               ref={editorRef}
               positionKey={load.node.id}
+              positionPaused={zenOpen}
               initialDoc={load.initialDoc}
               onChange={(doc) => {
                 editRevisionRef.current += 1;
@@ -3072,6 +3073,7 @@ export function Workspace() {
       {zenOpen && (
         <ZenMode
           initialDoc={load.initialDoc}
+          sceneId={load.node.id}
           initialSelection={savedSelectionRef.current}
           charCount={charCount}
           episodeCharCount={currentEpisodeCharCount}
