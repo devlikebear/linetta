@@ -992,7 +992,7 @@ a.btn { text-decoration: none; }
   color: var(--ink);
   outline: none;
 }
-.prose p { margin: 0 0 1.5em; text-wrap: pretty; }
+.prose p { margin: 0 0 1.5em; }
 .prose p.lead::first-letter {
   font-size: 3.1em; line-height: 0.82; float: left;
   padding: 8px 14px 0 0; color: var(--accent);
