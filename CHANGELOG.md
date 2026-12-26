@@ -6,6 +6,9 @@
   text so a stray key cannot change it, and the same button or key goes back to
   editing where you were reading. It stays on as you move between episodes, and
   works in ZEN mode.
+- Changed: manuscript paragraphs are now set flush on both edges, like a printed
+  novel, in the editor, ZEN mode and the reference pane. The right edge used to
+  be ragged. To keep the spacing even, a Korean line may now break inside a word.
 
 ## v1.33.0 - 2026-12-25
 
