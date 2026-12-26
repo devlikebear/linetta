@@ -142,6 +142,7 @@ var excluded = map[string]string{
 	"agent_memory_archive_fts_data":    "search index, rebuilt from agent_memory_archive",
 	"agent_memory_archive_fts_docsize": "search index, rebuilt from agent_memory_archive",
 	"agent_memory_archive_fts_idx":     "search index, rebuilt from agent_memory_archive",
+	"agent_open_conversations":         "which conversation this device has open",
 	"schema_migrations":                "library-wide schema state",
 	"manuscript_fts":                   "search index, rebuilt from nodes",
 	"manuscript_fts_config":            "search index, rebuilt from nodes",
@@ -165,6 +166,13 @@ var imageColumns = map[string]string{
 // in the manifest, outside what the content hash covers.
 var deviceColumns = map[string]map[string]bool{
 	"projects": {"last_opened_node_id": true, "updated_at": true},
+}
+
+// omittedWhenEmpty columns leave a row while they hold their default, "", so
+// that gaining the column does not make every work an older version synced read
+// as changed.
+var omittedWhenEmpty = map[string]string{
+	"companion_messages": "conversation_id",
 }
 
 // PartCategory is the category a bundle part belongs to, empty when it always

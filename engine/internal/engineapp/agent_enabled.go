@@ -348,7 +348,32 @@ type agentHistoryRow struct {
 }
 
 func (c *agentController) StartFresh(ctx context.Context, projectID string) error {
-	return c.svc.StartFresh(ctx, projectID)
+	return conversationError(c.svc.StartFresh(ctx, projectID))
+}
+
+func (c *agentController) Conversations(ctx context.Context, projectID string) (json.RawMessage, error) {
+	out, err := c.svc.Conversations(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(out)
+}
+
+func (c *agentController) OpenConversation(ctx context.Context, projectID, conversationID string) error {
+	return conversationError(c.svc.OpenConversation(ctx, projectID, conversationID))
+}
+
+func (c *agentController) DeleteConversation(ctx context.Context, projectID, conversationID string) error {
+	return conversationError(c.svc.DeleteConversation(ctx, projectID, conversationID))
+}
+
+// conversationError gives the one refusal a writer can act on the reason the
+// app explains.
+func conversationError(err error) error {
+	if errors.Is(err, agent.ErrTurnRunning) {
+		return &rpc.ReasonError{Reason: rpc.ReasonAgentBusy, Err: err}
+	}
+	return err
 }
 
 func (c *agentController) StartSampleCheck(ctx context.Context, projectID, request string, maxCalls int) error {

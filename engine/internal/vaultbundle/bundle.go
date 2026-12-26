@@ -237,6 +237,9 @@ func exportTable(ctx context.Context, tx *sql.Tx, bundle *Bundle, table Table, p
 				row[column] = map[string]string{imageRefKey: name}
 				continue
 			}
+			if omittedWhenEmpty[table.Name] == column && raw[i] == "" {
+				continue
+			}
 			if text, ok := raw[i].([]byte); ok {
 				row[column] = string(text)
 				continue
@@ -439,7 +442,31 @@ func ApplyWith(ctx context.Context, tx *sql.Tx, bundle *Bundle, opts ApplyOption
 			}
 		}
 	}
+	if bundle.Manifest.SchemaVersion < conversationSchema && !bundle.Manifest.omits(CategoryConversations) {
+		if err := splitConversation(ctx, tx, projectID); err != nil {
+			return fmt.Errorf("split conversation: %w", err)
+		}
+	}
 	return placeOpenedNode(ctx, tx, projectID)
+}
+
+// conversationSchema is the migration that gave messages a conversation.
+const conversationSchema = 68
+
+// splitConversation does for a bundle from before conversations what migration
+// 0068 did for the library: what follows the mark is a conversation of its own.
+func splitConversation(ctx context.Context, tx *sql.Tx, projectID string) error {
+	_, err := tx.ExecContext(ctx, `
+		UPDATE companion_messages AS m
+		   SET conversation_id = (SELECT start_message_id FROM agent_history_marks WHERE project_id = m.project_id)
+		 WHERE m.project_id = ? AND m.intent = 'agent' AND m.conversation_id = ''
+		   AND EXISTS (
+		     SELECT 1 FROM agent_history_marks k
+		       JOIN companion_messages s ON s.id = k.start_message_id AND s.project_id = k.project_id
+		      WHERE k.project_id = m.project_id
+		        AND (m.created_at, CASE m.role WHEN 'user' THEN 0 ELSE 1 END, m.rowid)
+		          > (s.created_at, CASE s.role WHEN 'user' THEN 0 ELSE 1 END, s.rowid))`, projectID)
+	return err
 }
 
 // selfReferences names the column in a table that points at another row of the

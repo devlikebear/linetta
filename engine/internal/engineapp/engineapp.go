@@ -773,6 +773,9 @@ func (a *App) register(ctx context.Context, home string, st *store.Store, secret
 	s.Handle("agent.status", handlers.AgentStatus(agentCtrl))
 	s.Handle("agent.clear", handlers.AgentClear(agentCtrl))
 	s.Handle("agent.start_fresh", handlers.AgentStartFresh(agentCtrl))
+	s.Handle("agent.conversations", handlers.AgentConversations(agentCtrl))
+	s.Handle("agent.open_conversation", handlers.AgentOpenConversation(agentCtrl))
+	s.Handle("agent.delete_conversation", handlers.AgentDeleteConversation(agentCtrl))
 	s.Handle("agent.prompts", handlers.AgentPrompts(func(ctx context.Context) ([]mcphost.PanelPrompt, error) {
 		return mcphost.PanelPrompts(ctx, settingsStore.Language(), settings.MCPModeFull, mcphost.ToolGroupsFrom(settingsStore))
 	}))

@@ -6,6 +6,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/devlikebear/linetta/engine/internal/companion"
 	"github.com/devlikebear/linetta/engine/internal/mcphost"
 )
@@ -56,7 +58,16 @@ func (t *transcript) append(ctx context.Context, m companion.HistoryMessage) err
 	m.CreatedAt = max(t.now(), t.floor)
 	t.last = max(t.last, m.CreatedAt)
 	t.mu.Unlock()
-	m.Intent = transcriptIntent
+	return t.write(ctx, m)
+}
+
+// write puts a row in the conversation of the run it belongs to.
+func (t *transcript) write(ctx context.Context, m companion.HistoryMessage) error {
+	conversation, err := t.conversationOf(ctx, m.ProjectID, m.RunID)
+	if err != nil {
+		return err
+	}
+	m.Intent, m.ConversationID = transcriptIntent, conversation
 	return t.repo.Append(ctx, m)
 }
 
@@ -70,8 +81,8 @@ func (t *transcript) appendSteer(ctx context.Context, projectID, nodeID, runID, 
 	ts := max(t.now(), t.last+1)
 	t.floor, t.last = ts, ts
 	t.mu.Unlock()
-	return t.repo.Append(ctx, companion.HistoryMessage{
-		ProjectID: projectID, NodeID: nodeID, RunID: runID, CreatedAt: ts, Intent: transcriptIntent,
+	return t.write(ctx, companion.HistoryMessage{
+		ProjectID: projectID, NodeID: nodeID, RunID: runID, CreatedAt: ts,
 		Role: "user", Content: content, Status: companion.HistoryStatusDone,
 	})
 }
@@ -127,16 +138,26 @@ func (t *transcript) appendToolEvent(ctx context.Context, projectID, nodeID, run
 	})
 }
 
+// load reads the open conversation.
 func (t *transcript) load(ctx context.Context, projectID string, limit int) ([]companion.HistoryMessage, error) {
+	open, err := t.repo.OpenConversation(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	return t.loadConversation(ctx, projectID, open, limit)
+}
+
+func (t *transcript) loadConversation(ctx context.Context, projectID, conversation string, limit int) ([]companion.HistoryMessage, error) {
 	return t.repo.List(ctx, companion.HistoryQuery{
-		ProjectID: projectID,
-		Scope:     companion.HistoryViewProject,
-		Intent:    transcriptIntent,
-		Limit:     limit,
+		ProjectID:    projectID,
+		Scope:        companion.HistoryViewProject,
+		Intent:       transcriptIntent,
+		Conversation: &conversation,
+		Limit:        limit,
 	})
 }
 
-// clear drops the conversation. Two things deliberately survive it:
+// clear drops every conversation of the work. Two things deliberately survive it:
 //
 //   - The activity log, a different table entirely. It records what was done
 //     to the manuscript, which the writer needs whether or not they wanted to
@@ -146,7 +167,7 @@ func (t *transcript) load(ctx context.Context, projectID string, limit int) ([]c
 //     export.companion_history — still registered, still offered in settings
 //     as "기록 보존" — is the affordance that exists to rescue it.
 func (t *transcript) clear(ctx context.Context, projectID string) error {
-	if err := t.repo.ClearMark(ctx, projectID); err != nil {
+	if err := t.repo.ForgetOpenConversation(ctx, projectID); err != nil {
 		return err
 	}
 	return t.repo.Clear(ctx, companion.HistoryQuery{
@@ -156,34 +177,46 @@ func (t *transcript) clear(ctx context.Context, projectID string) error {
 	})
 }
 
-// startFresh marks the conversation's last message, so the next turn replays
-// nothing before it. An empty conversation has nothing to start over from.
+// startFresh opens a new, empty conversation. One that is already empty is as
+// new as it gets.
 func (t *transcript) startFresh(ctx context.Context, projectID string) error {
-	msgs, err := t.load(ctx, projectID, 1)
-	if err != nil || len(msgs) == 0 {
+	open, err := t.repo.OpenConversation(ctx, projectID)
+	if err != nil {
 		return err
 	}
-	return t.repo.SetMark(ctx, projectID, msgs[len(msgs)-1].ID, t.now())
+	used, err := t.repo.HasConversation(ctx, projectID, open)
+	if err != nil || !used {
+		return err
+	}
+	return t.repo.SetOpenConversation(ctx, projectID, uuid.NewString(), t.now())
 }
 
-// afterMark drops what the writer started over from. msgs is the newest rows,
-// oldest first, so a mark that is not among them is older than all of them, or
-// its message is gone; either way there is nothing to drop.
-func (t *transcript) afterMark(ctx context.Context, projectID string, msgs []companion.HistoryMessage) []companion.HistoryMessage {
-	mark, err := t.repo.Mark(ctx, projectID)
+// deleteConversation drops one conversation for good. Deleting the open one
+// leaves a new, empty one open rather than showing another the writer did not
+// ask for.
+func (t *transcript) deleteConversation(ctx context.Context, projectID, id string) error {
+	open, err := t.repo.OpenConversation(ctx, projectID)
 	if err != nil {
-		logf("history mark: %v", err)
-		return msgs
+		return err
 	}
-	if mark == "" {
-		return msgs
-	}
-	for i, m := range msgs {
-		if m.ID == mark {
-			return msgs[i+1:]
+	if id == open {
+		if err := t.repo.SetOpenConversation(ctx, projectID, uuid.NewString(), t.now()); err != nil {
+			return err
 		}
 	}
-	return msgs
+	return t.repo.Clear(ctx, companion.HistoryQuery{
+		ProjectID: projectID, Scope: companion.HistoryViewProject, Intent: transcriptIntent, Conversation: &id,
+	})
+}
+
+// conversationOf is the conversation a run belongs to: the one its first
+// message went to, or before that the one the work has open.
+func (t *transcript) conversationOf(ctx context.Context, projectID, runID string) (string, error) {
+	id, found, err := t.repo.RunConversation(ctx, projectID, runID)
+	if err != nil || found {
+		return id, err
+	}
+	return t.repo.OpenConversation(ctx, projectID)
 }
 
 // markRun stamps every row of a run with how the turn ended, so the panel can

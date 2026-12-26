@@ -21,7 +21,7 @@ import type { IllustrationComposition, IllustrationFormat, IllustrationGenerateI
 import type { SyncPreview, SyncStatus, SyncTargets, VaultItems, VaultOverview, VaultPullResult, VaultPushResult, VaultResolveResult, VaultSetupResult, VaultWorkStatus } from "./types";
 import { invoke } from "@tauri-apps/api/core";
 import type {
-  AgentHistoryRow,
+  AgentConversation, AgentHistoryRow,
   AgentImage,
   AgentPrompt,
   SummarizerUsage,
@@ -672,9 +672,19 @@ export const agent = {
     rpcCall<AgentReviewStatus[]>("agent.review_status", { project_id: projectId, node_ids: nodeIds }),
   /** What the agent's requests cost over the last `days` days (30 unset). */
   usage: (days?: number) => rpcCall<AgentUsageSummary>("agent.usage", { days }),
-  /** Starts the conversation over from here. Nothing is deleted. */
+  /** Opens a new, empty conversation. The one being left stays in the list. */
   startFresh: (projectId: string) =>
     rpcCall<{ ok: true }>("agent.start_fresh", { project_id: projectId }),
+  /** The work's conversations, the most recently used first. */
+  conversations: (projectId: string) =>
+    rpcCall<AgentConversation[]>("agent.conversations", { project_id: projectId }),
+  /** Goes back to an earlier conversation: agent.history then reads it, and
+   *  the next turn continues it. */
+  openConversation: (projectId: string, conversationId: string) =>
+    rpcCall<{ ok: true }>("agent.open_conversation", { project_id: projectId, conversation_id: conversationId }),
+  /** Deletes one conversation for good. */
+  deleteConversation: (projectId: string, conversationId: string) =>
+    rpcCall<{ ok: true }>("agent.delete_conversation", { project_id: projectId, conversation_id: conversationId }),
   /** Reads the episode nodeId is in for what the work's record lacks, in the
    *  background, and proposes it into the inbox (#387). force reads scenes
    *  already read as they are. trigger marks a moment the app noticed: the

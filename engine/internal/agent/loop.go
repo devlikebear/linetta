@@ -791,7 +791,11 @@ func (s *Service) openingMessages(ctx context.Context, st loopState) []llm.ChatM
 	}
 	msgs := []llm.ChatMessage{{Role: "system", Content: systemPrompt(st.language, profile, notes, skills, groups)}}
 
-	prior, err := s.tr.load(ctx, st.req.ProjectID, loadRowsFor(st.historyBudget))
+	conversation, err := s.tr.conversationOf(ctx, st.projectID, st.runID)
+	if err != nil {
+		logf("history: %v", err)
+	}
+	prior, err := s.tr.loadConversation(ctx, st.projectID, conversation, loadRowsFor(st.historyBudget))
 	if err != nil {
 		logf("history: %v", err)
 	}
@@ -808,9 +812,13 @@ func (s *Service) openingMessages(ctx context.Context, st loopState) []llm.ChatM
 		}
 		filtered = append(filtered, m)
 	}
-	replay, start, cut, moved := s.replayHistory(ctx, st.projectID, filtered, st.historyBudget)
+	replay, start, cut, moved := s.replayHistory(st.projectID, filtered, st.historyBudget)
 	if cut {
 		msgs[0].Content += historyCutNote(start)
+	} else if others, err := s.tr.repo.HasOtherConversations(ctx, st.projectID, conversation); err != nil {
+		logf("history: %v", err)
+	} else if others {
+		msgs[0].Content += otherConversationsNote
 	}
 	if moved {
 		s.notify("agent.history_cut", historyCutPayload{RunID: st.runID, ProjectID: st.projectID, Seq: s.runs.next(st.runID)})

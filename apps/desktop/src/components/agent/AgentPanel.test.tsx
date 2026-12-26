@@ -18,6 +18,9 @@ const rpc = vi.hoisted(() => ({
   agentStartFresh: vi.fn().mockResolvedValue({ ok: true }),
   settingsGet: vi.fn(),
   agentPrompts: vi.fn(),
+  agentConversations: vi.fn(),
+  agentOpenConversation: vi.fn(),
+  agentDeleteConversation: vi.fn(),
   trialStatus: vi.fn(),
   providersQuota: vi.fn().mockResolvedValue({ provider: "", checked_at: 0, limits: [] }),
 }));
@@ -49,7 +52,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 
 vi.mock("../../lib/rpc", () => ({
   providers: { list: rpc.providersList, updateCli: rpc.providersUpdateCli, quota: rpc.providersQuota },
-  agent: { undo: rpc.agentUndo, run: rpc.agentRun, cancel: rpc.agentCancel, steer: rpc.agentSteer, history: rpc.agentHistory, startFresh: rpc.agentStartFresh, prompts: rpc.agentPrompts },
+  agent: { undo: rpc.agentUndo, run: rpc.agentRun, cancel: rpc.agentCancel, steer: rpc.agentSteer, history: rpc.agentHistory, startFresh: rpc.agentStartFresh, conversations: rpc.agentConversations, openConversation: rpc.agentOpenConversation, deleteConversation: rpc.agentDeleteConversation, prompts: rpc.agentPrompts },
   settings: { get: rpc.settingsGet },
   proposals: { list: rpc.proposalsList, accept: rpc.proposalsAccept },
   trial: { status: rpc.trialStatus },
@@ -2772,14 +2775,28 @@ describe("AgentPanel starting the conversation over", () => {
     expect(screen.queryByTestId("agent-start-fresh")).toBeNull();
   });
 
-  it("asks first, then marks the conversation and says so in the log", async () => {
+  it("asks first, then opens an empty conversation", async () => {
     await restoreWith(historyRow({ role: "user", content: "안녕" }));
     fireEvent.click(await screen.findByTestId("agent-start-fresh"));
     expect(rpc.agentStartFresh).not.toHaveBeenCalled();
+    rpc.agentHistory.mockImplementation(() => Promise.resolve([]));
     fireEvent.click(screen.getByTestId("agent-start-fresh-go"));
     await waitFor(() => expect(rpc.agentStartFresh).toHaveBeenCalledWith(PROJECT_ID));
-    expect(await screen.findByText("agentPanel.historyCut")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText("안녕")).toBeNull());
     expect(screen.queryByTestId("agent-start-fresh-confirm")).toBeNull();
+    // Nothing to start over from any more, and nothing to say about it.
+    expect(screen.queryByTestId("agent-start-fresh")).toBeNull();
+    expect(screen.queryByText("agentPanel.historyCut")).toBeNull();
+  });
+
+  it("keeps the log when the engine refuses", async () => {
+    await restoreWith(historyRow({ role: "user", content: "안녕" }));
+    rpc.agentStartFresh.mockRejectedValueOnce(new Error("no"));
+    fireEvent.click(await screen.findByTestId("agent-start-fresh"));
+    fireEvent.click(screen.getByTestId("agent-start-fresh-go"));
+    await waitFor(() => expect(rpc.agentStartFresh).toHaveBeenCalled());
+    expect(screen.getByText("안녕")).toBeTruthy();
+    await waitFor(() => expect((screen.getByTestId("agent-start-fresh") as HTMLButtonElement).disabled).toBe(false));
   });
 
   it("fills the composer from the long-form tools and sends nothing itself", async () => {
@@ -2805,6 +2822,92 @@ describe("AgentPanel starting the conversation over", () => {
     expect(rpc.agentStartFresh).not.toHaveBeenCalled();
     expect((screen.getByLabelText("agentPanel.composer.label") as HTMLTextAreaElement).value)
       .toBe("agentPanel.startFresh.tidyPrompt");
+  });
+});
+
+describe("AgentPanel conversation list", () => {
+  const LIST = [
+    { id: "c2", title: "둘째 물음", excerpt: "둘째 답", started_at: 3, updated_at: 4, open: true },
+    { id: "", title: "첫 물음", started_at: 1, updated_at: 2 },
+  ];
+
+  beforeEach(() => {
+    rpc.agentConversations.mockReset().mockResolvedValue(LIST);
+    rpc.agentOpenConversation.mockReset().mockResolvedValue({ ok: true });
+    rpc.agentDeleteConversation.mockReset().mockResolvedValue({ ok: true });
+  });
+
+  async function openList() {
+    fireEvent.click(await screen.findByTestId("agent-conversations-toggle"));
+    return screen.findAllByTestId("agent-conversation");
+  }
+
+  it("reopens an earlier conversation in place of the one on screen", async () => {
+    await restoreWith(historyRow({ role: "user", content: "둘째 물음 전문" }));
+    const rows = await openList();
+    expect(rows[0].getAttribute("aria-current")).toBe("true");
+    rpc.agentHistory.mockImplementation(() =>
+      Promise.resolve([historyRow({ role: "user", content: "첫 물음 전문" }), historyRow({ role: "assistant", content: "첫 답 전문" })]));
+    fireEvent.click(rows[1]);
+    expect(await screen.findByText("첫 물음 전문")).toBeTruthy();
+    // "" is the first conversation's id, not a missing one.
+    expect(rpc.agentOpenConversation).toHaveBeenCalledWith(PROJECT_ID, "");
+    expect(screen.queryByText("둘째 물음 전문")).toBeNull();
+    expect(screen.queryByTestId("agent-conversations")).toBeNull();
+  });
+
+  it("drops what a finished turn of the conversation it left still sends", async () => {
+    await restoreWith(historyRow({ role: "user", content: "둘째" }));
+    await emit("agent-delta", { run_id: "r-old", project_id: PROJECT_ID, text: "답" });
+    await emit("agent-done", { run_id: "r-old", project_id: PROJECT_ID });
+    const rows = await openList();
+    rpc.agentHistory.mockImplementation(() => Promise.resolve([historyRow({ role: "user", content: "첫 물음 전문" })]));
+    fireEvent.click(rows[1]);
+    await screen.findByText("첫 물음 전문");
+    await emit("agent-delta", { run_id: "r-old", project_id: PROJECT_ID, text: "뒤늦은 글" });
+    expect(screen.getByTestId("agent-log").textContent).not.toContain("뒤늦은 글");
+  });
+
+  it("deletes only after asking, and leaves the log alone for another conversation", async () => {
+    await restoreWith(historyRow({ role: "user", content: "둘째 물음 전문" }));
+    await openList();
+    fireEvent.click(screen.getAllByTestId("agent-conversation-delete")[1]);
+    expect(rpc.agentDeleteConversation).not.toHaveBeenCalled();
+    rpc.agentConversations.mockResolvedValue(LIST.slice(0, 1));
+    fireEvent.click(screen.getByTestId("agent-conversation-delete-go"));
+    await waitFor(() => expect(rpc.agentDeleteConversation).toHaveBeenCalledWith(PROJECT_ID, ""));
+    await waitFor(() => expect(screen.getAllByTestId("agent-conversation")).toHaveLength(1));
+    expect(screen.getByText("둘째 물음 전문")).toBeTruthy();
+  });
+
+  it("empties the log when the conversation on screen is deleted", async () => {
+    await restoreWith(historyRow({ role: "user", content: "둘째 물음 전문" }));
+    await openList();
+    fireEvent.click(screen.getAllByTestId("agent-conversation-delete")[0]);
+    rpc.agentHistory.mockImplementation(() => Promise.resolve([]));
+    fireEvent.click(screen.getByTestId("agent-conversation-delete-go"));
+    await waitFor(() => expect(screen.queryByText("둘째 물음 전문")).toBeNull());
+    expect(rpc.agentDeleteConversation).toHaveBeenCalledWith(PROJECT_ID, "c2");
+  });
+
+  it("cannot leave a conversation while a turn is writing to it", async () => {
+    await restoreWith(historyRow({ role: "user", content: "둘째" }));
+    rpc.agentRun.mockResolvedValue({ run_id: "r-live" });
+    fireEvent.change(screen.getByLabelText("agentPanel.composer.label"), { target: { value: "써 줘" } });
+    fireEvent.click(screen.getByLabelText("agentPanel.composer.send"));
+    await screen.findByText("써 줘");
+    for (const row of await openList()) expect((row as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("reads further back on request, above what is already there", async () => {
+    const all = Array.from({ length: 320 }, (_, i) => historyRow({ id: `m${i}`, role: "user", content: `말 ${i}` }));
+    await restoreWith(...all.slice(20));
+    await screen.findByText("말 20");
+    rpc.agentHistory.mockImplementation(() => Promise.resolve(all));
+    fireEvent.click(screen.getByTestId("agent-earlier"));
+    await screen.findByText("말 0");
+    expect(screen.getByTestId("agent-log").querySelectorAll(".msg.user")).toHaveLength(320);
+    expect(screen.queryByTestId("agent-earlier")).toBeNull();
   });
 });
 

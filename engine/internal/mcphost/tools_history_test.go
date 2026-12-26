@@ -174,11 +174,11 @@ func TestSearchHistoryPutsArchivedNotesFirstAndNamesTheirSource(t *testing.T) {
 	}
 }
 
-// Starting over changes what a turn replays, not what the search can reach.
+// A new conversation changes what a turn replays, not what the search can reach.
 func TestSearchHistoryStillFindsWhatCameBeforeAStart(t *testing.T) {
 	ctx, d, projectID := newHistoryDeps(t)
 	appendHistory(t, d, projectID, "old", "r1", "user", "무형검은 12화에 나온다", 1)
-	if err := d.History.SetMark(ctx, projectID, "old", 2); err != nil {
+	if err := d.History.SetOpenConversation(ctx, projectID, "new", 2); err != nil {
 		t.Fatal(err)
 	}
 	_, out, err := d.searchHistory(ctx, nil, searchHistoryInput{ProjectID: projectID, Query: "무형검"})

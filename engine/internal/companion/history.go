@@ -42,6 +42,9 @@ type HistoryMessage struct {
 	Status    string
 	Content   string
 	CreatedAt int64
+	// ConversationID is the agent conversation the message is in (see
+	// Conversation).
+	ConversationID string
 }
 
 type HistoryQuery struct {
@@ -62,6 +65,10 @@ type HistoryQuery struct {
 	// pre-1.0 companion history — the very rows export.companion_history
 	// exists to let them rescue.
 	Intent string
+
+	// Conversation, when set, restricts the query to one conversation. A
+	// pointer because "" names one.
+	Conversation *string
 }
 
 type HistoryRepo struct {
@@ -79,9 +86,9 @@ func (r *HistoryRepo) Append(ctx context.Context, msg HistoryMessage) error {
 	msg = normalizeHistoryMessage(msg)
 	_, err := r.db.ExecContext(ctx, `
 INSERT INTO companion_messages
-  (id, project_id, node_id, run_id, role, scope, intent, status, content, created_at)
-VALUES (?, ?, NULLIF(?, ''), NULLIF(?, ''), ?, ?, ?, ?, ?, ?)`,
-		msg.ID, msg.ProjectID, msg.NodeID, msg.RunID, msg.Role, msg.Scope, msg.Intent, msg.Status, msg.Content, msg.CreatedAt)
+  (id, project_id, node_id, run_id, role, scope, intent, status, content, created_at, conversation_id)
+VALUES (?, ?, NULLIF(?, ''), NULLIF(?, ''), ?, ?, ?, ?, ?, ?, ?)`,
+		msg.ID, msg.ProjectID, msg.NodeID, msg.RunID, msg.Role, msg.Scope, msg.Intent, msg.Status, msg.Content, msg.CreatedAt, msg.ConversationID)
 	if err != nil {
 		return fmt.Errorf("append companion history: %w", err)
 	}
@@ -111,7 +118,8 @@ func (r *HistoryRepo) List(ctx context.Context, q HistoryQuery) ([]HistoryMessag
 // count, never a wrong statement.
 const historyRowFilter = `project_id = ?
        AND (? = '' OR (node_id = ? AND scope = ?))
-       AND (? = '' OR intent = ?)`
+       AND (? = '' OR intent = ?)
+       AND (? = 0 OR conversation_id = ?)`
 
 // listHistorySQL's inner subselect picks the most recent N rows, then the
 // outer query restores chronological order. Both ORDER BYs tie-break on
@@ -150,7 +158,11 @@ func historyArgs(q HistoryQuery) []any {
 		node, scope = strings.TrimSpace(q.NodeID), HistoryScopeScene
 	}
 	intent := strings.TrimSpace(q.Intent)
-	return []any{q.ProjectID, node, node, scope, intent, intent}
+	inOne, conversation := 0, ""
+	if q.Conversation != nil {
+		inOne, conversation = 1, *q.Conversation
+	}
+	return []any{q.ProjectID, node, node, scope, intent, intent, inOne, conversation}
 }
 
 func (r *HistoryRepo) LoadForPrompt(ctx context.Context, q HistoryQuery) ([]HistoryMessage, error) {
@@ -203,42 +215,6 @@ func (r *HistoryRepo) Clear(ctx context.Context, q HistoryQuery) error {
 		return nil
 	}
 	_, err := r.db.ExecContext(ctx, clearHistorySQL, historyArgs(q)...)
-	return err
-}
-
-// SetMark records the message a work's conversation starts over after. One mark
-// to a work: a later one replaces it.
-func (r *HistoryRepo) SetMark(ctx context.Context, projectID, messageID string, now int64) error {
-	if r == nil {
-		return nil
-	}
-	_, err := r.db.ExecContext(ctx, `
-INSERT INTO agent_history_marks (project_id, start_message_id, set_at) VALUES (?, ?, ?)
-ON CONFLICT(project_id) DO UPDATE SET start_message_id = excluded.start_message_id, set_at = excluded.set_at`,
-		projectID, messageID, now)
-	return err
-}
-
-// Mark returns the message a work's conversation starts over after, or "".
-func (r *HistoryRepo) Mark(ctx context.Context, projectID string) (string, error) {
-	if r == nil {
-		return "", nil
-	}
-	var id string
-	err := r.db.QueryRowContext(ctx,
-		`SELECT start_message_id FROM agent_history_marks WHERE project_id = ?`, projectID).Scan(&id)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", nil
-	}
-	return id, err
-}
-
-// ClearMark removes a work's mark.
-func (r *HistoryRepo) ClearMark(ctx context.Context, projectID string) error {
-	if r == nil {
-		return nil
-	}
-	_, err := r.db.ExecContext(ctx, `DELETE FROM agent_history_marks WHERE project_id = ?`, projectID)
 	return err
 }
 
