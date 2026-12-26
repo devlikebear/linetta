@@ -496,4 +496,37 @@ describe("TiptapEditor positionKey", () => {
     const again = await open("scene-1", scene("새 문단.", "하나.", "둘 문장.", "셋."));
     expect(textAfterCursor(again.ref)).toBe("문장.");
   });
+
+  it("takes up the place another editor left the scene at once it is no longer paused", async () => {
+    window.localStorage.clear();
+    const doc = scene("하나.", "둘 문장.", "셋.");
+    const ref = createRef<TiptapHandle>();
+    const workspace = (zen: boolean) => (
+      <TiptapEditor ref={ref} positionKey="scene-1" positionPaused={zen} initialDoc={doc} onChange={vi.fn()} />
+    );
+    const { rerender } = render(workspace(false));
+    await waitFor(() => expect(ref.current?.editor?.isInitialized).toBe(true));
+    rerender(workspace(true));
+
+    const zen = await open("scene-1", doc);
+    fireEvent.pointerDown(window);
+    act(() => zen.ref.current!.setSelection({ from: 8, to: 8 }));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(textAfterCursor(ref)).toBe("");
+    zen.unmount();
+
+    rerender(workspace(false));
+    expect(textAfterCursor(ref)).toBe("문장.");
+  });
+});
+
+describe("TiptapEditor initialDoc", () => {
+  it("shows a new doc of the same length", async () => {
+    const ref = createRef<TiptapHandle>();
+    const doc = (text: string) => ({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] });
+    const { rerender } = render(<TiptapEditor ref={ref} initialDoc={doc("문단")} onChange={vi.fn()} />);
+    await waitFor(() => expect(ref.current?.editor).toBeTruthy());
+    rerender(<TiptapEditor ref={ref} initialDoc={doc("문장")} onChange={vi.fn()} />);
+    await waitFor(() => expect(JSON.stringify(ref.current?.getDoc())).toContain("문장"));
+  });
 });

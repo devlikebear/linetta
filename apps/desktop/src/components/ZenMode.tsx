@@ -8,6 +8,8 @@ import type { CharCountBasis, Note } from "../lib/types";
 
 interface Props {
   initialDoc: object;
+  /** The scene, whose place on screen ZEN shares with the workspace editor. */
+  sceneId?: string;
   initialSelection?: { from: number; to: number } | null;
   charCount: number;
   episodeCharCount?: number;
@@ -31,6 +33,7 @@ interface Props {
 
 export function ZenMode({
   initialDoc,
+  sceneId,
   initialSelection,
   charCount,
   episodeCharCount,
@@ -139,6 +142,7 @@ export function ZenMode({
             onMountEditor?.(h);
           }}
           initialDoc={initialDoc}
+          positionKey={sceneId}
           extensions={extensions}
           contentErrorNotice={t("editor.contentUnreadable")}
           placeholder={t("editor.placeholder")}
