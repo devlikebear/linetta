@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Changed: manuscript paragraphs are now set flush on both edges, like a printed
+  novel, in the editor, ZEN mode and the reference pane. The right edge used to
+  be ragged. To keep the spacing even, a Korean line may now break inside a word.
+
 ## v1.33.0 - 2026-12-25
 
 - Added: on Claude Code, Antigravity and ChatGPT (Codex), the agent panel shows
