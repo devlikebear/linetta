@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.35.0 - 2026-12-27
 
 - Added: a copy button under each of your messages and each reply in the agent
   panel. A reply is copied as the markdown the agent wrote, so its headings and
