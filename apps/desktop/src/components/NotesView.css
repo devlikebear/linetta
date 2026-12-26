@@ -1,0 +1,28 @@
+/* The work's notes in the side pane. */
+.notes-filter button {
+  padding: 5px 10px; border: 1px solid var(--line); border-radius: var(--r-sm);
+  background: transparent; color: var(--muted); font-size: 13px;
+}
+.notes-filter button:hover { color: var(--ink); }
+.notes-filter button[aria-pressed="true"] { background: var(--surface-3); color: var(--ink); }
+
+.notes-scene { padding: 14px 16px 4px; }
+.notes-scene h3 { margin: 0 0 6px; color: var(--muted); font-size: 12.5px; font-weight: 500; }
+.notes-scene ul { margin: 0; padding: 0; list-style: none; }
+.notes-item {
+  display: flex; align-items: flex-start; gap: 4px;
+  padding: 4px 0; border-top: 1px solid var(--line-soft);
+}
+.notes-open {
+  flex: 1; min-width: 0; display: grid; gap: 5px; padding: 8px 6px;
+  border: 0; border-radius: var(--r-sm); background: transparent;
+  color: var(--ink); font-size: 13.5px; line-height: 1.6; text-align: left;
+}
+.notes-open:hover { background: var(--surface-2); }
+.notes-quote {
+  display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3;
+  padding-left: 9px; border-left: 3px solid var(--note-mark-line);
+  color: var(--ink-soft); font-family: var(--font-serif);
+}
+.notes-body { white-space: pre-wrap; overflow-wrap: anywhere; }
+.notes-actions { display: flex; flex: none; padding-top: 3px; }

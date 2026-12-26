@@ -1126,3 +1126,12 @@ func TestBuildContext_readsRelationshipsAsOfTheScene(t *testing.T) {
 		}
 	}
 }
+
+func TestNoteLine_quotesThePassage(t *testing.T) {
+	if got := noteLine(NoteBrief{Body: "더 차갑게", Quote: "그는 웃었다."}); got != "- “그는 웃었다.” → 더 차갑게\n" {
+		t.Errorf("line = %q", got)
+	}
+	if got := noteLine(NoteBrief{Body: "b", Quote: strings.Repeat("가", 200)}); !strings.Contains(got, strings.Repeat("가", maxNoteQuoteRunes)+"…”") {
+		t.Errorf("long quote not cut: %q", got)
+	}
+}

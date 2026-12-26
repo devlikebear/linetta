@@ -4,15 +4,18 @@ import { TextSelection } from "@tiptap/pm/state";
 import StarterKit from "@tiptap/starter-kit";
 import { Placeholder } from "@tiptap/extensions";
 import { IllustrationExtension } from "./IllustrationExtension";
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { FocusExtension, focusKey } from "./FocusExtension";
 import { RevealHighlightPluginKey, SearchHighlightExtension, SearchHighlightPluginKey } from "./SearchHighlightExtension";
-import { findQuoteInParagraphs, paragraphRanges } from "../../lib/paragraphRanges";
+import { NoteHighlightExtension, NoteHighlightPluginKey, noteRanges } from "./NoteHighlightExtension";
+import { SelectionNoteBar } from "./SelectionNoteBar";
+import { describeNotePosition, noteText, sentenceAt, type NoteAt } from "../../lib/noteAnchor";
+import { findQuoteInParagraphs, paragraphRanges, type PassageMatch } from "../../lib/paragraphRanges";
 import { findScrollableParent } from "./scroller";
 import { useReadingPosition } from "./useReadingPosition";
 import "./Tiptap.css";
 import { countDocChars, DEFAULT_CHAR_COUNT_BASIS } from "../../lib/charCount";
-import type { CharCountBasis } from "../../lib/types";
+import type { CharCountBasis, Note, NotePosition } from "../../lib/types";
 
 export interface TiptapHandle {
   /** Move keyboard focus into the editor, leaving the cursor and scroll where they are. */
@@ -48,6 +51,13 @@ export interface TiptapHandle {
   revealParagraph: (from: number, to: number, quote?: string) => RevealResult;
   /** Underlying Tiptap Editor instance (null until first mount). Used by
    *  ghost-text + Cmd+I AI prompt bar to read selection and dispatch commands. */
+  /** Goes to a note's passage. False when the page does not have it. */
+  revealNote: (noteId: string) => boolean;
+  /** The passage a new note would be about: the selection, or the sentence at
+   *  the cursor. Null where there is no text. */
+  pickNotePassage: () => NoteAt | null;
+  /** Where each note's passage stands now, words included. */
+  notePositions: () => Array<NotePosition & { id: string }>;
   editor: Editor | null;
 }
 
@@ -114,10 +124,14 @@ interface Props {
   /** The scene whose cursor and scroll position this editor remembers: it
    *  opens where the writer left that scene. Without it, it opens at the end. */
   positionKey?: string;
+  /** The scene's open notes and highlights, colored in the text. An editor
+   *  given none, not even an empty list, does not offer to add any. */
+  notes?: Note[];
 }
 
+
 export const TiptapEditor = forwardRef<TiptapHandle, Props>(function TiptapEditor(
-  { initialDoc, onChange, onCharCount, charCountBasis = DEFAULT_CHAR_COUNT_BASIS, typewriter, onManualSave, extensions, onMentionDoubleClick, focus, onSelectionContextMenu, contentErrorNotice, placeholder, onReady, readOnly = false, positionKey },
+  { initialDoc, onChange, onCharCount, charCountBasis = DEFAULT_CHAR_COUNT_BASIS, typewriter, onManualSave, extensions, onMentionDoubleClick, focus, onSelectionContextMenu, contentErrorNotice, placeholder, onReady, readOnly = false, positionKey, notes },
   ref,
 ) {
   // Stable reference for the initial doc to avoid resetting on every render.
@@ -147,6 +161,7 @@ export const TiptapEditor = forwardRef<TiptapHandle, Props>(function TiptapEdito
       extensions: [
         StarterKit.configure({}),
         SearchHighlightExtension,
+        NoteHighlightExtension,
         // In the base set rather than `sceneEditorExtensions`: it needs no
         // per-project setup, so every editor gets it whatever it is passed.
         IllustrationExtension,
@@ -197,6 +212,15 @@ export const TiptapEditor = forwardRef<TiptapHandle, Props>(function TiptapEdito
     if (!editor) return;
     editor.view.dispatch(editor.state.tr.setMeta(focusKey, { enabled: !!focus }));
   }, [editor, focus]);
+
+  // Before the ready effect below, so a note asked for in a scene opened for
+  // it is on the page by then.
+  useEffect(() => {
+    if (!editor || !notes) return;
+    editor.view.dispatch(editor.state.tr.setMeta(NoteHighlightPluginKey, notes));
+  }, [editor, notes]);
+
+  const pickNotePassage = useCallback(() => (editor ? notePassage(editor) : null), [editor]);
 
   useEffect(() => {
     if (!editor) return;
@@ -391,9 +415,26 @@ export const TiptapEditor = forwardRef<TiptapHandle, Props>(function TiptapEdito
         }, REVEAL_MS);
         return target.kind;
       },
+      revealNote: (noteId) => {
+        const range = editor ? noteRanges(editor.state).get(noteId) ?? markerRange(editor, noteId) : null;
+        if (!editor || !range) return false;
+        releasePosition();
+        window.clearTimeout(revealTimerRef.current);
+        editor.view.dispatch(editor.state.tr
+          .setSelection(TextSelection.create(editor.state.doc, range.from))
+          .setMeta(RevealHighlightPluginKey, { ...range, kind: "quote" }));
+        editor.view.focus();
+        scrollPositionIntoView(editor, range.from);
+        revealTimerRef.current = window.setTimeout(() => {
+          if (!editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(RevealHighlightPluginKey, null));
+        }, REVEAL_MS);
+        return true;
+      },
+      pickNotePassage,
+      notePositions: () => (editor && !unreadDocRef.current ? currentNotePositions(editor) : []),
       editor,
     }),
-    [editor, releasePosition],
+    [editor, pickNotePassage, releasePosition],
   );
 
   // Clicking anywhere in the wrap (including the generous margins / typewriter
@@ -441,10 +482,62 @@ export const TiptapEditor = forwardRef<TiptapHandle, Props>(function TiptapEdito
         <div role="alert" className="tiptap-content-error">{contentErrorNotice}</div>
       )}
       <EditorContent editor={editor} className="tiptap-editor" />
+      {editor && readOnly && notes && <SelectionNoteBar editor={editor} pick={pickNotePassage} />}
       <TypewriterScroll editor={editor} enabled={!!typewriter} />
     </div>
   );
 });
+
+/** The span of a marker an older note left in the document. */
+function markerRange(editor: Editor, noteId: string): PassageMatch | null {
+  let found: PassageMatch | null = null;
+  editor.state.doc.descendants((node, pos) => {
+    if (!found && node.type.name === "noteMarker" && node.attrs.noteId === noteId) {
+      found = { from: pos, to: pos + node.nodeSize };
+    }
+    return !found;
+  });
+  return found;
+}
+
+function notePassage(editor: Editor): NoteAt | null {
+  const ranges = paragraphRanges(editor.state.doc);
+  const { from, to, empty } = editor.state.selection;
+  const range = empty ? sentenceAt(ranges, from) : { from, to };
+  const position = range && describeNotePosition(noteText(ranges), range.from, range.to);
+  if (!range || !position) return null;
+  return { position, rect: endRect(editor, range.to) };
+}
+
+function endRect(editor: Editor, pos: number): DOMRect {
+  try {
+    const at = editor.view.coordsAtPos(pos, -1);
+    return new DOMRect(at.left, at.top, 0, at.bottom - at.top);
+  } catch {
+    // Nothing is laid out to measure.
+    return editor.view.dom.getBoundingClientRect();
+  }
+}
+
+function currentNotePositions(editor: Editor): Array<NotePosition & { id: string }> {
+  const { state } = editor;
+  const notes = NoteHighlightPluginKey.getState(state)?.notes ?? [];
+  if (notes.length === 0) return [];
+  const ranges = paragraphRanges(state.doc);
+  const text = noteText(ranges);
+  const known = noteRanges(state);
+  return notes.flatMap((note) => {
+    let range = known.get(note.id) ?? null;
+    if (!range && !note.quote) {
+      // From before notes quoted anything: take the sentence its marker is in,
+      // so it no longer depends on the marker.
+      const marker = markerRange(editor, note.id);
+      range = marker && sentenceAt(ranges, marker.from);
+    }
+    const position = range && describeNotePosition(text, range.from, range.to);
+    return position ? [{ id: note.id, ...position }] : [];
+  });
+}
 
 function readsWithSchema(schema: Schema, doc: object): boolean {
   try {

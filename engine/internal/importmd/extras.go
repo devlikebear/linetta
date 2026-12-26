@@ -238,9 +238,11 @@ func RestoreExtras(ctx context.Context, ex Extras, now int64, projectID string, 
 				createdAt = now
 			}
 			if _, err := ex.Notes.Create(ctx, note.NewInput{
-				NodeID: newID,
-				Anchor: mn.Anchor,
-				Body:   mn.Body,
+				NodeID:     newID,
+				Anchor:     mn.Anchor,
+				Body:       mn.Body,
+				Position:   note.Position{Quote: mn.Quote, Prefix: mn.Prefix, Paragraph: mn.Paragraph},
+				ResolvedAt: mn.ResolvedAt,
 			}, createdAt); err != nil {
 				return err
 			}

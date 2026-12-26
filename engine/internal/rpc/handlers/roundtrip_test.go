@@ -170,7 +170,8 @@ func TestExportImportRoundTripCompleteness(t *testing.T) {
 		t.Fatalf("create beat: %v", err)
 	}
 
-	if _, err := src.notes.Create(ctx, note.NewInput{NodeID: seedID, Anchor: 3, Body: "여기 묘사 보강"}, now); err != nil {
+	if _, err := src.notes.Create(ctx, note.NewInput{NodeID: seedID, Anchor: 3, Body: "여기 묘사 보강",
+		Position: note.Position{Quote: "지도를 펼쳤다", Prefix: "그는 ", Paragraph: 1}, ResolvedAt: 77}, now); err != nil {
 		t.Fatalf("create note: %v", err)
 	}
 
@@ -317,6 +318,9 @@ func TestExportImportRoundTripCompleteness(t *testing.T) {
 	}
 	if len(importedNotes) != 1 || importedNotes[0].Body != "여기 묘사 보강" || importedNotes[0].Anchor != 3 {
 		t.Fatalf("notes = %+v", importedNotes)
+	}
+	if got := importedNotes[0]; got.Position != (note.Position{Quote: "지도를 펼쳤다", Prefix: "그는 ", Paragraph: 1}) || got.ResolvedAt != 77 {
+		t.Errorf("note lost its place on the way: %+v", got)
 	}
 
 	cards, err := dst.facts.List(ctx, fact.ListFilter{ProjectID: result.ProjectID})

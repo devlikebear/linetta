@@ -435,6 +435,8 @@ type HierarchicalContext struct {
 type NoteBrief struct {
 	Anchor int    `json:"anchor"`
 	Body   string `json:"body"`
+	// Quote is the passage the note is about; empty on older notes.
+	Quote string `json:"quote,omitempty"`
 }
 
 // EntityBrief is the entity slice we send to the LLM. Just enough to ground

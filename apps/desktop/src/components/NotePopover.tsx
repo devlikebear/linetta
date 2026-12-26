@@ -1,106 +1,121 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { notes as notesApi } from "../lib/rpc";
-import type { Note } from "../lib/types";
+import { useCallback, useEffect, useRef, useState } from "react";
+
 import { useI18n } from "../lib/i18n";
 import "./NotePopover.css";
 
+const WIDTH = 280;
+const ROOM = 220;
+
 interface Props {
-  noteId: string;
-  targetEl: HTMLElement | null;
+  /** What the note says; empty for a highlight or a note being made. */
+  body: string;
+  /** Not saved yet: the passage was only just picked. */
+  isNew?: boolean;
+  /** Where the passage is on screen. */
+  rect: DOMRect;
   mode: "read" | "edit";
+  onSave: (body: string) => Promise<void>;
+  onDelete?: () => Promise<void>;
+  onResolve?: () => Promise<void>;
   onClose: () => void;
-  onSaved?: (n: Note) => void;
-  onDeleted?: (noteId: string) => void;
 }
 
-export function NotePopover({ noteId, targetEl, mode, onClose, onSaved, onDeleted }: Props) {
+export function NotePopover({ body, isNew = false, rect, mode, onSave, onDelete, onResolve, onClose }: Readonly<Props>) {
   const { t } = useI18n();
   const popoverRef = useRef<HTMLDivElement | null>(null);
-  const [note, setNote] = useState<Note | null>(null);
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState(body);
   const [busy, setBusy] = useState(false);
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
-    notesApi.get(noteId).then(
-      (n) => {
-        if (cancelled) return;
-        setNote(n);
-        setDraft(n.body);
-      },
-      () => { if (!cancelled) onClose(); },
-    );
-    return () => { cancelled = true; };
-  }, [noteId, onClose]);
-
-  useLayoutEffect(() => {
-    if (!targetEl) return;
-    const rect = targetEl.getBoundingClientRect();
-    const popW = 280;
-    let left = rect.left + window.scrollX;
-    if (left + popW > window.innerWidth - 12) {
-      left = window.innerWidth - popW - 12;
+  const run = useCallback(async (action: () => Promise<void>) => {
+    setBusy(true);
+    try {
+      await action();
+      onClose();
+    } catch {
+      // The caller has said what went wrong; the words stay here to try again.
+      setBusy(false);
     }
-    const top = rect.bottom + window.scrollY + 6;
-    setPos({ left, top });
-  }, [targetEl, note]);
+  }, [onClose]);
+
+  // Going elsewhere keeps what was written. Nothing written leaves nothing.
+  const leave = useCallback(() => {
+    if (busy) return;
+    const text = draft.trim();
+    if (text && text !== body) void run(() => onSave(text));
+    else onClose();
+  }, [body, busy, draft, onClose, onSave, run]);
 
   useEffect(() => {
-    if (mode !== "edit") return;
-    const handler = (e: MouseEvent) => {
-      if (!popoverRef.current) return;
-      if (popoverRef.current.contains(e.target as Node)) return;
-      if (targetEl && targetEl.contains(e.target as Node)) return;
-      onClose();
+    if (mode !== "edit") return undefined;
+    const outside = (e: Event) => !popoverRef.current?.contains(e.target as Node);
+    const onMouseDown = (e: MouseEvent) => {
+      if (outside(e)) leave();
     };
-    window.addEventListener("mousedown", handler);
-    return () => window.removeEventListener("mousedown", handler);
-  }, [mode, onClose, targetEl]);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        // Ahead of ZEN, which would close on the same key.
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      } else if (outside(e)) {
+        leave();
+      }
+    };
+    window.addEventListener("mousedown", onMouseDown);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      window.removeEventListener("mousedown", onMouseDown);
+      window.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [leave, mode, onClose]);
 
-  if (!note || !pos) return null;
-
-  const save = async () => {
-    const body = draft.trim();
-    if (!body) return;
-    setBusy(true);
-    try {
-      const updated = await notesApi.update({ id: noteId, body });
-      onSaved?.(updated);
-      onClose();
-    } finally { setBusy(false); }
-  };
-
-  const remove = async () => {
-    setBusy(true);
-    try {
-      await notesApi.delete(noteId);
-      onDeleted?.(noteId);
-      onClose();
-    } finally { setBusy(false); }
+  const above = rect.bottom + ROOM > window.innerHeight && rect.top > ROOM;
+  const place = {
+    left: Math.max(12, Math.min(rect.left, window.innerWidth - WIDTH - 12)),
+    ...(above ? { bottom: window.innerHeight - rect.top + 6 } : { top: rect.bottom + 6 }),
   };
 
   return (
     <div
       ref={popoverRef}
-      className="note-popover"
-      style={{ left: pos.left, top: pos.top }}
-      onMouseDown={(e) => e.stopPropagation()}
+      className={`note-popover${mode === "read" ? " is-read" : ""}`}
+      style={place}
+      data-testid="note-popover"
     >
       {mode === "read" ? (
-        <div className="note-body">{note.body}</div>
+        <div className="note-body">{body}</div>
       ) : (
         <>
           <textarea
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
-            autoFocus
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                void run(() => onSave(draft.trim()));
+              }
+            }}
+            // A click on a passage must not take the keyboard from the text.
+            autoFocus={isNew}
+            aria-label={t("notes.memo")}
+            placeholder={t("notes.placeholder")}
             disabled={busy}
           />
           <div className="note-actions">
-            <button type="button" className="btn ghost sm note-danger" onClick={remove} disabled={busy}>{t("workspace.delete")}</button>
+            {onDelete && (
+              <button type="button" className="btn ghost sm note-danger" onClick={() => void run(onDelete)} disabled={busy}>
+                {t("workspace.delete")}
+              </button>
+            )}
             <span className="spacer" />
-            <button type="button" className="btn accent sm" onClick={save} disabled={busy || !draft.trim()}>{t("common.save")}</button>
+            {onResolve && (
+              <button type="button" className="btn ghost sm" onClick={() => void run(onResolve)} disabled={busy}>
+                {t("notes.resolve")}
+              </button>
+            )}
+            <button type="button" className="btn accent sm" onClick={() => void run(() => onSave(draft.trim()))} disabled={busy}>
+              {t("common.save")}
+            </button>
           </div>
         </>
       )}

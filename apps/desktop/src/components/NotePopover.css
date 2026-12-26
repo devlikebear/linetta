@@ -1,3 +1,27 @@
+/* Highlighter yellow in every theme, thin enough for either ink. */
+:root {
+  --note-mark: color-mix(in srgb, #f0b400 26%, transparent);
+  --note-mark-line: color-mix(in srgb, #d99a00 80%, transparent);
+}
+.note-mark { padding: .12em 0; background: var(--note-mark); border-radius: 2px; cursor: pointer; }
+.note-mark.has-note { box-shadow: inset 0 -2px 0 var(--note-mark-line); }
+
+/* Offered on a selection while reading. */
+.note-bar {
+  position: fixed; z-index: 95; display: flex; gap: 2px; padding: 4px;
+  border: 1px solid var(--line); border-radius: var(--r-md);
+  background: var(--surface); box-shadow: var(--shadow-md);
+}
+.note-bar button {
+  display: flex; align-items: center; gap: 6px; padding: 8px 10px;
+  border: 0; border-radius: var(--r-sm); background: transparent;
+  color: var(--ink-soft); font-size: 13px; white-space: nowrap;
+}
+.note-bar button:hover { background: var(--surface-2); color: var(--ink); }
+
+/* It would sit under the pointer that opened it. */
+.note-popover.is-read { pointer-events: none; }
+
 /* Note marker rendered inline in the editor (referenced by Tiptap +
    NoteMarkerExtension). */
 .note-marker {
@@ -15,14 +39,14 @@
 /* Floating note popover — uses the panel design language for surface + .btn
    for actions. */
 .note-popover {
-  position: absolute;
+  position: fixed;
   width: 280px;
   background: var(--surface-2);
   border: 1px solid var(--line);
   border-radius: var(--r-md);
   box-shadow: var(--shadow-lg);
   padding: 14px;
-  z-index: 80;
+  z-index: 95;
   font-size: 13.5px;
   color: var(--ink);
 }

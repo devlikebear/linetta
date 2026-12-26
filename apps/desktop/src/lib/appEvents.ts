@@ -1,11 +1,16 @@
 import type { Settings } from "./types";
 import type { Editor } from "@tiptap/react";
+import type { NoteAt } from "./noteAnchor";
 
 export interface LinettaEventMap {
   "linetta:settings-updated": Settings;
   "linetta:note-hover": { noteId: string; target: HTMLElement };
   "linetta:note-hover-end": { noteId: string };
   "linetta:note-click": { noteId: string; target: HTMLElement };
+  /** The writer asked for a note on a passage that has none yet. */
+  "linetta:note-new": NoteAt;
+  /** Marks a passage without opening anything to write in. */
+  "linetta:note-highlight": NoteAt;
   "linetta:mention-pick-new": {
     query: string;
     range: { from: number; to: number };

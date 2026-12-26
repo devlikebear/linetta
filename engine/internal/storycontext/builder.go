@@ -374,7 +374,11 @@ func (b *ContextBuilder) BuildFull(ctx context.Context, nodeID, prompt, selectio
 		}
 		noteBriefs = make([]NoteBrief, 0, len(ns))
 		for _, n := range ns {
-			noteBriefs = append(noteBriefs, NoteBrief{Anchor: n.Anchor, Body: n.Body})
+			// A highlight says nothing to act on, and a note ticked off is done.
+			if n.Body == "" || n.ResolvedAt > 0 {
+				continue
+			}
+			noteBriefs = append(noteBriefs, NoteBrief{Anchor: n.Anchor, Body: n.Body, Quote: n.Quote})
 		}
 	}
 
@@ -1515,11 +1519,25 @@ func renderRelationshipsPreview(relationships []RelationBrief) string {
 func renderNotesPreview(notes []NoteBrief) string {
 	var b strings.Builder
 	for _, n := range notes {
-		b.WriteString("- ")
-		b.WriteString(n.Body)
-		b.WriteString("\n")
+		b.WriteString(noteLine(n))
 	}
 	return b.String()
+}
+
+// maxNoteQuoteRunes is enough of a quoted passage to find it by.
+const maxNoteQuoteRunes = 80
+
+// noteLine is one note as the brief lists it: the passage, then what the
+// writer said about it.
+func noteLine(n NoteBrief) string {
+	if n.Quote == "" {
+		return "- " + n.Body + "\n"
+	}
+	quote := []rune(n.Quote)
+	if len(quote) > maxNoteQuoteRunes {
+		quote = append(quote[:maxNoteQuoteRunes:maxNoteQuoteRunes], '…')
+	}
+	return "- “" + string(quote) + "” → " + n.Body + "\n"
 }
 
 // episodeLength measures the episode n is a scene of, for a work that bounds
