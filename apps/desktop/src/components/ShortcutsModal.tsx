@@ -18,6 +18,7 @@ const SHORTCUTS: Shortcut[] = [
   { keys: "⌘.", labelKey: "shortcuts.exitZenDialog" },
   { keys: "esc", labelKey: "shortcuts.escape" },
   { keys: "⌘⇧F", labelKey: "workspace.command.contextualEdit" },
+  { keys: "⌘⇧E", labelKey: "shortcuts.toggleReading" },
   { keys: "⌘J", labelKey: "workspace.command.agentPanel" },
   { keys: "⌘Z", labelKey: "shortcuts.undoBody" },
   { keys: "⌘⇧Z", labelKey: "shortcuts.redoBody" },

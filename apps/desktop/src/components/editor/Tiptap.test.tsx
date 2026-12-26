@@ -48,6 +48,38 @@ const mentionDoc = {
 };
 
 describe("TiptapEditor", () => {
+  it("switches between reading and editing in place, without reporting a change", async () => {
+    const ref = createRef<TiptapHandle>();
+    const onChange = vi.fn();
+    const props = { ref, initialDoc: textDoc, onChange };
+    const { rerender } = render(<TiptapEditor {...props} />);
+    await waitFor(() => expect(ref.current?.editor).toBeTruthy());
+    const editor = ref.current!.editor!;
+    act(() => { editor.commands.setTextSelection(3); });
+
+    rerender(<TiptapEditor {...props} readOnly />);
+    expect(editor.isEditable).toBe(false);
+    // Closing a panel asks for focus; while reading that must not move anything.
+    act(() => ref.current!.focus());
+    expect(ref.current!.getSelection()).toEqual({ from: 3, to: 3 });
+
+    rerender(<TiptapEditor {...props} />);
+    expect(ref.current!.editor).toBe(editor);
+    expect(editor.isEditable).toBe(true);
+    expect(ref.current!.getSelection()).toEqual({ from: 3, to: 3 });
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("keeps a doc it cannot read locked when editing is switched on", async () => {
+    const ref = createRef<TiptapHandle>();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { rerender } = render(<TiptapEditor ref={ref} initialDoc={mentionDoc} onChange={vi.fn()} readOnly />);
+    await waitFor(() => expect(ref.current?.editor).toBeTruthy());
+    warn.mockRestore();
+    rerender(<TiptapEditor ref={ref} initialDoc={mentionDoc} onChange={vi.fn()} />);
+    expect(ref.current!.editor!.isEditable).toBe(false);
+  });
+
   // Tiptap opens a doc with an unknown node type as an empty paragraph. If the
   // editor then saved, the scene would be overwritten with nothing.
   it("holds a doc it cannot read read-only and never reports the empty fallback", async () => {

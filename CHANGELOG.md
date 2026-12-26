@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Added: reading mode. "Read" on the top bar, or Cmd/Ctrl+Shift+E, locks the
+  text so a stray key cannot change it, and the same button or key goes back to
+  editing where you were reading. It stays on as you move between episodes, and
+  works in ZEN mode.
+
 ## v1.33.0 - 2026-12-25
 
 - Added: on Claude Code, Antigravity and ChatGPT (Codex), the agent panel shows

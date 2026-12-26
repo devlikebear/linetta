@@ -15,6 +15,9 @@ import type { CharCountBasis } from "../../lib/types";
 export interface TiptapHandle {
   /** Move keyboard focus into the editor (end of current document). */
   focus: () => void;
+  /** Take the keyboard where the writer is looking: the cursor stays if it is
+   *  on screen, and otherwise moves to a line that is. Never scrolls. */
+  focusInView: () => void;
   /** Return the current Tiptap JSON doc. */
   getDoc: () => object;
   /** Return the current ProseMirror selection range, or null if no editor view. */
@@ -103,8 +106,8 @@ interface Props {
   /** Fired once the editor has finished opening (autofocus included) and the
    *  handle can be used, e.g. to reveal a passage in a scene opened for it. */
   onReady?: () => void;
-  /** Shows the document without letting it be edited, focused or saved. Read
-   *  once, when the editor opens. */
+  /** Shows the document without letting it be typed in. Can change while the
+   *  editor is open: the document, the cursor and the scroll stay as they are. */
   readOnly?: boolean;
 }
 
@@ -213,9 +216,21 @@ export const TiptapEditor = forwardRef<TiptapHandle, Props>(function TiptapEdito
     };
   }, [editor]);
 
-  // Cmd+S → manual save (intercept before browser save dialog).
+  // Follow `readOnly` in place, like `focus` above. setEditable would announce
+  // an update by default, and that would save a scene nobody edited.
   useEffect(() => {
-    if (!editor || readOnly) return;
+    if (!editor) return;
+    const editable = !readOnly && !unreadDocRef.current;
+    if (editor.isEditable === editable) return;
+    editor.setEditable(editable, false);
+    // Node views draw themselves again on a transaction, not on an option.
+    editor.view.dispatch(editor.state.tr);
+  }, [editor, readOnly]);
+
+  // Cmd+S → manual save (intercept before browser save dialog). A pane that
+  // only shows a scene passes no handler and leaves the key alone.
+  useEffect(() => {
+    if (!editor || (readOnly && !onManualSave)) return;
     const handler = (e: KeyboardEvent) => {
       const isMac = navigator.platform.toLowerCase().includes("mac");
       const isSave = (isMac ? e.metaKey : e.ctrlKey) && e.key.toLowerCase() === "s";
@@ -251,7 +266,17 @@ export const TiptapEditor = forwardRef<TiptapHandle, Props>(function TiptapEdito
   useImperativeHandle(
     ref,
     () => ({
-      focus: () => editor?.commands.focus("end"),
+      // Nothing to type into while reading, and "end" would scroll there.
+      focus: () => {
+        if (editor?.isEditable) editor.commands.focus("end");
+      },
+      focusInView: () => {
+        // On touch, focus raises the keyboard over the text; see autofocus.
+        if (!editor?.isEditable || isTouchPrimary()) return;
+        const pos = visiblePositionFor(editor);
+        if (pos !== null) editor.commands.setTextSelection(pos);
+        editor.view.focus();
+      },
       getDoc: () => unreadDocRef.current ?? editor?.getJSON() ?? {},
       getSelection: () => {
         if (!editor) return null;
@@ -489,6 +514,24 @@ function scrollPositionIntoView(editor: Editor, pos: number) {
       // Not laid out (a hidden pane, a test DOM): the selection is still set.
     }
   });
+}
+
+/** Where the cursor should go to be on screen: null when it already is, or
+ *  when nothing can be measured. */
+function visiblePositionFor(editor: Editor): number | null {
+  try {
+    const { view } = editor;
+    const scroller = findScrollableParent(view.dom);
+    if (!scroller) return null;
+    const rect = scroller.getBoundingClientRect();
+    const cursor = view.coordsAtPos(view.state.selection.head);
+    if (cursor.top >= rect.top && cursor.bottom <= rect.bottom) return null;
+    // A third of the way down, as in scrollPositionIntoView.
+    const left = view.dom.getBoundingClientRect().left + 1;
+    return view.posAtCoords({ left, top: rect.top + rect.height / 3 })?.pos ?? null;
+  } catch {
+    return null;
+  }
 }
 
 function findScrollableParent(el: HTMLElement | null): HTMLElement | null {

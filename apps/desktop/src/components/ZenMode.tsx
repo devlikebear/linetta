@@ -1,6 +1,6 @@
 import type { AnyExtension } from "@tiptap/core";
 import { useEffect, useRef, useState } from "react";
-import { Minimize2 } from "lucide-react";
+import { BookOpenText, Minimize2, Pencil } from "lucide-react";
 import "./ZenMode.css";
 import { TiptapEditor, type TiptapHandle } from "./editor/Tiptap";
 import { localeForLanguage, useI18n } from "../lib/i18n";
@@ -23,6 +23,9 @@ interface Props {
   onManualSave: (doc: object) => void;
   onMountEditor?: (handle: TiptapHandle | null) => void;
   onExit: () => void;
+  /** Reading mode, shared with the workspace. */
+  reading?: boolean;
+  onToggleReading?: () => void;
 }
 
 export function ZenMode({
@@ -39,11 +42,14 @@ export function ZenMode({
   onManualSave,
   onMountEditor,
   onExit,
+  reading = false,
+  onToggleReading,
 }: Props) {
   const { language, t } = useI18n();
   const locale = localeForLanguage(language);
   const [showBar, setShowBar] = useState(false);
   const editorRef = useRef<TiptapHandle | null>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const hideTimer = useRef<number | null>(null);
 
   // ESC and Cmd+Period exit.
@@ -77,6 +83,12 @@ export function ZenMode({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Nothing takes focus while reading, so the page does: Space and the arrows
+  // scroll it, instead of pressing whichever button was used last.
+  useEffect(() => {
+    if (reading) scrollRef.current?.focus({ preventScroll: true });
+  }, [reading]);
+
   // Hover top 8px → flash progress bar for 2s.
   const onPointerMove = (e: React.PointerEvent) => {
     if (e.clientY > 8) return;
@@ -107,11 +119,18 @@ export function ZenMode({
         <span>ZEN</span>
         <span>{statusText}</span>
         {/* Esc is the keyboard's way out; a touch screen has no Esc. */}
-        <button type="button" className="zen-exit" onClick={onExit}>
-          <Minimize2 size={14} /> {t("workspace.zenExit")}
-        </button>
+        <div className="zen-actions">
+          {onToggleReading && (
+            <button type="button" className="zen-exit" onClick={onToggleReading} data-testid="zen-reading-toggle">
+              {reading ? <Pencil size={14} /> : <BookOpenText size={14} />} {t(reading ? "workspace.reading.edit" : "workspace.reading.read")}
+            </button>
+          )}
+          <button type="button" className="zen-exit" onClick={onExit}>
+            <Minimize2 size={14} /> {t("workspace.zenExit")}
+          </button>
+        </div>
       </div>
-      <div className="zen-col">
+      <div className="zen-col" ref={scrollRef} tabIndex={reading ? -1 : undefined}>
         <TiptapEditor
           ref={(h) => {
             editorRef.current = h;
@@ -125,6 +144,7 @@ export function ZenMode({
           onCharCount={onCharCount}
           charCountBasis={charCountBasis}
           onManualSave={onManualSave}
+          readOnly={reading}
         />
       </div>
     </div>

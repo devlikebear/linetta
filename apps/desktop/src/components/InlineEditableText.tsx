@@ -7,11 +7,12 @@ interface Props {
   autoFocus?: boolean;
   allowEmpty?: boolean;
   placeholder?: string;
+  readOnly?: boolean;
   onCommit: (value: string) => void | Promise<void>;
   onCancel?: () => void;
 }
 
-export function InlineEditableText({ value, ariaLabel, className, autoFocus, allowEmpty = false, placeholder, onCommit, onCancel }: Props) {
+export function InlineEditableText({ value, ariaLabel, className, autoFocus, allowEmpty = false, placeholder, readOnly, onCommit, onCancel }: Props) {
   const [draft, setDraft] = useState(value);
   const inputRef = useRef<HTMLInputElement>(null);
   const committingRef = useRef(false);
@@ -56,6 +57,7 @@ export function InlineEditableText({ value, ariaLabel, className, autoFocus, all
       className={`inline-edit-input${className ? ` ${className}` : ""}`}
       value={draft}
       placeholder={placeholder}
+      readOnly={readOnly}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={() => { void commit(); }}
       onKeyDown={(e) => {

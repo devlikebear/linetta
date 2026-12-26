@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({ get: vi.fn(), items: vi.fn() }));
 
 vi.mock("@tiptap/react", () => ({
   NodeViewWrapper: ({ children, as: _as, ...rest }: { children: ReactNode; as?: string }) => <figure {...rest}>{children}</figure>,
+  useEditorState: ({ editor, selector }: { editor: unknown; selector: (ctx: { editor: unknown }) => unknown }) => selector({ editor }),
 }));
 vi.mock("../../lib/rpc", () => ({
   illustrations: { get: mocks.get },
