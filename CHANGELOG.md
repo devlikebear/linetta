@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Added: a copy button under each of your messages and each reply in the agent
+  panel. A reply is copied as the markdown the agent wrote, so its headings and
+  lists survive when you paste it to another agent.
+
 ## v1.34.1 - 2026-12-26
 
 - Changed: the passes that run after a turn (settling the ledger, the episode
