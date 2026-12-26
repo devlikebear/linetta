@@ -1228,6 +1228,9 @@ func TestConversationTitle_isTheWritersOwnWords(t *testing.T) {
 	if got := listLine(writersWords(stored)); got != "이 문장을 다듬어 줘" {
 		t.Fatalf("title = %q", got)
 	}
+	if got := listLine("## 제목\n\n- **굵은** 말 - 3 * 4"); got != "제목 굵은 말 - 3 * 4" {
+		t.Fatalf("excerpt = %q", got)
+	}
 	if got := []rune(listLine(strings.Repeat("가", 200))); len(got) != maxListLine+1 {
 		t.Fatalf("%d runes", len(got))
 	}

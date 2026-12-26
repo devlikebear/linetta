@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Bot, FileDiff, History, ImagePlus, Quote, Send, Square, X } from "lucide-react";
+import { Bot, FileDiff, History, ImagePlus, Quote, Send, Square, SquarePen, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { agent as agentApi, proposals as proposalsApi, providers as providersApi, settings as settingsApi } from "../../lib/rpc";
 import type { AgentAsk, AgentCitation, AgentConversation, AgentHistoryRow, AgentPrompt, AgentRunStatus, PassageTarget, ProposalsChangedPayload, ProviderStatus } from "../../lib/types";
@@ -2076,26 +2076,30 @@ export function AgentPanel({
         {ready && (
           <button
             type="button"
-            className="btn ghost sm"
+            className="panel-close agent-head-icon"
             data-testid="agent-conversations-toggle"
+            aria-label={t("agentPanel.conversations")}
+            title={t("agentPanel.conversations")}
             aria-expanded={showConversations}
             onClick={toggleConversations}
           >
-            <History size={13} aria-hidden="true" /> {t("agentPanel.conversations")}
+            <History size={16} />
           </button>
         )}
         {ready && lines.length > 0 && (
           <button
             type="button"
-            className="btn ghost sm"
+            className="panel-close agent-head-icon"
             data-testid="agent-start-fresh"
+            aria-label={t("agentPanel.startFresh")}
+            title={t("agentPanel.startFresh")}
             disabled={busy || switching}
             onClick={() => {
               setShowConversations(false);
               setConfirmFresh(true);
             }}
           >
-            {t("agentPanel.startFresh")}
+            <SquarePen size={16} />
           </button>
         )}
         <button type="button" className="panel-close" onClick={onClose} aria-label={t("common.close")}><X size={16} /></button>

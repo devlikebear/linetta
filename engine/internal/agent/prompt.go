@@ -541,12 +541,16 @@ func writersWords(content string) string {
 
 var imagesMark = regexp.MustCompile(`\s*<images count="\d+"/>$`)
 
+// markdownMarks is the markup a list line would show as symbols: emphasis,
+// code, and what opens a heading, quote or list item.
+var markdownMarks = regexp.MustCompile("(?m)\\*\\*|`|^\\s*(?:#{1,6}|>|[-*])\\s+")
+
 // maxListLine is how much of a message the conversation list carries, in runes.
 const maxListLine = 80
 
 // listLine is the start of a message on one line.
 func listLine(content string) string {
-	line := []rune(strings.Join(strings.Fields(content), " "))
+	line := []rune(strings.Join(strings.Fields(markdownMarks.ReplaceAllString(content, "")), " "))
 	if len(line) > maxListLine {
 		return strings.TrimSpace(string(line[:maxListLine])) + "…"
 	}

@@ -410,6 +410,11 @@
 .agent-fresh-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; }
 .agent-fresh-actions .chip { margin-right: auto; }
 
+/* Icons, not words: the header is as narrow as the panel. */
+.agent-head-icon { flex: none; cursor: pointer; }
+.agent-head-icon[aria-expanded="true"] { background: var(--surface-3); color: var(--ink); }
+.agent-head-icon:disabled { opacity: .5; cursor: default; }
+
 .agent-conversations {
   flex: none;
   max-height: 55%;
