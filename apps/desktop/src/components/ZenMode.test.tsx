@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../lib/i18n";
@@ -55,6 +56,15 @@ describe("ZenMode", () => {
     fireEvent.pointerMove(overlay!, { clientY: 4 });
 
     expect(container.querySelector<HTMLElement>(".zen-progress-fill")).toHaveStyle({ width: "50%" });
+  });
+
+  it("stays in reading mode and offers the way back to editing", async () => {
+    const onToggleReading = vi.fn();
+    const { container } = renderZen({ reading: true, onToggleReading });
+
+    expect(container.querySelector(".zen-col")).toHaveFocus();
+    await userEvent.click(screen.getByTestId("zen-reading-toggle"));
+    expect(onToggleReading).toHaveBeenCalledOnce();
   });
 
   it("offers a button out of ZEN for screens without Esc", async () => {

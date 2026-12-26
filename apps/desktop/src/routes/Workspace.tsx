@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, MouseEvent as ReactMouseEvent } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import { Search, Command as CommandIcon, Maximize2, ArrowLeft, BookOpen, Library, Replace, Menu, Keyboard, Bot, Cloud, Columns2, Image as ImageIcon } from "lucide-react";
+import { Search, Command as CommandIcon, Maximize2, ArrowLeft, BookOpen, BookOpenText, Pencil, Library, Replace, Menu, Keyboard, Bot, Cloud, Columns2, Image as ImageIcon } from "lucide-react";
 import { organizeEpisode } from "../lib/organizeEpisode";
 import { agent as agentApi, syncApi, nodes, projects, snapshots, entities as entitiesApi, mentions as mentionsApi, threads as threadsApi, beats as beatsApi, settings as settingsApi, exportApi, notes as notesApi, gitSync, stats as statsApi, diagnostics as diagnosticsApi, publishApi, vaultApi, illustrations as illustrationsApi, illustrationRequests as illustrationRequestsApi } from "../lib/rpc";
 import { reasonMessage, rpcErrorMessage, saveErrorMessage } from "../lib/rpcMessage";
@@ -141,6 +141,9 @@ export function Workspace() {
   const [todayChars, setTodayChars] = useState<number | null>(null);
   const [typewriter, setTypewriter] = useState(false);
   const [focus, setFocus] = useState(false);
+  // Reading mode: the open scene cannot be typed in. Kept across scenes, and
+  // always off when a work is opened.
+  const [reading, setReading] = useState(false);
   const [railCollapsed, setRailCollapsed] = useState(() => seedRailCollapsed());
   const [saveStatus, setSaveStatus] = useState<SaveStatus>({ kind: "idle" });
   // Whether the buffer holds edits the engine has not seen. An external
@@ -317,6 +320,7 @@ export function Workspace() {
     if (!agentOpen) setAgentSelection(null);
   }, [agentOpen]);
   const loadRef = useRef<LoadState | null>(null);
+  const editorScrollRef = useRef<HTMLElement>(null);
   // The keydown effect below registers once with an intentionally empty dep
   // array (toggleAgent is a stable useCallback), so it cannot see later
   // updates to `agentAvailable` through its own closure. Mirror it into a
@@ -464,6 +468,17 @@ export function Workspace() {
       unsubscribeClick();
     };
   }, []);
+
+  const toggleReading = useCallback(() => setReading((v) => !v), []);
+  // Hand the keyboard over once the editor has changed mode: to the text when
+  // editing, to the page when reading, so Space and the arrows scroll it.
+  const readingRef = useRef(reading);
+  useEffect(() => {
+    if (readingRef.current === reading) return;
+    readingRef.current = reading;
+    if (!reading) (zenOpenRef.current ? zenEditorRef : editorRef).current?.focusInView();
+    else if (!zenOpenRef.current) editorScrollRef.current?.focus({ preventScroll: true });
+  }, [reading]);
 
   const enterZen = useCallback(() => {
     savedSelectionRef.current = editorRef.current?.getSelection() ?? null;
@@ -1101,6 +1116,10 @@ export function Workspace() {
           return;
         }
         setSearchOpen(true);
+      } else if (e.shiftKey && e.code === "KeyE") {
+        // By position, not letter: a Korean input source reports "ㄸ" here.
+        e.preventDefault();
+        toggleReading();
       } else if (e.key.toLowerCase() === "j" && agentAvailableRef.current) {
         e.preventDefault();
         toggleAgent();
@@ -1885,6 +1904,7 @@ export function Workspace() {
       id: "add-note",
       section: sectionNode,
       label: t("workspace.command.addMarginNote"),
+      disabled: reading,
       run: async () => {
         const body = await promptDialog(t("workspace.prompt.noteBody"), "");
         if (body === null) return;
@@ -2084,6 +2104,14 @@ export function Workspace() {
       run: enterZen,
     });
     cmds.push({
+      id: "toggle-reading",
+      section: sectionView,
+      label: t(reading ? "workspace.command.readingOff" : "workspace.command.readingOn"),
+      hint: "Cmd+Shift+E",
+      keywords: ["read", "edit", "view", "읽기", "편집", "보기", "閲覧", "編集"],
+      run: toggleReading,
+    });
+    cmds.push({
       id: "toggle-focus",
       section: sectionView,
       label: focus ? t("workspace.command.toggleFocusOff") : t("workspace.command.toggleFocusOn"),
@@ -2140,7 +2168,7 @@ export function Workspace() {
       run: () => setShortcutsOpen(true),
     });
     return cmds;
-  }, [load, navigateToNode, navigate, promptDialog, enterZen, focus, railCollapsed, outlinePreset, handleCreateSceneFromOutline, handleCreateChapterFromOutline, requestInlineRenameNode, handleMoveSceneFromOutline, handleDeleteSceneFromOutline, copyNodeText, showToast, language, t, toggleFactBook, toggleContextualEdit, toggleCanon, gitSyncAvailable, toggleAgent, agentAvailable, flushPendingSave, publishAvailable, openPublish, vaultAvailable, openVault, organizeOpenEpisode, openHistory, openSidePane]);
+  }, [load, navigateToNode, navigate, promptDialog, enterZen, reading, toggleReading, focus, railCollapsed, outlinePreset, handleCreateSceneFromOutline, handleCreateChapterFromOutline, requestInlineRenameNode, handleMoveSceneFromOutline, handleDeleteSceneFromOutline, copyNodeText, showToast, language, t, toggleFactBook, toggleContextualEdit, toggleCanon, gitSyncAvailable, toggleAgent, agentAvailable, flushPendingSave, publishAvailable, openPublish, vaultAvailable, openVault, organizeOpenEpisode, openHistory, openSidePane]);
 
   // Breadcrumb chain: ancestor container labels + the current scene label.
   const crumbChain = useMemo(() => {
@@ -2347,6 +2375,17 @@ export function Workspace() {
           >
             <CommandIcon size={16} />
           </button>
+          {/* Names what a press does, so the way back reads as plainly as the
+              way in. */}
+          <button
+            type="button"
+            className={`ws-tool${reading ? " is-active" : ""}`}
+            title={t(reading ? "workspace.reading.editHint" : "workspace.reading.readHint")}
+            onClick={toggleReading}
+            data-testid="ws-tool-reading"
+          >
+            {reading ? <Pencil size={15} /> : <BookOpenText size={15} />} {t(reading ? "workspace.reading.edit" : "workspace.reading.read")}
+          </button>
           {sizeClass === "ipad" && (
             <button
               type="button"
@@ -2512,7 +2551,12 @@ export function Workspace() {
             title={t("workspace.resizeHint")}
           />
         )}
-        <section className={`ws-editor${focus ? " focus-mode" : ""}`} data-tour="workspace-editor">
+        <section
+          ref={editorScrollRef}
+          className={`ws-editor${focus && !reading ? " focus-mode" : ""}`}
+          tabIndex={reading ? -1 : undefined}
+          data-tour="workspace-editor"
+        >
           <div className="editor-col">
             {conflictNodeId && (
               /* An agent rewrote the scene the writer is editing. Their
@@ -2558,6 +2602,7 @@ export function Workspace() {
                 value={currentSceneTitle}
                 ariaLabel={t("workspace.sceneName")}
                 className="scene-title-input"
+                readOnly={reading}
                 onCommit={handleSceneTitleCommit}
               />
             </h1>
@@ -2580,8 +2625,9 @@ export function Workspace() {
               }}
               onCharCount={setCharCount}
               charCountBasis={charCountBasis}
-              typewriter={typewriter}
-              focus={focus}
+              typewriter={typewriter && !reading}
+              focus={focus && !reading}
+              readOnly={reading}
               onManualSave={handleManualSave}
               extensions={sceneExtensions}
               contentErrorNotice={t("editor.contentUnreadable")}
@@ -2967,6 +3013,8 @@ export function Workspace() {
           onManualSave={handleManualSave}
           onMountEditor={(h) => { zenEditorRef.current = h; }}
           onExit={exitZen}
+          reading={reading}
+          onToggleReading={toggleReading}
         />
       )}
 
@@ -2987,7 +3035,7 @@ export function Workspace() {
           refreshKey={galleryRefresh}
           onClose={() => setGalleryOpen(false)}
           onNew={() => setIllustrationDialog({ sourceNodeId: load.node.id })}
-          onInsert={load.node.kind === "leaf" ? insertIllustration : undefined}
+          onInsert={load.node.kind === "leaf" && !reading ? insertIllustration : undefined}
           targets={representativeTargets}
           nodeLabel={(id) => nodeLabels.get(id) ?? ""}
           onRepresentativesChanged={() => void refreshIllustrationState(load.project.id)}
@@ -3001,7 +3049,7 @@ export function Workspace() {
           initialScene={illustrationDialog.scene}
           onClose={() => setIllustrationDialog(null)}
           onSaved={() => setGalleryRefresh((n) => n + 1)}
-          onInsert={load.node.kind === "leaf" ? insertIllustration : undefined}
+          onInsert={load.node.kind === "leaf" && !reading ? insertIllustration : undefined}
           onOpenSettings={openImageSettings}
         />
       )}

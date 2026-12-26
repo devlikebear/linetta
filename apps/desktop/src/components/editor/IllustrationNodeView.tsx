@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { NodeViewWrapper, type ReactNodeViewProps } from "@tiptap/react";
+import { NodeViewWrapper, useEditorState, type ReactNodeViewProps } from "@tiptap/react";
 
 import { useI18n } from "../../lib/i18n";
 import { vaultImagesOmitted } from "../../lib/vault";
@@ -16,6 +16,7 @@ export function IllustrationNodeView({ editor, node, updateAttributes, selected 
   const id = typeof node.attrs.id === "string" ? node.attrs.id : null;
   const caption = typeof node.attrs.caption === "string" ? node.attrs.caption : "";
   const { url, failed } = useIllustrationImageState(id);
+  const editable = useEditorState({ editor, selector: (ctx) => ctx.editor.isEditable });
   const [notCarried, setNotCarried] = useState(false);
   useEffect(() => {
     if (!failed) return undefined;
@@ -47,8 +48,8 @@ export function IllustrationNodeView({ editor, node, updateAttributes, selected 
       <input
         className="illustration-node-caption"
         value={caption}
-        placeholder={editor.isEditable ? t("illustration.caption") : ""}
-        readOnly={!editor.isEditable}
+        placeholder={editable ? t("illustration.caption") : ""}
+        readOnly={!editable}
         aria-label={t("illustration.caption")}
         onChange={(e) => updateAttributes({ caption: e.target.value })}
         data-testid="illustration-node-caption"

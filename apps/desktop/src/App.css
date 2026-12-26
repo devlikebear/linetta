@@ -934,6 +934,7 @@ a.btn { text-decoration: none; }
 
 /* ---- Editor ---- */
 .ws-editor { overflow-y: auto; background: var(--paper); min-height: 0; }
+.ws-editor:focus, .zen-col:focus { outline: none; }
 .ws-editor.focus-mode .prose p { opacity: 0.32; transition: opacity .3s; }
 .ws-editor.focus-mode .prose p.near { opacity: 1; }
 
@@ -1029,6 +1030,7 @@ a.btn { text-decoration: none; }
   font-size: 11px; letter-spacing: var(--label-track); text-transform: var(--label-case);
   color: var(--muted-2);
 }
+.zen-actions { display: flex; gap: 8px; flex: none; }
 .zen-exit {
   display: inline-flex; align-items: center; gap: 6px; flex: none;
   padding: 6px 10px; border: 1px solid var(--line-soft); border-radius: var(--r-sm);

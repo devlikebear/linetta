@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Added: reading mode. "Read" on the top bar, or Cmd/Ctrl+Shift+E, locks the
+  text so a stray key cannot change it, and the same button or key goes back to
+  editing where you were reading. It stays on as you move between episodes, and
+  works in ZEN mode.
 - Fixed: opening another scene, or an agent changing the open one, threw the
   editor to the end of the text. Each scene now opens where you left it, with
   the cursor and the lines on screen where they were, also after a restart. A
