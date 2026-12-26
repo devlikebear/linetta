@@ -59,6 +59,28 @@
 .tool-undone { margin-left: auto; flex: none; color: var(--muted); }
 .tool-undo-error { color: var(--danger); }
 
+/* Copies one message, under its bubble. Always in sight: a phone has no hover
+ * to bring it out. */
+.msg-copy {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 4px;
+  min-height: 24px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--muted);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.msg.user .msg-copy { align-self: flex-end; }
+.msg-copy span:empty { display: none; }
+.msg-copy:hover { background: var(--surface-3); color: var(--ink); }
+.msg-copy.is-copied { color: var(--accent-deep); }
+.msg-copy.is-failed { color: var(--danger); }
+
 /* Usage line (#95 Task 6): one quiet line under a finished reply, token
  * counts only — no cost figure (see AgentPanel.tsx for why). */
 .msg-usage {

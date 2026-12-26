@@ -15,6 +15,7 @@ import { hasSubscription, isProviderReady, isTrial } from "../../lib/providers";
 import { formatMillions, TRIAL_LOW_TOKENS, useTrialStatus } from "../../hooks/useTrialStatus";
 import { AgentSetup } from "./AgentSetup";
 import { AskCard } from "./AskCard";
+import { CopyMessageButton } from "./CopyMessageButton";
 import { Markdown } from "./Markdown";
 import { ReviewStatus } from "./ReviewStatus";
 import { SourceCards, sourcePlace, sourceTarget } from "./SourceCards";
@@ -2012,11 +2013,14 @@ export function AgentPanel({
                     </span>
                   ) : null}
                   <div className="msg-bubble">{line.text}</div>
+                  {line.text.trim() ? <CopyMessageButton text={line.text} /> : null}
                 </div>
               );
             }
             if (line.kind === "assistant") {
               const text = line.id === activeAssistantId ? shownActiveText : line.text;
+              // Half a reply is not worth copying: the button waits for the rest.
+              const writing = running && line.id === activeAssistantId;
               const sources = sourcesAt.get(line.id);
               const reviewScenes = reviewAt.get(line.id);
               return (
@@ -2024,6 +2028,7 @@ export function AgentPanel({
                   <div className="msg-bubble">
                     <Markdown text={text} citations={sources} onCite={revealSource} citeTitle={citeTitle} />
                   </div>
+                  {!writing && line.text.trim() ? <CopyMessageButton text={line.text} /> : null}
                   {changeButtons(line.id)}
                   {sources ? <SourceCards citations={sources} onReveal={onRevealPassage} /> : null}
                   {reviewScenes ? <ReviewStatus projectId={projectId} nodeIds={reviewScenes} /> : null}

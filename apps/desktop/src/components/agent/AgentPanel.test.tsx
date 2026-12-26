@@ -3008,3 +3008,60 @@ describe("AgentPanel steering", () => {
     expect(rpc.agentRun).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("copying a message", () => {
+  const writeText = vi.fn();
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    ev.listeners.clear();
+    writeText.mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    rpc.settingsGet.mockResolvedValue({ review_tools_enabled: true });
+    rpc.providersList.mockResolvedValue([row({ configured: true, consented: true })]);
+    rpc.agentHistory.mockResolvedValue([
+      { id: 1, run_id: "r1", role: "user", content: "<selection>\n지문\n</selection>\n\n세계관을 정리해줘", status: "done" },
+      { id: 2, run_id: "r1", role: "assistant", content: "## 작품 개요\n\n- **배경**", status: "done" },
+    ]);
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    Reflect.deleteProperty(navigator, "clipboard");
+  });
+
+  it("copies what the writer typed, and a reply as its markdown", async () => {
+    renderPanel();
+    const [user, reply] = await screen.findAllByTestId("agent-copy");
+
+    fireEvent.click(user);
+    await waitFor(() => expect(user.textContent).toBe("agentPanel.copy.copied"));
+    expect(writeText).toHaveBeenLastCalledWith("세계관을 정리해줘");
+
+    fireEvent.click(reply);
+    await waitFor(() => expect(reply.textContent).toBe("agentPanel.copy.copied"));
+    expect(writeText).toHaveBeenLastCalledWith("## 작품 개요\n\n- **배경**");
+  });
+
+  it("says so when the clipboard refuses", async () => {
+    writeText.mockRejectedValue(new Error("denied"));
+    renderPanel();
+    const [user] = await screen.findAllByTestId("agent-copy");
+    fireEvent.click(user);
+    await waitFor(() => expect(user.textContent).toBe("agentPanel.copy.failed"));
+  });
+
+  it("offers no copy of a reply still being written", async () => {
+    stubFrames();
+    rpc.agentHistory.mockResolvedValue([]);
+    renderPanel();
+    await screen.findByTestId("agent-log");
+    await emit("agent-delta", { run_id: "r2", text: "절반" });
+    await flushFrames();
+    expect(screen.getByText("절반")).toBeTruthy();
+    expect(screen.queryByTestId("agent-copy")).toBeNull();
+
+    await emit("agent-done", { run_id: "r2", usage: { input: 1, output: 1 } });
+    fireEvent.click(await screen.findByTestId("agent-copy"));
+    expect(writeText).toHaveBeenLastCalledWith("절반");
+  });
+});
