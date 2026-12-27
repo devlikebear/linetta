@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.36.0 - 2026-12-27
 
 - Changed: Linetta now updates itself in the background. It looks for a new
   version at launch and every few hours, downloads it while you write, and
