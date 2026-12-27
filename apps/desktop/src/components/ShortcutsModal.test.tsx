@@ -29,7 +29,7 @@ describe("ShortcutsModal", () => {
     expect(await screen.findByText("단축키")).toBeInTheDocument();
     expect(screen.getByText("명령 팔레트 열기")).toBeInTheDocument();
     expect(screen.getByText("전체 검색 열기")).toBeInTheDocument();
-    expect(screen.getByText("⌘P")).toBeInTheDocument();
+    expect(screen.getByText("⌘K")).toBeInTheDocument();
     expect(screen.getByText("⌘F")).toBeInTheDocument();
   });
 

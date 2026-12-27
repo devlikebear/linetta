@@ -1,23 +1,26 @@
 /* Highlighter yellow in every theme, thin enough for either ink. */
 :root {
-  --note-mark: color-mix(in srgb, #f0b400 26%, transparent);
+  --note-mark: color-mix(in srgb, #ffcf33 46%, transparent);
   --note-mark-line: color-mix(in srgb, #d99a00 80%, transparent);
 }
 .note-mark { padding: .12em 0; background: var(--note-mark); border-radius: 2px; cursor: pointer; }
 .note-mark.has-note { box-shadow: inset 0 -2px 0 var(--note-mark-line); }
 
-/* Offered on a selection while reading. */
+/* What can be done with the words picked out, right above them. */
 .note-bar {
-  position: fixed; z-index: 95; display: flex; gap: 2px; padding: 4px;
-  border: 1px solid var(--line); border-radius: var(--r-md);
-  background: var(--surface); box-shadow: var(--shadow-md);
+  position: fixed; z-index: 95; display: flex; padding: 4px;
+  max-width: calc(100vw - 16px); overflow-x: auto; scrollbar-width: none;
+  border-radius: var(--r-md); background: #17181b; color: #fff;
+  box-shadow: 0 0 0 1px rgb(255 255 255 / .1), 0 14px 34px -10px rgb(0 0 0 / .55);
+  animation: rise .16s ease-out;
 }
 .note-bar button {
-  display: flex; align-items: center; gap: 6px; padding: 8px 10px;
+  display: flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 11px; flex: none;
   border: 0; border-radius: var(--r-sm); background: transparent;
-  color: var(--ink-soft); font-size: var(--text-sm); white-space: nowrap;
+  color: inherit; font-size: var(--text-sm); white-space: nowrap;
 }
-.note-bar button:hover { background: var(--surface-2); color: var(--ink); }
+.note-bar button svg { opacity: .7; }
+.note-bar button:hover { background: rgb(255 255 255 / .16); }
 
 /* It would sit under the pointer that opened it. */
 .note-popover.is-read { pointer-events: none; }
@@ -41,10 +44,9 @@
 .note-popover {
   position: fixed;
   width: 280px;
-  background: var(--surface-2);
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  box-shadow: var(--shadow-lg);
+  background: var(--pop);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-md);
   padding: 14px;
   z-index: 95;
   font-size: var(--text-md);

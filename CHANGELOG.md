@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased
+
+- Changed: Linetta has a new look. Only the manuscript is a sheet of paper; the
+  tools around it are a quiet grey, and vermilion marks just the place you are
+  writing. Pretendard sets the interface and MaruBuri the manuscript, both
+  shipped with the app.
+- Changed: the library opens on the last sentence you wrote, with one button to
+  go on from there. Works without a cover get one drawn from their title.
+- Changed: the row of buttons above the manuscript is now one strip of labelled
+  tools at the side, along the bottom on phones.
+- Changed: ⌘K (Ctrl+K) finds scenes, records, sentences in the manuscript and
+  commands from one box. ⌘P still works.
+- Added: picking out words with the mouse offers highlight, note, fact check,
+  ask the agent and draw it, right above them.
+- Added: the ribbon at the top of the sheet takes you back to where you last
+  typed. The bars in the outline show how long each scene is.
+- Added: letter size, line spacing, paper and light or dark can be changed from
+  the manuscript, with the 가 button.
+- Changed: making an illustration uses the whole window, so the form is never
+  cut off and its buttons are always in sight. Settings lists its categories at
+  the side.
+- Fixed: text sizes that varied from screen to screen, and panels cut off in
+  small windows.
+
 ## v1.36.0 - 2026-12-27
 
 - Changed: Linetta now updates itself in the background. It looks for a new

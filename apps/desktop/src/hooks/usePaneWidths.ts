@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import {
   COLLAPSED_RAIL,
+  DOCK_WIDTH,
   EDITOR_MIN,
   PANE_MIN,
   clampPaneWidth,
@@ -46,7 +47,7 @@ export function usePaneWidths(right: RightPane, railCollapsed: boolean, split = 
     });
   }, []);
 
-  const viewport = split ? windowWidth - EDITOR_MIN : windowWidth;
+  const viewport = windowWidth - DOCK_WIDTH - (split ? EDITOR_MIN : 0);
   const fitted = fitPaneWidths(stored, right, viewport, railCollapsed);
   const railWidth = fitted.rail ?? defaultPaneWidth("rail");
   const rightWidth = fitted.right ?? defaultPaneWidth(right);

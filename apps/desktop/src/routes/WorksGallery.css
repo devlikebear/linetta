@@ -82,7 +82,6 @@
   aspect-ratio: 3 / 4;
   object-fit: cover;
   border-radius: 6px;
-  background: var(--book-fade);
 }
 .works-cover-blank {
   display: flex;

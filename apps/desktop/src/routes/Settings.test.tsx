@@ -324,9 +324,9 @@ describe("Settings", () => {
     renderSettings();
 
     await user.click(await screen.findByTestId("settings-tab-writing"));
-    const group = await screen.findByRole("radiogroup", { name: "색 팔레트" });
-    const hanji = within(group).getByRole("radio", { name: /한지/ });
-    const press = within(group).getByRole("radio", { name: /프레스/ });
+    const group = await screen.findByRole("radiogroup", { name: "종이" });
+    const hanji = within(group).getByRole("radio", { name: /흰 종이/ });
+    const press = within(group).getByRole("radio", { name: /회색/ });
     expect(hanji).toHaveAttribute("aria-checked", "true");
 
     await user.click(press);

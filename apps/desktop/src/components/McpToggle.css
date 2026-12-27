@@ -1,17 +1,15 @@
-/* The agent door in the workspace toolbar. Off is a quiet outline that stays
-   out of the way; on inherits the toolbar accent so "something can reach this
+/* The agent door in the workspace toolbar. Off is an icon like the
+   others; on adds a dot, so "something can reach this
    manuscript" is always one glance away. */
 .mcp-toggle {
   position: relative;
   display: inline-flex;
 }
 .mcp-toggle .mcp-dot {
-  opacity: 0.45;
+  position: absolute; top: 7px; right: 6px;
+  width: 7px; height: 7px; border-radius: 50%; background: var(--ok);
 }
-.mcp-toggle .mcp-dot.on {
-  opacity: 1;
-  color: var(--accent);
-}
+.mcp-toggle .ws-tool.is-active { background: none; color: var(--ink); }
 
 /* Same surface language as the note popover. */
 .mcp-popover {
@@ -19,11 +17,10 @@
   right: 0;
   top: calc(100% + 8px);
   width: 300px;
-  background: var(--surface-2);
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  box-shadow: var(--shadow-lg);
-  padding: 14px;
+  background: var(--pop);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-md);
+  padding: 18px;
   z-index: 80;
   font-size: var(--text-md);
   color: var(--ink);

@@ -7,15 +7,14 @@
 }
 
 .canon-controls {
-  padding: 14px 16px;
-  border-bottom: 1px solid var(--line);
+  padding: 14px 16px 10px;
   display: grid;
   gap: 10px;
   /* The search stays in reach while the list scrolls under it. */
   position: sticky;
   top: 0;
   z-index: 1;
-  background: var(--surface-2);
+  background: var(--paper);
 }
 
 .canon-controls .sd,
@@ -84,10 +83,9 @@
 }
 
 .canon-list {
-  padding: 12px 16px 18px;
+  padding: 2px 8px 18px;
   display: grid;
   align-content: start;
-  gap: 8px;
 }
 
 .canon-empty {
@@ -99,21 +97,20 @@
 
 .canon-row {
   display: grid;
-  gap: 5px;
+  gap: 3px;
   width: 100%;
   text-align: start;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
-  padding: 10px 12px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: transparent;
+  padding: 10px 8px;
   font: inherit;
   color: var(--ink);
   cursor: pointer;
 }
 
 .canon-row:hover {
-  border-color: color-mix(in srgb, var(--accent) 35%, var(--line));
-  background: var(--accent-tint2);
+  background: var(--hover-wash);
 }
 
 .canon-row:focus-visible {
@@ -130,6 +127,7 @@
 .canon-name {
   font-family: var(--font-ui);
   font-size: var(--text-md);
+  font-weight: 600;
   line-height: 1.35;
   overflow-wrap: anywhere;
 }

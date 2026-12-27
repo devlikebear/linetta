@@ -12,7 +12,7 @@ interface Shortcut {
 // advertise a shortcut that does nothing. Cmd+J used to be absent for the
 // same reason; it is not any more, now that it opens the agent panel (#95).
 const SHORTCUTS: Shortcut[] = [
-  { keys: "⌘P", labelKey: "shortcuts.commandPalette" },
+  { keys: "⌘K", labelKey: "shortcuts.commandPalette" },
   { keys: "⌘S", labelKey: "shortcuts.manualSnapshot" },
   { keys: "⌘F", labelKey: "shortcuts.globalSearch" },
   { keys: "⌘.", labelKey: "shortcuts.exitZenDialog" },

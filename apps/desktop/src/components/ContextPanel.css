@@ -35,7 +35,9 @@
   letter-spacing: 0;
 }
 .ctx-panel :is(.scene-today, .progress-meta, .char-basis-row, .spine-label, .stats-summary, .submission-check > summary) { font-size: var(--text-xs); }
-.ctx-panel .sec { padding: 14px 16px; }
+.ctx-panel .sec { padding: 16px; }
+/* The bar above already says it, where it has room to. */
+@media (min-width: 1261px) { .ctx-panel .stat-row .save-pill { display: none; } }
 .ctx-panel .sec:last-child { border-bottom: 0; }
 .ctx-panel .stat-big { font-size: 28px; }
 .ctx-panel .scene-today { margin-top: 4px; }

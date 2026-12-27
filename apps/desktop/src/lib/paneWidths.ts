@@ -16,12 +16,15 @@ const PANE_MAX: Record<Pane, number> = { rail: 480, context: 640, wide: 900 };
 /** What the editor keeps however wide the panes are dragged. */
 export const EDITOR_MIN = 360;
 
+/** The tool dock beside the panes (`--dock-w`); no pane may take its room. */
+export const DOCK_WIDTH = 76;
+
 /** The collapsed rail's fixed width, as in `.ws-body.rail-collapsed`. */
-export const COLLAPSED_RAIL = 52;
+export const COLLAPSED_RAIL = 68;
 
 /** The stylesheet's width for a pane the writer never dragged (`.ws-body`). */
 export function defaultPaneWidth(pane: Pane): number {
-  if (pane === "rail") return 256;
+  if (pane === "rail") return 264;
   if (pane === "context") return 340;
   return 420;
 }

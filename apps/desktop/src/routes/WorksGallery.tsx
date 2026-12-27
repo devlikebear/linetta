@@ -7,6 +7,7 @@ import { ExternalLink, Search } from "../lib/icons";
 import { openExternalUrl, worksApi } from "../lib/rpc";
 import { rpcErrorMessage } from "../lib/rpcMessage";
 import type { WorksGalleryPage, WorksGalleryWork } from "../lib/types";
+import { BrandMark } from "../components/BrandMark";
 import "./WorksGallery.css";
 
 /** The site's genre keys (linetta-artworks lib/genres.js). They are in the
@@ -119,10 +120,12 @@ export function WorksGallery() {
   return (
     <main className="library works-gallery fade-in" data-testid="works-gallery">
       <header className="lib-top">
-        <Link to="/" className="lib-shelf-all">
-          ← {t("settings.backToLibrary")}
-        </Link>
-        <div className="lib-brandmark">Linetta Works</div>
+        <nav className="lib-nav">
+          <BrandMark size={32} />
+          <Link to="/" className="lib-nav-item">{t("library.home")}</Link>
+          <Link to="/library/all?tab=archived" className="lib-nav-item">{t("library.archiveBox")}</Link>
+          <span className="lib-nav-item is-on" aria-current="page">Linetta Works</span>
+        </nav>
         <div className="lib-top-actions">
           {page?.site && (
             <button

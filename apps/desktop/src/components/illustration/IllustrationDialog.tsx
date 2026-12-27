@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { useI18n } from "../../lib/i18n";
@@ -143,7 +144,38 @@ export function IllustrationDialog({ projectId, sourceNodeId, initialScene, onCl
         onMouseDown={(e) => e.stopPropagation()}
         data-testid="illustration-dialog"
       >
-        <h2>{t("illustration.dialog.title")}</h2>
+        <section className="illustration-stage" aria-label={t("illustration.stage")}>
+          {result ? (
+            <figure className="illustration-result" data-testid="illustration-result">
+              {resultUrl ? <img src={resultUrl} alt={scene} /> : null}
+              <figcaption>
+                <span className="sd">{t("illustration.saved")}</span>
+                {onInsert ? (
+                  <button type="button" className="btn accent sm" onClick={() => onInsert(result)} data-testid="illustration-result-insert">
+                    {t("illustration.insert")}
+                  </button>
+                ) : null}
+              </figcaption>
+            </figure>
+          ) : (
+            <div className={`illustration-canvas is-${aspect}${busy === "generate" ? " is-drawing" : ""}`}>
+              <p>{busy === "generate" ? null : t("illustration.stage.empty")}</p>
+            </div>
+          )}
+          {busy === "generate" ? (
+            <p className="illustration-progress" role="status" data-testid="illustration-generating">
+              {t("illustration.generating")}
+            </p>
+          ) : null}
+        </section>
+        <div className="illustration-form">
+        <header className="illustration-form-head">
+          <h2>{t("illustration.dialog.title")}</h2>
+          <button type="button" className="panel-close" onClick={onClose} disabled={busy === "generate"} aria-label={t("illustration.closeMaker")}>
+            <X size={18} />
+          </button>
+        </header>
+        <div className="illustration-form-body">
 
         {provider === null ? (
           <div className="modal-field" data-testid="illustration-off">
@@ -236,16 +268,6 @@ export function IllustrationDialog({ projectId, sourceNodeId, initialScene, onCl
           disabled={busy === "generate"}
         />
 
-        <button
-          type="button"
-          className="btn ghost"
-          disabled={!canCompose}
-          onClick={() => void compose()}
-          data-testid="illustration-compose"
-        >
-          {t("illustration.compose")}
-        </button>
-
         {composition ? (
           <div className="modal-field illustration-prompt">
             <label htmlFor="illustration-prompt">{t("illustration.prompt")}</label>
@@ -265,42 +287,33 @@ export function IllustrationDialog({ projectId, sourceNodeId, initialScene, onCl
           </div>
         ) : null}
 
-        {busy === "generate" ? (
-          <p className="sd" role="status" data-testid="illustration-generating">
-            {t("illustration.generating")}
-          </p>
-        ) : null}
         {error ? (
           <p className="sd" role="alert" data-testid="illustration-error">
             {rpcErrorMessage(error, t)}
           </p>
         ) : null}
 
-        {result ? (
-          <figure className="illustration-result" data-testid="illustration-result">
-            {resultUrl ? <img src={resultUrl} alt={scene} /> : null}
-            <figcaption className="sd">{t("illustration.saved")}</figcaption>
-            {onInsert ? (
-              <button type="button" className="btn ghost sm" onClick={() => onInsert(result)} data-testid="illustration-result-insert">
-                {t("illustration.insert")}
-              </button>
-            ) : null}
-          </figure>
-        ) : null}
-
-        <div className="modal-actions">
-          <button type="button" className="btn ghost" onClick={onClose} disabled={busy === "generate"}>
-            {t("common.close")}
+        </div>
+        <div className="illustration-form-foot">
+          <button
+            type="button"
+            className={composition ? "btn ghost" : "btn accent"}
+            disabled={!canCompose}
+            onClick={() => void compose()}
+            data-testid="illustration-compose"
+          >
+            {t("illustration.compose")}
           </button>
           <button
             type="button"
-            className="btn accent"
+            className={composition ? "btn accent" : "btn ghost"}
             disabled={!canGenerate}
             onClick={() => void generate()}
             data-testid="illustration-generate"
           >
             {result ? t("illustration.again") : t("illustration.generate")}
           </button>
+        </div>
         </div>
       </div>
     </div>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Command as CommandIcon, Circle } from "lucide-react";
+import { AlignLeft, ArrowRight, FileText, Search, UserRound } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 import "./CommandPalette.css";
 
@@ -10,6 +10,8 @@ export interface Command {
   hint?: string;          // right-side text (shortcut hint, etc.)
   keywords?: string[];
   disabled?: boolean;
+  /** What the row leads to; a plain command when left out. */
+  icon?: "scene" | "record" | "text";
   run: () => void | Promise<void>;
 }
 
@@ -17,12 +19,42 @@ interface Props {
   open: boolean;
   onClose: () => void;
   commands: Command[];
+  /** Finds more than commands for what was typed. Shown under them. */
+  find?: (query: string) => Promise<Command[]>;
 }
 
-export function CommandPalette({ open, onClose, commands }: Props) {
+const FIND_DEBOUNCE_MS = 140;
+const ICONS = { scene: FileText, record: UserRound, text: AlignLeft } as const;
+
+/** The part of a found sentence around the word looked for, with it marked. */
+function excerpt(text: string, query: string) {
+  const at = text.toLowerCase().indexOf(query.toLowerCase());
+  if (at < 0) return text;
+  const start = Math.max(0, at - 14);
+  return (
+    <>
+      {start > 0 ? "…" : ""}{text.slice(start, at)}
+      <mark>{text.slice(at, at + query.length)}</mark>
+      {text.slice(at + query.length)}
+    </>
+  );
+}
+
+function groupBySection(rows: Command[]): Array<{ section: string; items: Command[] }> {
+  const groups = new Map<string, Command[]>();
+  for (const row of rows) {
+    const items = groups.get(row.section);
+    if (items) items.push(row);
+    else groups.set(row.section, [row]);
+  }
+  return [...groups].map(([section, items]) => ({ section, items }));
+}
+
+export function CommandPalette({ open, onClose, commands, find }: Props) {
   const { t } = useI18n();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
+  const [found, setFound] = useState<Command[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -34,16 +66,42 @@ export function CommandPalette({ open, onClose, commands }: Props) {
     }
   }, [open]);
 
-  const filtered = useMemo(() => {
+  useEffect(() => {
+    const q = query.trim();
+    if (!open || !find || !q) {
+      setFound([]);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      find(q).then(
+        (rows) => { if (!cancelled) setFound(rows); },
+        () => { if (!cancelled) setFound([]); },
+      );
+    }, FIND_DEBOUNCE_MS);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [find, open, query]);
+
+  const listed = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return commands;
-    return commands.filter((c) => {
+    const matching = commands.filter((c) => {
       const haystack = [c.label, c.section, c.hint ?? "", ...(c.keywords ?? [])]
         .join(" ")
         .toLowerCase();
       return haystack.includes(q);
     });
-  }, [commands, query]);
+    return [...matching, ...found];
+  }, [commands, found, query]);
+  // The order on screen, so the arrows and Enter follow what is seen.
+  const filtered = useMemo(() => groupBySection(listed).flatMap((g) => g.items), [listed]);
+
+  useEffect(() => {
+    listRef.current?.querySelector(".palette-row.active")?.scrollIntoView?.({ block: "nearest" });
+  }, [active]);
 
   useEffect(() => {
     if (active >= filtered.length) setActive(0);
@@ -74,16 +132,8 @@ export function CommandPalette({ open, onClose, commands }: Props) {
     }
   };
 
-  // Group filtered commands by section for display.
-  const groups: { section: string; items: Command[] }[] = [];
-  for (const c of filtered) {
-    const last = groups[groups.length - 1];
-    if (last && last.section === c.section) {
-      last.items.push(c);
-    } else {
-      groups.push({ section: c.section, items: [c] });
-    }
-  }
+  // Group by section, each heading once, and number the rows as they are drawn.
+  const groups = groupBySection(filtered);
 
   let globalIdx = -1;
 
@@ -91,7 +141,7 @@ export function CommandPalette({ open, onClose, commands }: Props) {
     <div className="backdrop top" onClick={onClose}>
       <div className="palette" onClick={(e) => e.stopPropagation()} onKeyDown={onKeyDown}>
         <div className="palette-input-wrap">
-          <span className="ic"><CommandIcon size={17} /></span>
+          <span className="ic"><Search size={19} /></span>
           <input
             ref={inputRef}
             className="palette-input"
@@ -109,6 +159,7 @@ export function CommandPalette({ open, onClose, commands }: Props) {
                 globalIdx++;
                 const isActive = globalIdx === active;
                 const idx = globalIdx;
+                const Icon = c.icon ? ICONS[c.icon] : ArrowRight;
                 return (
                   <button
                     key={c.id}
@@ -117,8 +168,10 @@ export function CommandPalette({ open, onClose, commands }: Props) {
                     onClick={() => runIndex(idx)}
                     disabled={c.disabled}
                   >
-                    <span className="pic"><Circle size={8} /></span>
-                    <span className="palette-label">{c.label}</span>
+                    <span className="pic"><Icon size={16} /></span>
+                    <span className={`palette-label${c.icon === "text" ? " is-text" : ""}`}>
+                      {c.icon ? excerpt(c.label, query.trim()) : c.label}
+                    </span>
                     {c.hint && <span className="palette-hint">{c.hint}</span>}
                   </button>
                 );

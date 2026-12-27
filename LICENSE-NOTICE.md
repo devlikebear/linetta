@@ -70,3 +70,10 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Fonts
+
+The desktop app ships Pretendard (Copyright (c) 2021 Kil Hyung-jin) and
+MaruBuri ((c) NAVER Corp., NAVER Cultural Foundation Corp.), unmodified, under
+the SIL Open Font License 1.1. The license text travels with the app as
+[`fonts-OFL.txt`](apps/desktop/public/fonts-OFL.txt).

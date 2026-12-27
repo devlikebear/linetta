@@ -8,7 +8,7 @@ describe("Workspace compact layout", () => {
     const sharedQuery = "@media (max-width: 860px), (max-width: 1366px) and (any-pointer: coarse)";
     expect(css).toContain(sharedQuery);
     const shared = css.slice(css.indexOf(sharedQuery), css.indexOf("/* iPad tier:"));
-    expect(shared).toContain(".mobile-outline-toggle {\n    display: inline-flex;");
+    expect(shared).toContain(".ws-dock {\n    grid-column: 1;\n    grid-row: 3;");
     expect(shared).toContain("overflow-x: auto");
     expect(shared).toContain(".workspace .panel {\n    position: fixed;");
   });
@@ -26,7 +26,7 @@ describe("Workspace compact layout", () => {
     expect(workspace).toContain("const sizeClass = useSizeClass()");
     expect(workspace).toContain('import { reconcileInspector } from "../hooks/inspector"');
     expect(workspace).toContain("reconcileInspector(");
-    expect(workspace).toContain('className="ws-tool icon-only mobile-outline-toggle"');
+    expect(workspace).toContain('data-testid="ws-outline-toggle"');
     expect(workspace).toContain(
       "(max-width: 1366px) and (min-height: 600px) and (any-pointer: coarse)",
     );
@@ -38,7 +38,7 @@ describe("Workspace compact layout", () => {
     expect(workspace).toContain("const ipadTouch =");
     expect(workspace).toContain("return compactish || ipadTouch");
     expect(workspace).not.toContain("expanded on iPad landscape");
-    expect(workspace).toContain(') : sizeClass === "desktop" ? (');
+    expect(workspace).toContain(") : contextShown ? (");
     expect(workspace).toContain("<ContextPanel");
     expect(workspace).toContain('tourTarget="workspace-context"');
   });
@@ -47,14 +47,15 @@ describe("Workspace compact layout", () => {
     const css = await readSource("App.css");
 
     expect(css).toContain("@media (max-width: 860px)");
-    expect(css).toContain("max-width: min(58vw, 244px)");
+    expect(css).toContain("width: min(86vw, 330px)");
     expect(css).toContain(".ws-body.rail-collapsed");
     expect(css).toContain("grid-template-columns: 1fr");
     expect(css).toContain("max-width: 100vw");
     expect(css).toContain(".mobile-rail-backdrop");
-    expect(css).toContain("width: min(86vw, 330px)");
-    expect(css).toContain("height: min(82dvh, 680px)");
-    expect(css).toContain("border-radius: var(--r-md) var(--r-md) 0 0");
+    // Panels sit on the tool dock along the bottom edge.
+    expect(css).toContain("bottom: var(--dock-h)");
+    expect(css).toContain("height: min(72dvh, 680px)");
+    expect(css).toContain("border-radius: 18px 18px 0 0");
   });
 
   it("scopes mobile bottom-sheet panel rules to the workspace screen", async () => {
