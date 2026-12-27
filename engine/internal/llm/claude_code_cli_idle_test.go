@@ -102,6 +102,8 @@ func TestParseClaudeCodeCLIStreamSeparatesAssistantMessagesInDeltas(t *testing.T
 
 // A turn that keeps printing outlives CLAUDE_CODE_CLI_TIMEOUT: the limit is
 // on silence, not on the whole call.
+// The gap between lines stays far below the limit: starting a shell or a sleep
+// on a loaded Windows runner alone can take a second.
 func TestClaudeCodeCLIChat_OutputKeepsTurnAlivePastTimeout(t *testing.T) {
 	dir := t.TempDir()
 	scriptPath := filepath.Join(dir, "claude")
@@ -109,14 +111,14 @@ func TestClaudeCodeCLIChat_OutputKeepsTurnAlivePastTimeout(t *testing.T) {
 		"i=0\n" +
 		"while [ $i -lt 8 ]; do\n" +
 		"  echo '{\"type\":\"system\",\"session_id\":\"s1\"}'\n" +
-		"  sleep 0.3\n" +
+		"  sleep 0.5\n" +
 		"  i=$((i+1))\n" +
 		"done\n" +
 		"echo '{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"done\"}]}}'\n" +
 		"echo '{\"type\":\"result\",\"result\":\"done\",\"is_error\":false}'\n"
 	ccWriteStub(t, scriptPath, script)
 	useCLIStub(t, "CLAUDE_CODE_CLI_PATH", scriptPath)
-	t.Setenv("CLAUDE_CODE_CLI_TIMEOUT", "1s")
+	t.Setenv("CLAUDE_CODE_CLI_TIMEOUT", "3s")
 
 	client := ccNewClient(t, dir)
 	resp, err := client.Chat(context.Background(), ccUserMsg(), ChatOptions{})
