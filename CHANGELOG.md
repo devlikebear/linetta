@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.37.0 - 2026-12-27
 
 - Changed: Linetta has a new look. Only the manuscript is a sheet of paper; the
   tools around it are a quiet grey, and vermilion marks just the place you are
