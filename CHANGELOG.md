@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.38.0 - 2026-12-27
 
 - Added: several passages from the manuscript, from different scenes too, can go
   to the agent with one message.
