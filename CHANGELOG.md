@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Added: several passages from the manuscript, from different scenes too, can go
+  to the agent with one message.
+- Fixed: a passage quoted for the agent while it was working was left out of the
+  queued message.
+
 ## v1.37.0 - 2026-12-27
 
 - Changed: Linetta has a new look. Only the manuscript is a sheet of paper; the
@@ -21,10 +28,6 @@
 - Changed: making an illustration uses the whole window, so the form is never
   cut off and its buttons are always in sight. Settings lists its categories at
   the side.
-- Added: several passages from the manuscript, from different scenes too, can go
-  to the agent with one message.
-- Fixed: a passage quoted for the agent while it was working was left out of the
-  queued message.
 - Fixed: text sizes that varied from screen to screen, and panels cut off in
   small windows.
 
