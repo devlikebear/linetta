@@ -860,15 +860,15 @@ func TestVisualWritePromptFollowsGroup(t *testing.T) {
 
 // No selection leaves the prompt exactly as typed: a bare <selection> block
 // would read to the model as a passage the writer meant and forgot to paste.
-func TestWithSelection_leavesAPlainPromptAlone(t *testing.T) {
-	if got := withSelection("  \n", "안녕"); got != "안녕" {
-		t.Errorf("withSelection = %q, want the prompt unchanged", got)
+func TestWithSelections_leavesAPlainPromptAlone(t *testing.T) {
+	if got := withSelections([]Selection{{NodeID: "n1", Text: "  \n"}}, "안녕"); got != "안녕" {
+		t.Errorf("withSelections = %q, want the prompt unchanged", got)
 	}
 }
 
 func TestSystemPrompt_explainsTheSelectionBlock(t *testing.T) {
 	got := systemPrompt("ko", emptyDoc(agentmemory.ScopeWriterProfile), emptyDoc(agentmemory.ScopeWorkNotes), nil, allToolGroups())
-	for _, want := range []string{"<selection>", "linetta_revise_scene"} {
+	for _, want := range []string{"<selection>", "node_id", "linetta_revise_scene"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("system prompt is missing %q", want)
 		}
@@ -1224,9 +1224,14 @@ func TestConversations_aTurnStaysInItsOwn(t *testing.T) {
 }
 
 func TestConversationTitle_isTheWritersOwnWords(t *testing.T) {
-	stored := withImages(2, withSelection("고른 문장", "이 문장을\n다듬어 줘"))
-	if got := listLine(writersWords(stored)); got != "이 문장을 다듬어 줘" {
-		t.Fatalf("title = %q", got)
+	for _, selections := range [][]Selection{
+		{{Text: "고른 문장"}},
+		{{NodeID: "n1", Text: "고른\n\n문장"}, {NodeID: "n2", Text: "또 고른 문장"}},
+	} {
+		stored := withImages(2, withSelections(selections, "이 문장을\n다듬어 줘"))
+		if got := listLine(writersWords(stored)); got != "이 문장을 다듬어 줘" {
+			t.Fatalf("title = %q", got)
+		}
 	}
 	if got := listLine("## 제목\n\n- **굵은** 말 - 3 * 4"); got != "제목 굵은 말 - 3 * 4" {
 		t.Fatalf("excerpt = %q", got)

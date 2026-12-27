@@ -1,8 +1,9 @@
+import type { MutableRefObject } from "react";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Bot, FileDiff, History, ImagePlus, Quote, Send, Square, SquarePen, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { agent as agentApi, proposals as proposalsApi, providers as providersApi, settings as settingsApi } from "../../lib/rpc";
-import type { AgentAsk, AgentCitation, AgentConversation, AgentHistoryRow, AgentPrompt, AgentRunStatus, PassageTarget, ProposalsChangedPayload, ProviderStatus } from "../../lib/types";
+import type { AgentAsk, AgentCitation, AgentConversation, AgentHistoryRow, AgentPrompt, AgentRunStatus, AgentSelection, PassageTarget, ProposalsChangedPayload, ProviderStatus } from "../../lib/types";
 import { useI18n } from "../../lib/i18n";
 import { toolKind, toolLabelKey, toolVerbKey } from "../../lib/agentTools";
 import { reasonMessage, rpcErrorMessage } from "../../lib/rpcMessage";
@@ -59,11 +60,11 @@ import "./AgentPanel.css";
  *  copy must be actively discarded rather than merely hidden; see the
  *  handler below. */
 type Line =
-  /** `selection` is the passage the writer sent along from the editor,
-   *  drawn as a quote above what they asked about it. */
+  /** `selections` are the passages the writer sent along from the editor,
+   *  drawn as quotes above what they asked about them. */
   /** `images` are the pictures sent with it, as preview URLs; a restored
    *  line has only `imageCount` (the transcript keeps no pictures). */
-  | { kind: "user"; id: string; text: string; selection?: string; images?: string[]; imageCount?: number }
+  | { kind: "user"; id: string; text: string; selections?: string[]; images?: string[]; imageCount?: number }
   | {
       kind: "assistant";
       id: string;
@@ -233,6 +234,29 @@ interface AgentSteeredPayload extends AgentEventBase {
 interface QueuedSteer {
   steerId: string;
   text: string;
+  passages: Passage[];
+}
+
+/** A passage waiting above the composer, or queued with a message. */
+export interface Passage {
+  text: string;
+  nodeId: string;
+  projectId: string;
+}
+
+/** What goes over the wire; undefined for none, so a plain message's call is
+ *  the one it always was. */
+function toSelections(passages: readonly Passage[]): AgentSelection[] | undefined {
+  return passages.length > 0 ? passages.map((p) => ({ node_id: p.nodeId, text: p.text })) : undefined;
+}
+
+/** `more` after `passages`, without quoting the same words of a scene twice. */
+function addPassages(passages: readonly Passage[], more: readonly Passage[]): Passage[] {
+  const out = [...passages];
+  for (const p of more) {
+    if (!out.some((q) => q.nodeId === p.nodeId && q.text === p.text)) out.push(p);
+  }
+  return out;
 }
 
 type AgentHistoryCutPayload = AgentEventBase;
@@ -346,14 +370,20 @@ function endNoticeVariant(status: string): "failed" | "cancelled" | null {
  *  died mid-reply does not restore looking exactly like one that finished.
  *  Live, that is what agent.error and agent.cancelled draw; restored, `status`
  *  is the only trace either of them leaves. */
-/** The engine stores a passage sent with a prompt inside the prompt itself
- *  (agent/prompt.go withSelection), so later turns replay it too. Split it
- *  back out of a restored row so it reads as a quote, not as the writer's
- *  own sentence. Exported for the tests. */
-export function splitSelection(content: string): { text: string; selection?: string } {
-  const m = /^<selection>\n([\s\S]*?)\n<\/selection>\n\n/.exec(content);
-  if (!m) return { text: content };
-  return { text: content.slice(m[0].length), selection: m[1] };
+/** The engine stores the passages sent with a prompt inside the prompt itself
+ *  (agent/prompt.go withSelections), so later turns replay them too. Split
+ *  them back out so they read as quotes, not as the writer's own sentence.
+ *  Exported for the tests. */
+export function splitSelections(content: string): { text: string; selections?: string[] } {
+  const selections: string[] = [];
+  let text = content;
+  for (;;) {
+    const m = /^<selection(?: node_id="[^"]*")?>\n([\s\S]*?)\n<\/selection>\n\n/.exec(text);
+    if (!m) break;
+    selections.push(m[1]);
+    text = text.slice(m[0].length);
+  }
+  return selections.length > 0 ? { text, selections } : { text };
 }
 
 /** Pictures attached to a message stay out of the transcript; the engine
@@ -374,7 +404,7 @@ function linesFromHistory(rows: AgentHistoryRow[], liveRunId?: string): Line[] {
     const row = rows[i];
     if (row.replay_start) lines.push({ kind: "notice", id: `history:${row.id}:forgotten`, variant: "forgotten" });
     if (row.role === "user") {
-      const quoted = splitSelection(row.content);
+      const quoted = splitSelections(row.content);
       lines.push({ kind: "user", id: `history:${row.id}`, ...quoted, ...splitImages(quoted.text) });
     } else if (row.role === "assistant") {
       lines.push({ kind: "assistant", id: `history:${row.id}`, text: row.content, runId: row.run_id });
@@ -506,11 +536,15 @@ interface Props {
    *  already typed, same as a starter chip. The writer still presses send. */
   initialDraft?: string;
   /** A passage the writer sent from the editor's selection menu. Each new
-   *  id attaches it above the composer, replacing any passage already
-   *  there; it goes out with the next send as agent.run's `selection`. It is
-   *  shown and sent only while `nodeId` is still the scene it came from —
-   *  the engine tells the agent the passage is in the open scene. */
+   *  id adds it to the ones above the composer; they all go out with the next
+   *  message, queued or not. `nodeId` is the scene it came from, which the
+   *  engine tells the agent, so the writer can collect passages across
+   *  scenes. */
   selectionRequest?: { id: number; text: string; nodeId: string } | null;
+  /** Where the unsent passages live while the panel is closed. In a small
+   *  window the panel covers the manuscript, so picking a second passage means
+   *  closing it first. */
+  heldPassagesRef?: MutableRefObject<Passage[]>;
   /** Replaces the composer's text on an already-mounted panel — the
    *  forecast sheet's [개요 반영 제안 요청] button (story-assist Phase 4),
    *  which fills the same sentence a starter chip would but from a panel
@@ -678,6 +712,7 @@ export function AgentPanel({
   nodeId,
   initialDraft,
   selectionRequest,
+  heldPassagesRef,
   externalDraft,
   externalDraftNonce,
   onExternalDraftApplied,
@@ -741,10 +776,17 @@ export function AgentPanel({
   // agent.undo — one click, one call, even if the writer clicks again before
   // the round trip returns.
   const [draft, setDraft] = useState(initialDraft ?? "");
-  const [attached, setAttached] = useState<{ text: string; nodeId: string } | null>(
-    selectionRequest ? { text: selectionRequest.text, nodeId: selectionRequest.nodeId } : null,
+  const [attached, setAttached] = useState<Passage[]>(() =>
+    addPassages(
+      heldPassagesRef?.current ?? [],
+      selectionRequest ? [{ text: selectionRequest.text, nodeId: selectionRequest.nodeId, projectId }] : [],
+    ),
   );
-  const attachment = attached && attached.nodeId === nodeId ? attached : null;
+  useEffect(() => {
+    if (heldPassagesRef) heldPassagesRef.current = attached;
+  }, [attached, heldPassagesRef]);
+  // Another work's passages do not follow the writer into this one.
+  const attachments = attached.filter((p) => p.projectId === projectId);
   // See externalDraft's own doc comment above. The nonce, not the text, is
   // the dependency: a caller sending the identical sentence twice (two
   // clicks on the same forecast branch) must still land it the second time,
@@ -1286,7 +1328,7 @@ export function AgentPanel({
     segmentRef.current.set(payload.run_id, (segmentRef.current.get(payload.run_id) ?? 0) + 1);
     setRunning(false);
     setComposing(null);
-    setLines((prev) => (prev.some((l) => l.id === id) ? prev : [...prev, { kind: "user", id, text: payload.text }]));
+    setLines((prev) => (prev.some((l) => l.id === id) ? prev : [...prev, { kind: "user", id, ...splitSelections(payload.text) }]));
   }));
 
   useEngineEvent<AgentComposingPayload>("agent-composing", whileNotSending<AgentComposingPayload>((payload) => {
@@ -1443,7 +1485,9 @@ export function AgentPanel({
   // `answers` is a question card's reply, sent in the composer's place: whatever
   // the writer has in the composer stays there, and a refused send leaves the
   // card open with their picks rather than moving them into the composer.
-  function handleSend(answers?: string, fromQueue = false) {
+  // `fromQueue` is set when `answers` is queued messages instead: the passages
+  // they were sent with, and the messages that stay queued behind them.
+  function handleSend(answers?: string, fromQueue?: { passages: Passage[]; rest: QueuedSteer[] }) {
     const prompt = (answers ?? draft).trim();
     // The fence: a send for a work the writer has left is still out, and its
     // response can still overwrite this one's run id, turn and window when it
@@ -1458,14 +1502,14 @@ export function AgentPanel({
     // way comparing project ids could.
     const token = {};
     sendTokenRef.current = token;
-    const sentAttachment = answers === undefined ? attachment : null;
+    const sentPassages = fromQueue?.passages ?? (answers === undefined ? attachments : []);
     const sentImages = answers === undefined ? images : [];
     if (answers === undefined) {
       setImages([]);
       setDraft("");
-      setAttached(null);
+      setAttached([]);
     }
-    if (fromQueue) setQueued([]);
+    if (fromQueue) setQueued(fromQueue.rest);
     setSendError(null);
     setSending(true);
     followRef.current = true;
@@ -1477,8 +1521,8 @@ export function AgentPanel({
     // intent: a writing turn's call is the one it always was.
     const sentImageArgs = sentImages.length > 0 ? sentImages.map(({ mime, data_base64 }) => ({ mime, data_base64 })) : undefined;
     const run = intent === "ask"
-      ? agentApi.run(projectId, prompt, nodeId, sentAttachment?.text, sentImageArgs, "ask")
-      : agentApi.run(projectId, prompt, nodeId, sentAttachment?.text, ...(sentImageArgs ? [sentImageArgs] : []));
+      ? agentApi.run(projectId, prompt, nodeId, toSelections(sentPassages), sentImageArgs, "ask")
+      : agentApi.run(projectId, prompt, nodeId, toSelections(sentPassages), ...(sentImageArgs ? [sentImageArgs] : []));
     run
       .then((result) => {
         if (sendTokenRef.current !== token) {
@@ -1515,7 +1559,7 @@ export function AgentPanel({
             kind: "user",
             id: `user:${result.run_id}`,
             text: prompt,
-            selection: sentAttachment?.text,
+            selections: sentPassages.length > 0 ? sentPassages.map((p) => p.text) : undefined,
             images: sentImages.length > 0 ? sentImages.map((img) => img.url) : undefined,
           },
         ]);
@@ -1549,9 +1593,9 @@ export function AgentPanel({
         if (answers === undefined) setDraft(prompt);
         // Queued messages go back to the composer rather than vanishing.
         if (fromQueue) setDraft((cur) => (cur.trim() ? `${cur}\n\n${prompt}` : prompt));
-        // A passage attached since takes precedence over the one this send
-        // carried, the same as a new selection replaces an old one.
-        if (sentAttachment) setAttached((cur) => cur ?? sentAttachment);
+        if (sentPassages.length > 0) setAttached((cur) => addPassages(sentPassages, cur));
+        // No turn is left to send the ones behind it.
+        if (fromQueue) restoreQueuedToDraft();
         if (sentImages.length > 0) setImages((cur) => (cur.length > 0 ? cur : sentImages));
         flushSendWindow();
       });
@@ -1584,17 +1628,20 @@ export function AgentPanel({
   }
 
   // A message sent while a turn runs: shown as queued and handed to the
-  // engine, which injects it at the next safe point. Text only. If the engine
+  // engine, which injects it at the next safe point. Text and passages, no
+  // pictures. If the engine
   // has no live run for it (queued=false) or the call fails, it simply stays
   // queued and goes out as a normal turn when this one ends.
   function handleSteer() {
     const text = draft.trim();
     if (!text || orphanedSendRef.current) return;
     const steerId = crypto.randomUUID();
+    const passages = attachments;
     setDraft("");
-    setQueued([...queuedRef.current, { steerId, text }]);
+    setAttached([]);
+    setQueued([...queuedRef.current, { steerId, text, passages }]);
     if (!turnRunIdRef.current) return;
-    agentApi.steer(projectId, steerId, text).catch(() => {
+    agentApi.steer(projectId, steerId, text, toSelections(passages)).catch(() => {
       /* stays queued; it is sent after the turn */
     });
   }
@@ -1605,6 +1652,7 @@ export function AgentPanel({
     if (items.length === 0) return;
     const text = items.map((q) => q.text).join("\n\n");
     setQueued([]);
+    setAttached((cur) => addPassages(cur, items.flatMap((q) => q.passages)));
     setDraft((cur) => (cur.trim() ? `${cur}\n\n${text}` : text));
   }
 
@@ -1835,10 +1883,11 @@ export function AgentPanel({
   useEffect(() => {
     if (!selectionRequest || selectionRequest.id === seenSelectionIdRef.current) return;
     seenSelectionIdRef.current = selectionRequest.id;
-    setAttached({ text: selectionRequest.text, nodeId: selectionRequest.nodeId });
+    const passage = { text: selectionRequest.text, nodeId: selectionRequest.nodeId, projectId };
+    setAttached((cur) => addPassages(cur.filter((p) => p.projectId === projectId), [passage]));
     // A passage is sent to be worked on: the panel opens on writing.
     setIntentState("write");
-  }, [selectionRequest]);
+  }, [selectionRequest, projectId]);
   // The writer came here to type a question about the passage. `ready`
   // because the composer does not exist until the provider check lands.
   useEffect(() => {
@@ -1870,13 +1919,17 @@ export function AgentPanel({
   const busy = sending || turnRunId !== null;
 
   // Steers the engine never injected (it discards them when a run ends) go out
-  // as one ordinary turn once the composer is free again.
+  // as one ordinary turn once the composer is free again. A message with
+  // passages of its own starts a turn of its own, so "this" never points at
+  // the passages of the message before it; it waits for the next flush.
   useEffect(() => {
     if (!flushQueuedRef.current || busy) return;
     flushQueuedRef.current = false;
     const items = queuedRef.current;
     if (items.length === 0) return;
-    handleSend(items.map((q) => q.text).join("\n\n"), true);
+    const next = items.findIndex((q, i) => i > 0 && q.passages.length > 0);
+    const now = next < 0 ? items : items.slice(0, next);
+    handleSend(now.map((q) => q.text).join("\n\n"), { passages: now[0].passages, rest: items.slice(now.length) });
   });
   // Another work has its own conversation: nothing queued follows the writer.
   useEffect(() => {
@@ -2171,11 +2224,11 @@ export function AgentPanel({
             if (line.kind === "user") {
               return (
                 <div key={line.id} className="msg user">
-                  {line.selection ? (
-                    <blockquote className="agent-selection-quote" data-testid="agent-user-selection">
-                      {line.selection}
+                  {line.selections?.map((quote, i) => (
+                    <blockquote key={i} className="agent-selection-quote" data-testid="agent-user-selection">
+                      {quote}
                     </blockquote>
-                  ) : null}
+                  ))}
                   {line.images ? (
                     <div className="agent-user-images" data-testid="agent-user-images">
                       {line.images.map((url, i) => (
@@ -2374,7 +2427,7 @@ export function AgentPanel({
             </button>
           </div>
         ) : null}
-        {attachment && !busy && !draft.trim() ? (
+        {attachments.length > 0 && !busy && !draft.trim() ? (
           // With a passage attached, the useful starts are about that
           // passage. Same contract as the chips below: they fill the
           // composer, and the writer still presses send.
@@ -2481,28 +2534,42 @@ export function AgentPanel({
             <ul className="agent-queued" data-testid="agent-queued">
               {queued.map((q) => (
                 <li key={q.steerId} className="agent-queued-item" data-testid="agent-queued-item">
+                  {q.passages.map((p, i) => (
+                    <span key={i} className="agent-queued-quote" data-testid="agent-queued-quote">{p.text}</span>
+                  ))}
                   <span className="agent-queued-text">{q.text}</span>
                   <span className="agent-queued-label">{t("agentPanel.queued.label")}</span>
                 </li>
               ))}
             </ul>
           ) : null}
-          {attachment ? (
-            <div className="agent-attachment" data-testid="agent-attachment">
-              <Quote size={12} aria-hidden="true" />
-              <span className="agent-attachment-text" title={attachment.text}>
-                {attachment.text}
-              </span>
-              <button
-                type="button"
-                className="agent-attachment-remove"
-                data-testid="agent-attachment-remove"
-                onClick={() => setAttached(null)}
-                aria-label={t("agentPanel.attachment.remove")}
-              >
-                <X size={12} />
-              </button>
-            </div>
+          {attachments.length > 0 ? (
+            <ul className="agent-attachments" data-testid="agent-attachments">
+              {attachments.map((passage) => {
+                // Only a passage from elsewhere needs its scene named.
+                const scene = passage.nodeId === nodeId ? undefined : sceneLabels?.get(passage.nodeId);
+                return (
+                  <li key={`${passage.nodeId}:${passage.text}`} className="agent-attachment" data-testid="agent-attachment">
+                    <Quote size={12} aria-hidden="true" />
+                    <span className="agent-attachment-body">
+                      <span className="agent-attachment-text" title={passage.text}>
+                        {passage.text}
+                      </span>
+                      {scene ? <span className="agent-attachment-scene">{scene}</span> : null}
+                    </span>
+                    <button
+                      type="button"
+                      className="agent-attachment-remove"
+                      data-testid="agent-attachment-remove"
+                      onClick={() => setAttached((cur) => cur.filter((p) => p !== passage))}
+                      aria-label={t("agentPanel.attachment.remove")}
+                    >
+                      <X size={12} />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
           ) : null}
           <div className="cmp-input">
             <input
@@ -2549,7 +2616,7 @@ export function AgentPanel({
               // exists for should too.
               aria-label={t("agentPanel.composer.label")}
               placeholder={t(
-                attachment
+                attachments.length > 0
                   ? "agentPanel.composer.placeholderSelection"
                   : intent === "ask"
                     ? "agentPanel.composer.placeholderAsk"

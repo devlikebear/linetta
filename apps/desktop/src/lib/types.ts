@@ -977,6 +977,13 @@ export interface AgentRunResult {
   run_id: string;
 }
 
+/** A passage quoted from the manuscript with an agent message, and the scene
+ *  it was cut from. */
+export interface AgentSelection {
+  node_id: string;
+  text: string;
+}
+
 /** agent.steer — queued=false is not an error: the run is gone or closing. */
 export interface AgentSteerResult {
   run_id: string;

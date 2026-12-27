@@ -34,6 +34,7 @@ import { ForeshadowMap } from "../components/ForeshadowMap";
 import { RelationshipGraph } from "../components/RelationshipGraph";
 import { FactBookPanel } from "../components/FactBookPanel";
 import { AgentPanel } from "../components/agent/AgentPanel";
+import type { Passage } from "../components/agent/AgentPanel";
 import { useAgentRunning } from "../hooks/useAgentRunning";
 import type { McpChangedPayload } from "../hooks/useMcpChanges";
 import { ContextualEditPanel } from "../components/contextual/ContextualEditPanel";
@@ -342,8 +343,10 @@ export function Workspace() {
   // passage to the scene it was cut from (see AgentPanel's selectionRequest).
   const [agentSelection, setAgentSelection] = useState<{ id: number; text: string; nodeId: string } | null>(null);
   const agentSelectionSeqRef = useRef(0);
+  const agentPassagesRef = useRef<Passage[]>([]);
   // Spent once the panel closes: reopening it later must not attach a
-  // passage the writer already dealt with (or dismissed) again.
+  // passage the writer already dealt with (or dismissed) again. The ones still
+  // unsent wait in agentPassagesRef.
   useEffect(() => {
     if (!agentOpen) setAgentSelection(null);
   }, [agentOpen]);
@@ -3056,6 +3059,7 @@ export function Workspace() {
             nodeId={load.node.id}
             initialDraft={agentInitialDraft}
             selectionRequest={agentSelection}
+            heldPassagesRef={agentPassagesRef}
             externalDraft={agentDraftRequest?.text}
             externalDraftNonce={agentDraftRequest?.nonce}
             onOpenProposals={() => setProposalInboxOpen(true)}

@@ -58,7 +58,7 @@ func steeredEvents(rec *recorder) []steeredPayload {
 
 func TestSteer_noRunIsNotQueued(t *testing.T) {
 	svc := newService(t, &scriptedClient{responses: []llm.ChatResponse{textReply("x")}}, &recorder{})
-	id, queued, err := svc.Steer(context.Background(), "p1", "s1", "hi")
+	id, queued, err := svc.Steer(context.Background(), "p1", "s1", "hi", nil)
 	if err != nil || queued || id != "" {
 		t.Fatalf("Steer = %q, %v, %v", id, queued, err)
 	}
@@ -76,7 +76,7 @@ func TestSteer_duringAToolRoundEntersAfterTheToolResult(t *testing.T) {
 	}}
 	c.hook = func(n int) {
 		if n == 1 {
-			id, queued, err := svc.Steer(context.Background(), "p1", "steer-1", "더 짧게")
+			id, queued, err := svc.Steer(context.Background(), "p1", "steer-1", "더 짧게", nil)
 			if err != nil || !queued {
 				t.Errorf("Steer = %q, %v, %v", id, queued, err)
 			}
@@ -130,7 +130,7 @@ func TestSteer_duringTheFinalReplyGetsAnotherRound(t *testing.T) {
 	}}
 	c.hook = func(n int) {
 		if n == 1 {
-			if _, queued, _ := svc.Steer(context.Background(), "p1", "steer-1", "아 잠깐"); !queued {
+			if _, queued, _ := svc.Steer(context.Background(), "p1", "steer-1", "아 잠깐", nil); !queued {
 				t.Error("steer during the final Chat was not queued")
 			}
 		}
@@ -185,8 +185,47 @@ func TestSteer_afterDoneIsNotQueued(t *testing.T) {
 	}
 	waitFor(t, "agent.done", func() bool { return rec.has("agent.done") })
 	waitIdle(t, svc)
-	id, queued, err := svc.Steer(context.Background(), "p1", "s", "late")
+	id, queued, err := svc.Steer(context.Background(), "p1", "s", "late", nil)
 	if err != nil || queued || id != "" {
 		t.Fatalf("Steer after done = %q, %v, %v", id, queued, err)
 	}
+}
+
+// A passage quoted with a steer is part of the message the model reads, the
+// transcript keeps and the panel hears back.
+func TestSteer_carriesTheSelections(t *testing.T) {
+	rec := &recorder{}
+	var svc *Service
+	c := &steeringClient{responses: []llm.ChatResponse{toolReply("echo", `{"text":"hi"}`), textReply("네")}}
+	c.hook = func(n int) {
+		if n == 1 {
+			_, _, _ = svc.Steer(context.Background(), "p1", "steer-1", "이거야",
+				[]Selection{{NodeID: "n1", Text: "첫 문장"}, {NodeID: "n2", Text: "둘째 문장"}})
+		}
+	}
+	svc = newService(t, c, rec)
+	if _, err := svc.Run(context.Background(), RunRequest{ProjectID: "p1", NodeID: "n1", Prompt: "go"}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "agent.done", func() bool { return rec.has("agent.done") })
+	waitIdle(t, svc)
+
+	want := "<selection node_id=\"n1\">\n첫 문장\n</selection>\n\n<selection node_id=\"n2\">\n둘째 문장\n</selection>\n\n이거야"
+	second := c.request(2)
+	if got := second[len(second)-1].Content; got != want {
+		t.Errorf("the model read %q, want %q", got, want)
+	}
+	if ev := steeredEvents(rec); len(ev) != 1 || ev[0].Text != want {
+		t.Errorf("agent.steered = %+v", ev)
+	}
+	rows, err := svc.History(context.Background(), "p1", 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range rows {
+		if m.Role == "user" && m.Content == want {
+			return
+		}
+	}
+	t.Errorf("the transcript does not hold the passages: %+v", rows)
 }

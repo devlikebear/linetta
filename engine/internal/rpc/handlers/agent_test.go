@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -17,7 +18,7 @@ type fakeAgent struct {
 	sawProject        string
 	sawPrompt         string
 	sawNode           string
-	sawSel            string
+	sawSel            []AgentSelection
 	sawImages         []AgentImage
 	sawAsk            bool
 
@@ -28,6 +29,7 @@ type fakeAgent struct {
 	steerQueued                        bool
 	steerErr                           error
 	steerProject, steerID, steerPrompt string
+	steerSel                           []AgentSelection
 
 	freshErr     error
 	freshProject string
@@ -52,12 +54,12 @@ type fakeAgent struct {
 	organizeEnd func(ctx context.Context, outcome string)
 }
 
-func (f *fakeAgent) Run(_ context.Context, projectID, nodeID, prompt, selection string, images []AgentImage, ask bool) (string, error) {
-	f.sawProject, f.sawPrompt, f.sawNode, f.sawSel, f.sawImages, f.sawAsk = projectID, prompt, nodeID, selection, images, ask
+func (f *fakeAgent) Run(_ context.Context, projectID, nodeID, prompt string, selections []AgentSelection, images []AgentImage, ask bool) (string, error) {
+	f.sawProject, f.sawPrompt, f.sawNode, f.sawSel, f.sawImages, f.sawAsk = projectID, prompt, nodeID, selections, images, ask
 	return f.runID, f.runErr
 }
-func (f *fakeAgent) Steer(_ context.Context, projectID, steerID, prompt string) (string, bool, error) {
-	f.steerProject, f.steerID, f.steerPrompt = projectID, steerID, prompt
+func (f *fakeAgent) Steer(_ context.Context, projectID, steerID, prompt string, selections []AgentSelection) (string, bool, error) {
+	f.steerProject, f.steerID, f.steerPrompt, f.steerSel = projectID, steerID, prompt, selections
 	return f.steerRun, f.steerQueued, f.steerErr
 }
 
@@ -198,14 +200,14 @@ func TestAgentRun_returnsTheRunID(t *testing.T) {
 
 // The busy reason has to survive the handler, or the panel prints the
 // engine's English sentence instead of a translated one.
-func TestAgentRun_passesTheSelectionThrough(t *testing.T) {
+func TestAgentRun_passesTheSelectionsThrough(t *testing.T) {
 	f := &fakeAgent{runID: "run-1"}
 	if _, err := AgentRun(f)(context.Background(),
-		json.RawMessage(`{"project_id":"p1","node_id":"n1","prompt":"이거 어때?","selection":"소매 끝"}`)); err != nil {
+		json.RawMessage(`{"project_id":"p1","node_id":"n1","prompt":"이거 어때?","selections":[{"node_id":"n1","text":"소매 끝"},{"node_id":"n2","text":"볼펜"}]}`)); err != nil {
 		t.Fatalf("AgentRun: %v", err)
 	}
-	if f.sawSel != "소매 끝" || f.sawPrompt != "이거 어때?" {
-		t.Errorf("controller saw selection=%q prompt=%q", f.sawSel, f.sawPrompt)
+	if !slices.Equal(f.sawSel, []AgentSelection{{"n1", "소매 끝"}, {"n2", "볼펜"}}) || f.sawPrompt != "이거 어때?" {
+		t.Errorf("controller saw selections=%q prompt=%q", f.sawSel, f.sawPrompt)
 	}
 }
 
@@ -361,7 +363,7 @@ func TestAgentStatusPassesTheProjectThrough(t *testing.T) {
 
 func TestAgentSteer_passesThroughAndEchoesResult(t *testing.T) {
 	f := &fakeAgent{steerRun: "run-9", steerQueued: true}
-	out, err := AgentSteer(f)(context.Background(), json.RawMessage(`{"project_id":"p1","steer_id":"s1","prompt":"  shorter please "}`))
+	out, err := AgentSteer(f)(context.Background(), json.RawMessage(`{"project_id":"p1","steer_id":"s1","prompt":"  shorter please ","selections":[{"node_id":"n1","text":"소매 끝"}]}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -370,6 +372,9 @@ func TestAgentSteer_passesThroughAndEchoesResult(t *testing.T) {
 	}
 	if f.steerProject != "p1" || f.steerID != "s1" || f.steerPrompt != "  shorter please " {
 		t.Fatalf("controller saw %q %q %q", f.steerProject, f.steerID, f.steerPrompt)
+	}
+	if !slices.Equal(f.steerSel, []AgentSelection{{"n1", "소매 끝"}}) {
+		t.Fatalf("controller saw selections %q", f.steerSel)
 	}
 }
 

@@ -285,16 +285,24 @@ func setupAgent(deps agentDeps) (*agentController, func() error) {
 	return &agentController{svc: svc, tools: tools, deps: built, notify: deps.notify}, svc.Close
 }
 
-func (c *agentController) Run(ctx context.Context, projectID, nodeID, prompt, selection string, images []handlers.AgentImage, ask bool) (string, error) {
-	req := agent.RunRequest{ProjectID: projectID, NodeID: nodeID, Prompt: prompt, Selection: selection, Ask: ask}
+func (c *agentController) Run(ctx context.Context, projectID, nodeID, prompt string, selections []handlers.AgentSelection, images []handlers.AgentImage, ask bool) (string, error) {
+	req := agent.RunRequest{ProjectID: projectID, NodeID: nodeID, Prompt: prompt, Selections: agentSelections(selections), Ask: ask}
 	for _, img := range images {
 		req.Images = append(req.Images, agent.Image{MIME: img.MIME, Data: img.Data})
 	}
 	return c.svc.Run(ctx, req)
 }
 
-func (c *agentController) Steer(ctx context.Context, projectID, steerID, prompt string) (string, bool, error) {
-	return c.svc.Steer(ctx, projectID, steerID, prompt)
+func (c *agentController) Steer(ctx context.Context, projectID, steerID, prompt string, selections []handlers.AgentSelection) (string, bool, error) {
+	return c.svc.Steer(ctx, projectID, steerID, prompt, agentSelections(selections))
+}
+
+func agentSelections(in []handlers.AgentSelection) []agent.Selection {
+	out := make([]agent.Selection, 0, len(in))
+	for _, sel := range in {
+		out = append(out, agent.Selection{NodeID: sel.NodeID, Text: sel.Text})
+	}
+	return out
 }
 
 func (c *agentController) Cancel(_ context.Context, runID string) error {

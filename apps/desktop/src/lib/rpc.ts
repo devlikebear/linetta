@@ -26,6 +26,7 @@ import type {
   AgentPrompt,
   SummarizerUsage,
   AgentRunResult,
+  AgentSelection,
   AgentSteerResult,
   AgentRunStatus,
   ApplyContextResult,
@@ -696,15 +697,15 @@ export const syncApi = {
  *  only way the renderer can reach agent.* today — a manual JSON-RPC call is
  *  the alternative until the panel calls them. */
 export const agent = {
-  /** selection: a passage the writer highlighted in the open scene;
+  /** selections: the passages the writer quoted from the manuscript;
    *  images: pictures attached to the message; intent "ask" makes it a
    *  question about the manuscript, answered with checked sources (#385). */
-  run: (projectId: string, prompt: string, nodeId?: string, selection?: string, images?: AgentImage[], intent?: "ask" | "write") =>
+  run: (projectId: string, prompt: string, nodeId?: string, selections?: AgentSelection[], images?: AgentImage[], intent?: "ask" | "write") =>
     rpcCall<AgentRunResult>("agent.run", {
       project_id: projectId,
       node_id: nodeId,
       prompt,
-      selection,
+      selections,
       images: images && images.length > 0 ? images : undefined,
       intent,
     }),
@@ -712,8 +713,8 @@ export const agent = {
   /** A message sent while a turn runs. The engine injects it at the next safe
    *  point and answers with agent.steered; queued=false means no live run (or
    *  one already closing), so the caller keeps the text for a normal turn. */
-  steer: (projectId: string, steerId: string, prompt: string) =>
-    rpcCall<AgentSteerResult>("agent.steer", { project_id: projectId, steer_id: steerId, prompt }),
+  steer: (projectId: string, steerId: string, prompt: string, selections?: AgentSelection[]) =>
+    rpcCall<AgentSteerResult>("agent.steer", { project_id: projectId, steer_id: steerId, prompt, selections }),
   history: (projectId: string, limit?: number) =>
     rpcCall<AgentHistoryRow[]>("agent.history", { project_id: projectId, limit }),
   status: (projectId: string) => rpcCall<AgentRunStatus>("agent.status", { project_id: projectId }),
