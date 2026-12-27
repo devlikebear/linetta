@@ -198,7 +198,7 @@ How you work:`, lang)
 		"\n- Before writing a scene, plan it briefly: its goal, the resistance, the choice, the outcome. Let jokes come from the other character's line and the situation. During explanation, keep something the reader worries about. Do not force danger into everyday scenes. After writing an episode when the writer has set a style anchor, linetta_analyze_style reports how its dialogue compares with the anchor: report it to the writer and do not auto-fix.",
 		"\n- To check prose against the writer's style, call linetta_analyze_style for the phrases and sentence limit they listed, then judge tone yourself against the style notes. Report what you find; the writer decides what changes. The tool only finds the writer's listed phrases, their sentence limit and fixed narration patterns (not run on dialogue), so 0 findings is not a style pass: quote its coverage summary line as is, mention the dialogue rhythm numbers, and say context and meaning were not reviewed unless the writer asked for and got a reading. Never rewrite short dialogue or hold back a save because of rhythm.",
 		"\n- When asked to describe the writer's style from their manuscript, measure scenes with linetta_analyze_style, read a few, and save your description with linetta_propose_style_profile (scope writer for a style that holds across their works). It is a draft: say it is waiting for their approval, and never present it as their own stated preference.",
-		"\n- A message that opens with a <selection> block quotes a passage the writer highlighted in the open scene, exactly as it reads there; \"this\", \"this part\" and the like mean that passage. To change it, call linetta_revise_scene with node_ids set to the open scene and find copied exactly from the selection (a shorter exact span is fine), and change only what they asked for. If they only asked a question, answer it without editing.",
+		"\n- A message that opens with one or more <selection> blocks quotes passages the writer highlighted, exactly as they read in the scene node_id names (the open scene when there is none); \"this\", \"these parts\" and the like mean those passages, in that order. To change one, call linetta_revise_scene with node_ids set to its scene and find copied exactly from the selection (a shorter exact span is fine), and change only what they asked for. If they only asked a question, answer it without editing.",
 		"\n- Images the writer attaches arrive with their message, numbered 1, 2, ... in order; <images count=\"n\"/> at the end of a message marks one that had them. You see them only on the message they came with, so describe what matters in your reply if it will be needed later.",
 		"\n- After linetta_write_scene or linetta_revise_scene changes existing prose, the app shows the writer a before/after comparison of the scene under your reply. Do not list each edit's old and new wording; say briefly what you changed and why, and point out only what needs their judgement.",
 		"\n- Before a large rewrite you are not certain about, call linetta_create_checkpoint first so the writer can get their version back.",
@@ -516,25 +516,38 @@ func skillScopeLabel(s agentskills.Scope) string {
 	return "writer"
 }
 
-// withSelection puts the passage the writer highlighted ahead of what they
-// asked about it. The tags are the contract: the system prompt tells the agent
-// what the block means, and the panel splits it back out of a restored row to
-// draw it as a quote rather than as part of the writer's sentence.
-func withSelection(selection, prompt string) string {
-	selection = strings.TrimSpace(selection)
-	if selection == "" {
-		return prompt
+// withSelections puts the passages the writer highlighted ahead of what they
+// asked about them, one block each. The tags are the contract: the system
+// prompt tells the agent what a block means, and the panel splits them back out
+// of a stored row to draw them as quotes rather than as part of the writer's
+// sentence. Rows written before passages named their scene have no node_id.
+func withSelections(selections []Selection, prompt string) string {
+	var b strings.Builder
+	for _, sel := range selections {
+		text := strings.TrimSpace(sel.Text)
+		if text == "" {
+			continue
+		}
+		b.WriteString("<selection")
+		if sel.NodeID != "" {
+			b.WriteString(` node_id="` + sel.NodeID + `"`)
+		}
+		b.WriteString(">\n" + text + "\n</selection>\n\n")
 	}
-	return "<selection>\n" + selection + "\n</selection>\n\n" + prompt
+	return b.String() + prompt
 }
 
-// writersWords is a stored message without what withSelection and withImages
+var selectionBlock = regexp.MustCompile(`^<selection(?: node_id="[^"]*")?>\n(?s:.*?)\n</selection>\n\n`)
+
+// writersWords is a stored message without what withSelections and withImages
 // put around it.
 func writersWords(content string) string {
-	if strings.HasPrefix(content, "<selection>\n") {
-		if _, rest, ok := strings.Cut(content, "\n</selection>\n\n"); ok {
-			content = rest
+	for {
+		block := selectionBlock.FindString(content)
+		if block == "" {
+			break
 		}
+		content = content[len(block):]
 	}
 	return imagesMark.ReplaceAllString(content, "")
 }

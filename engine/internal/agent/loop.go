@@ -51,14 +51,21 @@ const wrapUpPrompt = "[system notice] This turn was stopped before it finished: 
 // the writer's money to prove it.
 const maxRepeatedToolErrors = 3
 
+// Selection is one passage the writer quoted from the manuscript. NodeID is the
+// scene it was cut from, which need not be the one the turn started in.
+type Selection struct {
+	NodeID string
+	Text   string
+}
+
 // RunRequest is one message from the panel.
 type RunRequest struct {
 	ProjectID string
 	NodeID    string
 	Prompt    string
-	// Selection is a passage the writer highlighted in the open scene and
-	// sent along with the prompt, or "". See withSelection.
-	Selection string
+	// Selections are the passages the writer highlighted and sent along with
+	// the prompt, in the order they picked them. See withSelections.
+	Selections []Selection
 	// Images are pictures attached to the message. They go to the model
 	// with this message only; the transcript keeps a marker (withImages).
 	Images []Image
@@ -185,10 +192,10 @@ func (s *Service) Run(ctx context.Context, req RunRequest) (string, error) {
 		return "", err
 	}
 
-	// The passage is folded into the prompt before anything sees it, so the
+	// The passages are folded into the prompt before anything sees it, so the
 	// transcript row, the replay of later turns and this turn's message all
 	// carry the same text: a follow-up "now shorten it" still knows what "it" is.
-	req.Prompt = withImages(len(req.Images), withSelection(req.Selection, req.Prompt))
+	req.Prompt = withImages(len(req.Images), withSelections(req.Selections, req.Prompt))
 	s.runs.attach(runID, req.Images)
 	if err := s.tr.appendUser(runCtx, projectID, req.NodeID, runID, req.Prompt); err != nil {
 		s.runs.finish(projectID, runID)

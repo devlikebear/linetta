@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Added: several passages from the manuscript, from different scenes too, can go
+  to the agent with one message.
+- Fixed: a passage quoted for the agent while it was working was left out of the
+  queued message.
+
 ## v1.37.0 - 2026-12-27
 
 - Changed: Linetta has a new look. Only the manuscript is a sheet of paper; the

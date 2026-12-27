@@ -516,8 +516,9 @@ func (s *Service) Cancel(runID string) error {
 // Steer queues a message on the turn running for projectID; the turn reads it
 // at its next safe point. queued is false, with no error, when no turn holds
 // the work or the turn is already ending: the panel then sends the message as
-// an ordinary turn once this one is over.
-func (s *Service) Steer(_ context.Context, projectID, steerID, prompt string) (runID string, queued bool, err error) {
+// an ordinary turn once this one is over. selections go into the message the
+// same way Run's do.
+func (s *Service) Steer(_ context.Context, projectID, steerID, prompt string, selections []Selection) (runID string, queued bool, err error) {
 	projectID = strings.TrimSpace(projectID)
 	if projectID == "" {
 		return "", false, &rpc.ReasonError{
@@ -525,7 +526,7 @@ func (s *Service) Steer(_ context.Context, projectID, steerID, prompt string) (r
 			Err:    errors.New("agent: project_id is required"),
 		}
 	}
-	runID, queued = s.runs.steer(projectID, steerMsg{ID: steerID, Text: prompt})
+	runID, queued = s.runs.steer(projectID, steerMsg{ID: steerID, Text: withSelections(selections, prompt)})
 	return runID, queued, nil
 }
 

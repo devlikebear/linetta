@@ -15,14 +15,14 @@ import (
 // build tag (the agent itself is //go:build !mobile), and handlers must never
 // link internal/llm.
 type AgentController interface {
-	// selection is a passage the writer highlighted in the open scene, or "";
+	// selections are the passages the writer highlighted, if any;
 	// images are pictures attached to the message. ask is a question turn
 	// (#385): read tools only, answered from the manuscript with sources.
-	Run(ctx context.Context, projectID, nodeID, prompt, selection string, images []AgentImage, ask bool) (string, error)
+	Run(ctx context.Context, projectID, nodeID, prompt string, selections []AgentSelection, images []AgentImage, ask bool) (string, error)
 	Cancel(ctx context.Context, runID string) error
 	// Steer queues a message on the turn running for a work. queued false (no
 	// error) means there is no turn to steer or it is already ending.
-	Steer(ctx context.Context, projectID, steerID, prompt string) (runID string, queued bool, err error)
+	Steer(ctx context.Context, projectID, steerID, prompt string, selections []AgentSelection) (runID string, queued bool, err error)
 	History(ctx context.Context, projectID string, limit int) (json.RawMessage, error)
 	// Status reports the turn running for a work, if any — what a panel that
 	// mounts mid-turn needs to pick it back up.
@@ -56,11 +56,18 @@ type AgentImage struct {
 	Data []byte
 }
 
+// AgentSelection is one passage quoted from the manuscript with a message, and
+// the scene it was cut from.
+type AgentSelection struct {
+	NodeID string `json:"node_id"`
+	Text   string `json:"text"`
+}
+
 type agentRunParams struct {
-	ProjectID string `json:"project_id"`
-	NodeID    string `json:"node_id,omitempty"`
-	Prompt    string `json:"prompt"`
-	Selection string `json:"selection,omitempty"`
+	ProjectID  string           `json:"project_id"`
+	NodeID     string           `json:"node_id,omitempty"`
+	Prompt     string           `json:"prompt"`
+	Selections []AgentSelection `json:"selections,omitempty"`
 	// Intent is "ask" for a question about the manuscript, "write" or empty
 	// for an ordinary turn.
 	Intent string `json:"intent,omitempty"`
@@ -101,7 +108,7 @@ func AgentRun(ctrl AgentController) rpc.Handler {
 			}
 			images = append(images, AgentImage{MIME: img.MIME, Data: data})
 		}
-		runID, err := ctrl.Run(ctx, p.ProjectID, p.NodeID, p.Prompt, p.Selection, images, ask)
+		runID, err := ctrl.Run(ctx, p.ProjectID, p.NodeID, p.Prompt, p.Selections, images, ask)
 		if err != nil {
 			return nil, rpc.MethodErrorFrom(err)
 		}
@@ -110,9 +117,10 @@ func AgentRun(ctrl AgentController) rpc.Handler {
 }
 
 type agentSteerParams struct {
-	ProjectID string `json:"project_id"`
-	SteerID   string `json:"steer_id"`
-	Prompt    string `json:"prompt"`
+	ProjectID  string           `json:"project_id"`
+	SteerID    string           `json:"steer_id"`
+	Prompt     string           `json:"prompt"`
+	Selections []AgentSelection `json:"selections,omitempty"`
 }
 
 type agentSteerResult struct {
@@ -136,7 +144,7 @@ func AgentSteer(ctrl AgentController) rpc.Handler {
 		if strings.TrimSpace(p.SteerID) == "" {
 			return nil, &rpc.MethodError{Code: rpc.CodeInvalidParams, Message: "steer_id is required"}
 		}
-		runID, queued, err := ctrl.Steer(ctx, p.ProjectID, p.SteerID, p.Prompt)
+		runID, queued, err := ctrl.Steer(ctx, p.ProjectID, p.SteerID, p.Prompt, p.Selections)
 		if err != nil {
 			return nil, rpc.MethodErrorFrom(err)
 		}

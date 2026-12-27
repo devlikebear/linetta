@@ -76,7 +76,7 @@ vi.mock("../../lib/i18n", () => ({
   }),
 }));
 
-import { AgentPanel, splitImages, splitSelection, turnChanges, turnReviewScenes } from "./AgentPanel";
+import { AgentPanel, splitImages, splitSelections, turnChanges, turnReviewScenes } from "./AgentPanel";
 
 function row(overrides: Partial<ProviderStatus> = {}): ProviderStatus {
   return {
@@ -2450,7 +2450,7 @@ describe("AgentPanel ownership ordering (#95 Task 7 final review)", () => {
 });
 
 // A passage the writer highlighted and sent from the editor's selection menu
-// rides along with their next message as agent.run's `selection`.
+// rides along with their next message, as one of its `selections`.
 describe("AgentPanel selected passage", () => {
   type Request = { id: number; text: string; nodeId: string };
 
@@ -2481,7 +2481,7 @@ describe("AgentPanel selected passage", () => {
     await type("이 문장 자연스러워?");
     await pressEnter();
 
-    expect(rpc.agentRun).toHaveBeenCalledWith(PROJECT_ID, "이 문장 자연스러워?", NODE_ID, passage.text);
+    expect(rpc.agentRun).toHaveBeenCalledWith(PROJECT_ID, "이 문장 자연스러워?", NODE_ID, [{ node_id: NODE_ID, text: passage.text }]);
     expect(screen.queryByTestId("agent-attachment")).toBeNull();
     expect(screen.getByTestId("agent-user-selection").textContent).toBe(passage.text);
   });
@@ -2499,20 +2499,140 @@ describe("AgentPanel selected passage", () => {
     expect(rpc.agentRun.mock.calls[0][3]).toBeUndefined();
   });
 
-  it("replaces the passage when a new one arrives while the panel is open", async () => {
+  const second = { id: 2, text: "새로 고른 문단", nodeId: "node-2" };
+  const selections = [{ node_id: NODE_ID, text: passage.text }, { node_id: "node-2", text: second.text }];
+
+  async function renderWithTwo() {
     const view = await renderWith(passage);
     await act(async () => {
-      view.rerender(panelWith({ id: 2, text: "새로 고른 문단", nodeId: NODE_ID }));
+      view.rerender(panelWith(second, "node-2"));
     });
-    expect(screen.getByTestId("agent-attachment").textContent).toContain("새로 고른 문단");
+    return view;
+  }
+
+  it("collects passages, across scenes, and sends them all with one message", async () => {
+    rpc.agentRun.mockImplementation(() => Promise.resolve({ run_id: "r1" }));
+    await renderWithTwo();
+    expect(screen.getAllByTestId("agent-attachment")).toHaveLength(2);
+
+    await type("둘을 비교해 줘");
+    await pressEnter();
+
+    expect(rpc.agentRun).toHaveBeenCalledWith(PROJECT_ID, "둘을 비교해 줘", "node-2", selections);
+    expect(screen.queryByTestId("agent-attachment")).toBeNull();
+    expect(screen.getAllByTestId("agent-user-selection").map((q) => q.textContent)).toEqual([passage.text, second.text]);
   });
 
-  // The engine tells the agent the passage is in the open scene; once the
-  // writer has moved to another scene that would be a lie.
-  it("drops the passage when the open scene is no longer the one it came from", async () => {
+  it("keeps unsent passages while the panel is closed, but not a removed one", async () => {
+    const held = { current: [] };
+    const open = (request: Request | null) => (
+      <MemoryRouter>
+        <AgentPanel onClose={vi.fn()} projectId={PROJECT_ID} nodeId={NODE_ID} selectionRequest={request} heldPassagesRef={held} />
+      </MemoryRouter>
+    );
+    rpc.providersList.mockImplementation(() => Promise.resolve([row({ configured: true, consented: true })]));
+    render(open(passage)).unmount();
+    const view = render(open(second));
+    expect(await screen.findAllByTestId("agent-attachment")).toHaveLength(2);
+    await act(async () => {
+      screen.getAllByTestId("agent-attachment-remove")[0].click();
+    });
+    view.unmount();
+    render(open(null));
+    expect((await screen.findAllByTestId("agent-attachment")).map((a) => a.textContent)).toEqual([second.text]);
+  });
+
+  it("removes only the passage whose button is pressed, and never holds the same one twice", async () => {
+    const view = await renderWithTwo();
+    await act(async () => {
+      view.rerender(panelWith({ ...second, id: 3 }, "node-2"));
+    });
+    expect(screen.getAllByTestId("agent-attachment")).toHaveLength(2);
+    await act(async () => {
+      screen.getAllByTestId("agent-attachment-remove")[0].click();
+    });
+    expect(screen.getAllByTestId("agent-attachment").map((a) => a.textContent)).toEqual([second.text]);
+  });
+
+  describe("while a turn runs", () => {
+    async function busyWithTwo(queued = true) {
+      rpc.agentRun.mockImplementation(() => Promise.resolve({ run_id: "r1" }));
+      rpc.agentSteer.mockImplementation(() => Promise.resolve({ run_id: "r1", queued }));
+      const view = await renderWith(null);
+      await type("써줘");
+      await pressEnter();
+      for (const request of [passage, second]) {
+        await act(async () => {
+          view.rerender(panelWith(request));
+        });
+      }
+      return view;
+    }
+
+    it("queues the passages with the message and draws them as quotes once delivered", async () => {
+      await busyWithTwo();
+      await type("이거야");
+      await pressEnter();
+
+      const [, steerId, prompt, sent] = rpc.agentSteer.mock.calls[0];
+      expect(prompt).toBe("이거야");
+      expect(sent).toEqual(selections);
+      expect(screen.queryByTestId("agent-attachment")).toBeNull();
+      expect(screen.getAllByTestId("agent-queued-quote").map((q) => q.textContent)).toEqual([passage.text, second.text]);
+
+      await emit("agent-steered", {
+        run_id: "r1",
+        seq: 5,
+        steer_id: steerId,
+        text: `<selection node_id="${NODE_ID}">\n${passage.text}\n</selection>\n\n<selection node_id="node-2">\n${second.text}\n</selection>\n\n이거야`,
+      });
+      expect(screen.queryByTestId("agent-queued-item")).toBeNull();
+      expect(screen.getAllByTestId("agent-user-selection").map((q) => q.textContent)).toEqual([passage.text, second.text]);
+      const bubbles = screen.getByTestId("agent-log").querySelectorAll(".msg.user .msg-bubble");
+      expect(bubbles[bubbles.length - 1].textContent).toBe("이거야");
+    });
+
+    it("sends queued passages with their own message when the engine did not take it", async () => {
+      const view = await busyWithTwo(false);
+      await type("이거야");
+      await pressEnter();
+      await type("짧게");
+      await pressEnter();
+      await act(async () => {
+        view.rerender(panelWith({ id: 3, text: "셋째 문단", nodeId: NODE_ID }));
+      });
+      await type("이것도");
+      await pressEnter();
+
+      rpc.agentRun.mockImplementation(() => Promise.resolve({ run_id: "r2" }));
+      await emit("agent-done", { run_id: "r1", usage: { input: 1, output: 1 } });
+      expect(rpc.agentRun).toHaveBeenLastCalledWith(PROJECT_ID, "이거야\n\n짧게", NODE_ID, selections);
+      expect(screen.getAllByTestId("agent-queued-item")).toHaveLength(1);
+
+      rpc.agentRun.mockImplementation(() => Promise.resolve({ run_id: "r3" }));
+      await emit("agent-done", { run_id: "r2", usage: { input: 1, output: 1 } });
+      expect(rpc.agentRun).toHaveBeenLastCalledWith(PROJECT_ID, "이것도", NODE_ID, [{ node_id: NODE_ID, text: "셋째 문단" }]);
+      expect(screen.queryByTestId("agent-queued-item")).toBeNull();
+    });
+
+    it("puts queued passages back above the composer when the turn is cancelled", async () => {
+      await busyWithTwo();
+      await type("이거야");
+      await pressEnter();
+      await emit("agent-cancelled", { run_id: "r1" });
+      expect(composer().value).toBe("이거야");
+      expect(screen.getAllByTestId("agent-attachment")).toHaveLength(2);
+    });
+  });
+
+  it("drops the passages when another work opens", async () => {
     const view = await renderWith(passage);
     await act(async () => {
-      view.rerender(panelWith(passage, "node-2"));
+      view.rerender(
+        <MemoryRouter>
+          <AgentPanel onClose={vi.fn()} projectId="other" nodeId="node-9" selectionRequest={passage} />
+        </MemoryRouter>,
+      );
     });
     expect(screen.queryByTestId("agent-attachment")).toBeNull();
   });
@@ -2544,7 +2664,7 @@ describe("AgentPanel selected passage", () => {
   });
 
   it("leaves a message that merely mentions the tag alone", () => {
-    expect(splitSelection("<selection> 태그가 뭐야?")).toEqual({ text: "<selection> 태그가 뭐야?" });
+    expect(splitSelections("<selection> 태그가 뭐야?")).toEqual({ text: "<selection> 태그가 뭐야?" });
   });
 });
 
