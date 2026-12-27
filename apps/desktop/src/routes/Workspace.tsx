@@ -2458,7 +2458,7 @@ export function Workspace() {
             onClick={toggleReading}
             data-testid="ws-tool-reading"
           >
-            {reading ? <Pencil size={15} /> : <BookOpenText size={15} />} {t(reading ? "workspace.reading.edit" : "workspace.reading.read")}
+            {reading ? <Pencil size={15} /> : <BookOpenText size={15} />} <span className="ws-tool-label">{t(reading ? "workspace.reading.edit" : "workspace.reading.read")}</span>
           </button>
           {sizeClass === "ipad" && (
             <button
@@ -2479,7 +2479,7 @@ export function Workspace() {
             aria-pressed={sidePane !== null}
             data-testid="ws-tool-side-pane"
           >
-            <Columns2 size={15} /> {t("sidePane.label")}
+            <Columns2 size={15} /> <span className="ws-tool-label">{t("sidePane.label")}</span>
           </button>
           <button
             type="button"
@@ -2487,7 +2487,7 @@ export function Workspace() {
             onClick={toggleContextualEdit}
             title={t("workspace.command.contextualEdit")}
           >
-            <Replace size={15} /> {t("contextual.title")}
+            <Replace size={15} /> <span className="ws-tool-label">{t("contextual.title")}</span>
           </button>
           <button
             type="button"
@@ -2495,7 +2495,7 @@ export function Workspace() {
             onClick={toggleCanon}
             title={t("canon.title")}
           >
-            <Library size={15} /> {t("canon.title")}
+            <Library size={15} /> <span className="ws-tool-label">{t("canon.title")}</span>
           </button>
           <button
             type="button"
@@ -2503,7 +2503,7 @@ export function Workspace() {
             onClick={toggleFactBook}
             title={t("factBook.title")}
           >
-            <BookOpen size={15} /> {t("factBook.title")}
+            <BookOpen size={15} /> <span className="ws-tool-label">{t("factBook.title")}</span>
           </button>
           {/* The agent panel shipped in 1.2.0 reachable only by Cmd/Ctrl+J and
               the command palette. A writer who installed the release saw the
@@ -2519,7 +2519,7 @@ export function Workspace() {
               title={t("workspace.command.agentPanel")}
               data-testid="ws-tool-agent"
             >
-              <Bot size={15} /> {t("agentPanel.title")}
+              <Bot size={15} /> <span className="ws-tool-label">{t("agentPanel.title")}</span>
               {agentRunning ? (
                 <span
                   className="ws-tool-running"
@@ -2539,7 +2539,7 @@ export function Workspace() {
               title={t("workspace.command.illustrations")}
               data-testid="ws-tool-illustrations"
             >
-              <ImageIcon size={15} /> {t("illustration.gallery")}
+              <ImageIcon size={15} /> <span className="ws-tool-label">{t("illustration.gallery")}</span>
               {openIllustrationRequests > 0 ? (
                 <span className="ws-tool-badge" data-testid="ws-illustration-requests-badge">
                   {t("illustrationRequest.pendingBadge", { count: openIllustrationRequests })}
@@ -2548,8 +2548,8 @@ export function Workspace() {
             </button>
           )}
           <div className="ws-sep" />
-          <button type="button" className="ws-tool" onClick={enterZen} data-tour="workspace-zen">
-            <Maximize2 size={15} /> ZEN
+          <button type="button" className="ws-tool" onClick={enterZen} title={t("workspace.command.openZen")} data-tour="workspace-zen">
+            <Maximize2 size={15} /> <span className="ws-tool-label">ZEN</span>
           </button>
         </div>
       </header>
@@ -2676,6 +2676,7 @@ export function Workspace() {
                 value={currentSceneTitle}
                 ariaLabel={t("workspace.sceneName")}
                 className="scene-title-input"
+                wrap
                 readOnly={reading}
                 onCommit={handleSceneTitleCommit}
               />

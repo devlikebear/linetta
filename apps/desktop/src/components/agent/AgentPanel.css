@@ -10,7 +10,7 @@
   margin: 0;
   padding: 16px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 1.55;
 }
 
@@ -35,17 +35,17 @@
   flex-wrap: wrap;
   gap: 4px;
   padding: 2px 0;
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   color: var(--muted);
 }
 .tool-label { font-weight: 600; color: var(--ink-soft); }
-.tool-running .tool-label { color: var(--muted); font-weight: 500; font-style: italic; }
+.tool-running .tool-label { color: var(--muted); font-weight: 500; }
 .tool-error .tool-label { color: var(--danger); }
 .tool-name { color: var(--muted); overflow-wrap: anywhere; }
 .tool-undo {
   margin-left: auto;
   flex: none;
-  font-size: 12px;
+  font-size: var(--text-xs);
   padding: 3px 9px;
   border-radius: 999px;
   border: 1px solid var(--line-soft);
@@ -72,7 +72,7 @@
   border-radius: var(--r-sm);
   background: transparent;
   color: var(--muted);
-  font-size: 11.5px;
+  font-size: var(--text-xs);
   cursor: pointer;
 }
 .msg.user .msg-copy { align-self: flex-end; }
@@ -85,8 +85,8 @@
  * counts only — no cost figure (see AgentPanel.tsx for why). */
 .msg-usage {
   margin-top: 4px;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-family: var(--font-label);
+  font-size: var(--text-2xs);
   color: var(--muted-2);
 }
 
@@ -98,14 +98,14 @@
   margin: 0;
   padding: 8px 16px 0;
   color: var(--danger);
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   line-height: 1.5;
 }
 
 /* Starting chips sit right above the composer, only before the first turn.
  * .ai-chiprow / .chip are the shared chip-row rules from App.css. */
 .agent-starters { padding: 0 16px 10px; }
-.agent-proposals { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 16px 10px; font-size: 12px; color: var(--ink-soft); }
+.agent-proposals { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 16px 10px; font-size: var(--text-xs); color: var(--ink-soft); }
 .agent-proposals span { flex: 1 1 160px; }
 
 /* The writer's own line breaks: a question card's answers are one a line. */
@@ -117,7 +117,7 @@
   border: 1px solid var(--line);
   border-radius: var(--r-md);
   background: var(--surface);
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 1.55;
   color: var(--ink);
 }
@@ -133,7 +133,7 @@
   padding: 0 0 6px;
   font-weight: 600;
 }
-.agent-ask-mode { flex: none; font-size: 11px; font-weight: 400; color: var(--muted); }
+.agent-ask-mode { flex: none; font-size: var(--text-2xs); font-weight: 400; color: var(--muted); }
 .agent-ask-text { color: var(--ink-soft); }
 .agent-ask-option {
   display: flex;
@@ -150,14 +150,14 @@
 .agent-ask-option input { flex: none; margin: 3px 0 0; accent-color: var(--accent); }
 .agent-ask-option-body { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .agent-ask-option-label { font-weight: 500; overflow-wrap: anywhere; }
-.agent-ask-option-description { font-size: 12px; color: var(--ink-soft); }
+.agent-ask-option-description { font-size: var(--text-xs); color: var(--ink-soft); }
 .agent-ask-recommended {
   margin-left: 6px;
   padding: 0 5px;
   border-radius: 3px;
   background: var(--accent);
   color: var(--on-accent);
-  font-size: 10.5px;
+  font-size: var(--text-2xs);
   font-weight: 500;
 }
 .agent-ask-input {
@@ -171,11 +171,11 @@
   font: inherit;
   resize: vertical;
 }
-.agent-ask-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 12px; }
+.agent-ask-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); font-size: var(--text-xs); }
 .agent-ask-foot .btn:disabled { opacity: 0.5; cursor: default; transform: none; }
 .agent-ask-closed { padding: 7px 10px; flex: none; border-color: var(--line-soft); }
-.agent-ask-closed summary { color: var(--muted); font-size: 12px; cursor: pointer; }
-.agent-ask-closed .agent-ask-text { margin-top: 8px; font-size: 12.5px; }
+.agent-ask-closed summary { color: var(--muted); font-size: var(--text-xs); cursor: pointer; }
+.agent-ask-closed .agent-ask-text { margin-top: 8px; font-size: var(--text-sm); }
 
 /* Terminal-event notices (#95 Task 7): agent.error, agent.cancelled, and the
  * restore effect's "a turn may still be running" guess. A line of its own in
@@ -184,7 +184,7 @@
  * banner, but never a row that already has its place in the log. */
 .agent-notice {
   padding: 4px 0;
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   line-height: 1.5;
 }
 .agent-notice-error { color: var(--danger); }
@@ -211,12 +211,12 @@
   align-items: center;
   gap: 8px;
   padding: 2px 0;
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   color: var(--muted);
 }
 .agent-working-time {
-  font-family: var(--font-mono);
-  font-size: 11px;
+  font-family: var(--font-label);
+  font-size: var(--text-2xs);
   color: var(--muted-2);
   font-variant-numeric: tabular-nums;
 }
@@ -275,7 +275,7 @@
 .agent-model-note {
   flex-basis: 100%;
   margin: 0;
-  font-size: 11.5px;
+  font-size: var(--text-xs);
   line-height: 1.5;
   color: var(--muted);
 }
@@ -293,7 +293,7 @@
   background: var(--surface);
   border-radius: 4px;
   color: var(--ink-soft);
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 1.5;
 }
 .agent-attachment > svg { flex: none; margin-top: 3px; opacity: 0.6; }
@@ -327,7 +327,7 @@
   border-left: 2px solid var(--line);
   color: var(--ink-soft);
   font-family: var(--font-serif);
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   line-height: 1.55;
   white-space: pre-wrap;
   display: -webkit-box;
@@ -402,12 +402,12 @@
   gap: 4px;
   margin-bottom: 4px;
   color: var(--ink-soft);
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 
-.agent-fresh { padding: 10px 14px; border-bottom: 1px solid var(--line, var(--surface-3)); font-size: var(--fs-sm, 13px); }
+.agent-fresh { padding: 10px 14px; border-bottom: 1px solid var(--line, var(--surface-3)); font-size: var(--text-sm); }
 .agent-fresh p { margin: 0 0 8px; }
-.agent-fresh-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; }
+.agent-fresh-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: stretch; justify-content: flex-end; }
 .agent-fresh-actions .chip { margin-right: auto; }
 
 /* Icons, not words: the header is as narrow as the panel. */
@@ -416,7 +416,8 @@
 .agent-head-icon:disabled { opacity: .5; cursor: default; }
 
 .agent-conversations {
-  flex: none;
+  flex: 0 1 auto;
+  min-height: 96px;
   max-height: 55%;
   margin: 0;
   padding: 6px;
@@ -427,7 +428,7 @@
 .agent-conversations.agent-empty { padding: 14px; }
 .agent-conversations li { display: flex; align-items: center; gap: 4px; padding-right: 4px; border-radius: var(--r-sm); }
 .agent-conversations li:hover, .agent-conversations li.is-open { background: var(--surface-3); }
-.agent-conversations li.is-confirming { display: block; padding: 10px; background: var(--surface-3); font-size: var(--fs-sm, 13px); }
+.agent-conversations li.is-confirming { display: block; padding: 10px; background: var(--surface-3); font-size: var(--text-sm); }
 .agent-conversations li.is-confirming p { margin: 0 0 8px; }
 .agent-conversations li.is-confirming strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .agent-conversations .panel-close { flex: none; }
@@ -446,9 +447,9 @@
 }
 .agent-conversation:disabled { cursor: default; opacity: .6; }
 .agent-conversation-title, .agent-conversation-excerpt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.agent-conversation-title { font-size: 13px; font-weight: 600; }
-.agent-conversation-when { color: var(--muted); font-size: 11.5px; white-space: nowrap; }
-.agent-conversation-excerpt { grid-column: 1 / -1; color: var(--muted); font-size: 12px; }
+.agent-conversation-title { font-size: var(--text-sm); font-weight: 600; }
+.agent-conversation-when { color: var(--muted); font-size: var(--text-xs); white-space: nowrap; }
+.agent-conversation-excerpt { grid-column: 1 / -1; color: var(--muted); font-size: var(--text-xs); }
 .agent-earlier { align-self: center; }
 
 .agent-longform { padding: 8px 14px; border-bottom: 1px solid var(--line, var(--surface-3)); }
@@ -480,7 +481,7 @@
 
 .agent-setup-card span {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 
 .agent-setup-card.is-primary {
@@ -493,13 +494,13 @@
 }
 
 .agent-setup-card:not(:disabled):hover {
-  background: var(--hover, rgba(0, 0, 0, 0.04));
+  background: var(--hover-wash);
 }
 
 .agent-trial-remaining {
   margin-left: 8px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--text-2xs);
   white-space: nowrap;
 }
 
@@ -519,7 +520,7 @@
   border: 0;
   background: transparent;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--text-xs);
   cursor: pointer;
 }
 .agent-mode button + button { border-left: 1px solid var(--line); }
@@ -546,14 +547,14 @@
 
 /* The sources under a reply: one card per scene, one row per passage. */
 .agent-sources { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
-.agent-sources-title { font-size: 11px; color: var(--muted); letter-spacing: 0.02em; }
+.agent-sources-title { font-size: var(--text-2xs); color: var(--muted); letter-spacing: 0.02em; }
 .agent-source {
   border: 1px solid var(--line-soft);
   border-radius: var(--r-md);
   background: var(--surface);
   padding: 6px 8px;
 }
-.agent-source-place { font-size: 12px; color: var(--ink-soft); margin-bottom: 2px; }
+.agent-source-place { font-size: var(--text-xs); color: var(--ink-soft); margin-bottom: 2px; }
 .agent-source-item {
   display: flex;
   gap: 6px;
@@ -564,7 +565,7 @@
   background: transparent;
   text-align: left;
   color: var(--ink);
-  font-size: 12px;
+  font-size: var(--text-xs);
   cursor: pointer;
 }
 .agent-source-item:hover:not(:disabled) .agent-source-quote { color: var(--ink); text-decoration: underline; }
@@ -576,12 +577,11 @@
   background: var(--accent-tint2);
   color: var(--accent-deep);
   text-align: center;
-  font-size: 11px;
+  font-size: var(--text-2xs);
 }
 .agent-source-para { flex: none; color: var(--accent-deep); font-variant-numeric: tabular-nums; }
 .agent-source-quote {
   color: var(--ink-soft);
-  font-style: italic;
   overflow: hidden;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -590,22 +590,38 @@
 
 /* One flat line per scene under a reply: how its independent review stands. */
 .agent-review { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
-.agent-review-line { font-size: 11px; color: var(--muted); line-height: 1.5; }
+.agent-review-line { font-size: var(--text-2xs); color: var(--muted); line-height: 1.5; }
 .agent-review-failed, .agent-review-stale { color: var(--danger, var(--muted)); }
 
 /* Messages sent while the agent works: quiet, one step above the composer. */
 .agent-queued { list-style: none; margin: 0 0 6px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-.agent-queued-item { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px; border-radius: var(--r-sm); background: var(--surface-2); color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+.agent-queued-item { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px; border-radius: var(--r-sm); background: var(--surface-2); color: var(--muted); font-size: var(--text-sm); line-height: 1.45; }
 .agent-queued-text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
-.agent-queued-label { font-size: 11px; color: var(--muted-2); }
+.agent-queued-label { font-size: var(--text-2xs); color: var(--muted-2); }
 
 /* What a reply changed in the manuscript, opened beside it. */
 .agent-changes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
 .agent-changes button {
   display: inline-flex; align-items: center; gap: 6px; max-width: 100%;
   padding: 5px 10px; border: 1px solid var(--line); border-radius: var(--r-sm);
-  background: var(--surface); color: var(--ink-soft); font-size: 12px;
+  background: var(--surface); color: var(--ink-soft); font-size: var(--text-xs);
 }
 .agent-changes button:hover { border-color: var(--accent); color: var(--accent-deep); }
 .agent-changes button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.agent-changes-more { color: var(--muted); font-size: 12px; }
+.agent-changes-more { color: var(--muted); font-size: var(--text-xs); }
+
+/* In a short window the head rows and the composer can outgrow the panel:
+   scroll it rather than cut the composer off. */
+@media (max-height: 600px) {
+  .agent-panel { overflow-y: auto; }
+  .agent-panel .agent-log { flex: 1 0 auto; min-height: 120px; }
+}
+
+/* A phone's width holds the head on one line only if each part gives a little. */
+.agent-panel .panel-head .btn { white-space: nowrap; }
+@media (max-width: 640px) {
+  .agent-panel .panel-head { gap: 4px; }
+  .agent-panel .panel-head .ttl .ic { display: none; }
+  .agent-panel .panel-head .ttl { flex: none; }
+  .agent-panel .panel-head .btn { padding: 7px 8px; }
+}

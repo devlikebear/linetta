@@ -27,4 +27,11 @@ describe("forceLayout", () => {
     const pinned = forceLayout({ ...base, fixed: { a: { x: 50, y: 60 } } });
     expect(pinned.a).toEqual({ x: 50, y: 60 });
   });
+
+  it("centres the drawing in the box when nothing is pinned", () => {
+    const pos = Object.values(forceLayout({ ...base, edges: [...base.edges], width: 1000, height: 420 }));
+    const mid = (vs: number[]) => (Math.min(...vs) + Math.max(...vs)) / 2;
+    expect(Math.abs(mid(pos.map((p) => p.x)) - 500)).toBeLessThanOrEqual(1);
+    expect(Math.abs(mid(pos.map((p) => p.y)) - 210)).toBeLessThanOrEqual(1);
+  });
 });

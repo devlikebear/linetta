@@ -20,7 +20,7 @@
   background: var(--surface);
   color: var(--ink-soft);
   padding: 7px 9px;
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 
 .context-target.is-selected {
@@ -44,7 +44,7 @@
 .contextual-hint {
   margin: 9px 0 0;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 1.5;
 }
 
@@ -55,7 +55,7 @@
   border-bottom: 1px solid var(--line-soft);
   background: var(--surface);
   color: var(--ink-soft);
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 1.45;
 }
 
@@ -70,8 +70,8 @@
 
 .context-review-section h4 {
   margin: 0 0 10px;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-family: var(--font-label);
+  font-size: var(--text-2xs);
   letter-spacing: var(--label-track);
   text-transform: var(--label-case);
   color: var(--muted);
@@ -119,8 +119,8 @@
 .context-review-item strong,
 .context-issue strong {
   color: var(--accent-deep);
-  font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-family: var(--font-label);
+  font-size: var(--text-2xs);
   line-height: 1.35;
 }
 
@@ -137,7 +137,7 @@
   -webkit-line-clamp: 3;
   overflow: hidden;
   font-family: var(--font-serif);
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
@@ -153,8 +153,8 @@
 .context-plan-line {
   margin: 0 0 8px;
   color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-family: var(--font-label);
+  font-size: var(--text-2xs);
 }
 
 .context-review-item {
@@ -177,7 +177,7 @@
   border-radius: var(--r-sm);
   background: var(--surface);
   color: var(--ink-soft);
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 
 .context-apply:hover:not(:disabled) {
@@ -193,7 +193,7 @@
 .context-ok {
   margin: 10px 0 0;
   color: var(--ok);
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 1.5;
 }
 
@@ -224,7 +224,7 @@
 
 .context-issue small {
   color: var(--ink-soft);
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 1.45;
 }
 

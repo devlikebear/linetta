@@ -2,18 +2,19 @@
    thread-color-row / tc-swatch, beat-list-item / scn / lab, add-beat and
    intensity bars live globally in App.css. */
 
-.ts-loading, .ts-error { padding: 18px 16px; margin: 0; color: var(--muted); font-size: 13px; }
+.ts-loading, .ts-error { padding: 18px 16px; margin: 0; color: var(--muted); font-size: var(--text-sm); }
 .ts-error { color: var(--warn); }
 
 /* Editable beat row: the global .beat-list-item is a compact read-only row;
    here we stack an editable label + description inside it. */
-.ts-beat { align-items: flex-start; }
-.ts-beat-fields { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.ts-beat { flex-wrap: wrap; justify-content: space-between; }
+.ts-beat .scn { margin-right: auto; }
+.ts-beat-fields { order: 1; flex: 1 0 100%; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
 .ts-beat-label,
 .ts-beat-desc {
   width: 100%;
-  font-family: var(--font-serif);
-  font-size: 13px;
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
   line-height: 1.5;
   padding: 5px 8px;
   border: 1px solid var(--line-soft);
@@ -32,8 +33,8 @@
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--ink-soft);
-  font-family: var(--font-mono);
-  font-size: 11px;
+  font-family: var(--font-label);
+  font-size: var(--text-2xs);
   padding: 2px 7px;
   border-radius: var(--r-sm);
 }

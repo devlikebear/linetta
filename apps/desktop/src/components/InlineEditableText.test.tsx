@@ -67,4 +67,20 @@ describe("InlineEditableText", () => {
     expect(onCommit).not.toHaveBeenCalled();
     expect(input).toHaveValue("이전 제목");
   });
+
+  it("wraps a long title but keeps it one line of text", async () => {
+    const user = userEvent.setup();
+    const onCommit = vi.fn().mockResolvedValue(undefined);
+    render(<InlineEditableText value="긴 제목" ariaLabel="씬 이름" wrap onCommit={onCommit} />);
+
+    const input = screen.getByLabelText("씬 이름");
+    expect(input.tagName).toBe("TEXTAREA");
+    await user.clear(input);
+    await user.click(input);
+    await user.paste("비 오는 밤,\n문을 두드린 사람");
+    expect(input.parentElement).toHaveAttribute("data-value", "비 오는 밤, 문을 두드린 사람");
+    await user.keyboard("{Enter}");
+
+    await waitFor(() => expect(onCommit).toHaveBeenCalledWith("비 오는 밤, 문을 두드린 사람"));
+  });
 });

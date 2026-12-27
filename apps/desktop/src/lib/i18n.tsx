@@ -7087,6 +7087,11 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     return () => { cancelled = true; };
   }, []);
 
+  // Line breaking and the choice of Han glyphs follow the document language.
+  useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
+
   const setLanguage = useCallback((next: AppLanguage) => {
     setLanguageState(normalizeLanguage(next));
   }, []);

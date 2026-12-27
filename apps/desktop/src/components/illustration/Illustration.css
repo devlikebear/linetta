@@ -4,13 +4,10 @@
 
 .modal.illustration-modal {
   width: min(640px, 94vw);
-  max-height: 88vh;
-  overflow-y: auto;
 }
 
 .modal.illustration-gallery {
   width: min(920px, 94vw);
-  max-height: 88vh;
   display: flex;
   flex-direction: column;
 }
@@ -27,7 +24,7 @@
   color: var(--ink-soft);
   border-radius: 999px;
   padding: 4px 12px;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .illustration-chips button.is-selected {
@@ -49,13 +46,14 @@
 }
 
 .illustration-seg button {
+  white-space: nowrap;
   min-width: 64px;
   min-height: 30px;
   border: 0;
   border-radius: var(--r-sm);
   background: transparent;
   color: var(--ink-soft);
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 
 .illustration-seg button.is-selected {
@@ -65,13 +63,18 @@
 
 .illustration-options {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: 12px;
 }
 
-.illustration-prompt textarea {
-  font-family: var(--font-mono);
-  font-size: 12.5px;
+.illustration-modal > .modal-field,
+.illustration-modal > .illustration-options {
+  margin-bottom: 18px;
+}
+
+.illustration-options .illustration-seg {
+  margin-bottom: 0;
 }
 
 .illustration-result img {
@@ -90,10 +93,14 @@
   margin-bottom: 14px;
 }
 
-.illustration-grid {
+/* Requests and pictures scroll as one list under the heading. */
+.illustration-gallery-body {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+}
+
+.illustration-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 10px;
@@ -110,6 +117,7 @@
 }
 
 .illustration-thumb img {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -127,18 +135,12 @@
   position: absolute;
   inset: auto 0 0 0;
   padding: 4px 8px;
-  font-size: 12px;
+  font-size: var(--text-xs);
   color: var(--ink);
   background: color-mix(in srgb, var(--paper) 85%, transparent);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.illustration-detail {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
 }
 
 .illustration-detail-body {
@@ -155,8 +157,8 @@
 
 .illustration-detail-prompt {
   white-space: pre-wrap;
-  font-family: var(--font-mono);
-  font-size: 12px;
+  font-family: var(--font-label);
+  font-size: var(--text-xs);
   color: var(--ink-soft);
   background: var(--paper);
   border: 1px solid var(--line-soft);
@@ -166,7 +168,7 @@
   overflow-y: auto;
 }
 
-.illustration-gallery-foot {
+.modal > .illustration-gallery-foot {
   justify-content: space-between;
   align-items: center;
 }
@@ -183,7 +185,7 @@
   right: 6px;
   padding: 1px 7px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: var(--text-2xs);
   background: var(--ink);
   color: var(--surface);
 }
@@ -217,14 +219,14 @@
   align-items: baseline;
   gap: 4px;
   flex-wrap: wrap;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .illustration-request-status {
   margin-left: auto;
   padding: 1px 8px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: var(--text-2xs);
   border: 1px solid var(--line);
 }
 
@@ -237,7 +239,7 @@
 
 .illustration-request-note {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .illustration-request .modal-field {
@@ -262,15 +264,11 @@
   flex-direction: column;
   gap: 4px;
   margin-bottom: 12px;
-  /* Several long prompts must not push the gallery out of the modal. */
-  flex: none;
-  max-height: 45vh;
-  overflow-y: auto;
 }
 
 .illustration-requests h3 {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .illustration-thumb-badge.is-representative {
@@ -287,7 +285,8 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 6px;
+  gap: 8px;
+  margin-top: 8px;
 }
 
 /* Earlier pictures sent with a new drawing (PriorIllustrationPicker). */
@@ -314,7 +313,11 @@
 }
 
 .illustration-prior-thumb img {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
+
+/* Clear of the compose button it follows. */
+.illustration-prompt { margin-top: 16px; }

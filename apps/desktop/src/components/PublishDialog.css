@@ -32,7 +32,7 @@
 .publish-url code {
   flex: 1 1 100%;
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--text-xs);
   word-break: break-all;
 }
 
@@ -61,7 +61,7 @@
 
 .publish-work summary {
   cursor: pointer;
-  font-size: 13px;
+  font-size: var(--text-sm);
   color: var(--muted);
   margin-bottom: 10px;
 }
@@ -77,7 +77,7 @@
   align-items: center;
   gap: 8px;
   padding: 4px 0;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .publish-site-only li > span:first-child {
@@ -115,7 +115,7 @@
   justify-content: space-between;
   gap: 4px 10px;
   padding: 4px 0;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .publish-sheet-reason {

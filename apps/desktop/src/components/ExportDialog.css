@@ -4,7 +4,7 @@
   grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
   gap: 10px 14px;
   margin: 4px 0 14px;
-  font-size: 13px;
+  font-size: var(--text-sm);
   color: var(--ink-soft);
 }
 .export-grid label { display: flex; flex-direction: column; gap: 4px; }

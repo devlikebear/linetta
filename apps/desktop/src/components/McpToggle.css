@@ -25,7 +25,7 @@
   box-shadow: var(--shadow-lg);
   padding: 14px;
   z-index: 80;
-  font-size: 13.5px;
+  font-size: var(--text-md);
   color: var(--ink);
   text-align: left;
 }
@@ -39,7 +39,7 @@
   margin-bottom: 10px;
 }
 .mcp-popover-link {
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   color: var(--ink-soft, var(--ink));
   text-decoration: underline;
 }

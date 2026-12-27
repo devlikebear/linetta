@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from "react";
 
 interface Props {
   value: string;
@@ -8,13 +8,15 @@ interface Props {
   allowEmpty?: boolean;
   placeholder?: string;
   readOnly?: boolean;
+  /** Wraps and grows with the text instead of cutting it off at one line. */
+  wrap?: boolean;
   onCommit: (value: string) => void | Promise<void>;
   onCancel?: () => void;
 }
 
-export function InlineEditableText({ value, ariaLabel, className, autoFocus, allowEmpty = false, placeholder, readOnly, onCommit, onCancel }: Props) {
+export function InlineEditableText({ value, ariaLabel, className, autoFocus, allowEmpty = false, placeholder, readOnly, wrap = false, onCommit, onCancel }: Props) {
   const [draft, setDraft] = useState(value);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
   const committingRef = useRef(false);
   const cancelingRef = useRef(false);
 
@@ -50,29 +52,34 @@ export function InlineEditableText({ value, ariaLabel, className, autoFocus, all
     }
   }, [allowEmpty, draft, onCommit, value]);
 
+  const field = {
+    ref: inputRef,
+    "aria-label": ariaLabel,
+    className: `inline-edit-input${className ? ` ${className}` : ""}`,
+    value: draft,
+    placeholder,
+    readOnly,
+    // A title is one line of text however many rows it takes.
+    onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setDraft(e.target.value.replace(/[\r\n]+/g, " ")),
+    onBlur: () => { void commit(); },
+    onKeyDown: (e: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        void commit();
+        e.currentTarget.blur();
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        cancelingRef.current = true;
+        setDraft(value);
+        onCancel?.();
+        e.currentTarget.blur();
+      }
+    },
+  };
+  if (!wrap) return <input {...field} />;
   return (
-    <input
-      ref={inputRef}
-      aria-label={ariaLabel}
-      className={`inline-edit-input${className ? ` ${className}` : ""}`}
-      value={draft}
-      placeholder={placeholder}
-      readOnly={readOnly}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={() => { void commit(); }}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") {
-          e.preventDefault();
-          void commit();
-          e.currentTarget.blur();
-        } else if (e.key === "Escape") {
-          e.preventDefault();
-          cancelingRef.current = true;
-          setDraft(value);
-          onCancel?.();
-          e.currentTarget.blur();
-        }
-      }}
-    />
+    <span className="inline-edit-grow" data-value={draft || placeholder}>
+      <textarea rows={1} {...field} />
+    </span>
   );
 }

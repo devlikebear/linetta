@@ -64,8 +64,8 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-family: var(--font-mono);
-  font-size: 10px;
+  font-family: var(--font-label);
+  font-size: var(--text-2xs);
   letter-spacing: var(--label-track);
   text-transform: var(--label-case);
   color: var(--muted-2);
@@ -73,8 +73,8 @@
 
 .outline-doctor-title strong {
   margin-left: auto;
-  font-family: var(--font-mono);
-  font-size: 10px;
+  font-family: var(--font-label);
+  font-size: var(--text-2xs);
   color: var(--muted-2);
 }
 
@@ -87,21 +87,22 @@
   align-items: center;
   gap: 6px;
   margin-top: 7px;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-family: var(--font-label);
+  font-size: var(--text-2xs);
   color: var(--muted-2);
 }
 
 .outline-preset select {
+  padding: 0 24px 0 8px;
   min-width: 0;
   flex: 1;
   height: 24px;
   border: 1px solid var(--line-soft);
   border-radius: var(--r-sm);
-  background: var(--surface);
+  background-color: var(--surface);
   color: var(--ink-soft);
-  font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-family: var(--font-label);
+  font-size: var(--text-2xs);
   padding: 0 6px;
 }
 
@@ -109,8 +110,8 @@
 .outline-doctor ul {
   margin: 7px 0;
   padding: 0;
-  font-family: var(--font-serif);
-  font-size: 12.5px;
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
   line-height: 1.45;
   color: var(--muted);
 }
@@ -152,8 +153,8 @@
   border-radius: var(--r-sm);
   background: transparent;
   color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-family: var(--font-label);
+  font-size: var(--text-2xs);
 }
 
 .outline-repair:not(:disabled):hover,
@@ -175,8 +176,8 @@
 
 .outline-menu-label {
   padding: 3px 9px 2px;
-  font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-family: var(--font-label);
+  font-size: var(--text-2xs);
   letter-spacing: var(--label-track);
   text-transform: var(--label-case);
   color: var(--muted-2);
@@ -222,8 +223,8 @@
 }
 
 .episode-count {
-  font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-family: var(--font-label);
+  font-size: var(--text-2xs);
   color: var(--muted-2);
   line-height: 1;
   text-align: right;
@@ -284,8 +285,18 @@
   padding: 0 4px;
   border: 1px solid var(--line);
   border-radius: 3px;
-  font-size: 10px;
+  font-size: var(--text-2xs);
   line-height: 1.5;
   color: var(--muted);
 }
 .outline-menu .outline-menu-check { margin-left: auto; }
+
+/* An episode's state and length take a line of their own: beside the title they
+   ran past the rail, and squeezed the title out when a badge joined them. */
+.has-meta { flex-wrap: wrap; row-gap: 4px; }
+.tree-meta { flex: 1 0 100%; display: flex; align-items: center; gap: 6px; min-width: 0; }
+.tree-meta .publish-badge { margin-left: 0; }
+.tree-meta .episode-progress { flex: 1 1 74px; width: auto; }
+.tree-meta .episode-count { display: flex; justify-content: space-between; gap: 2px 4px; }
+.tree-scene.has-meta .tree-meta { padding-left: 10px; }
+.tree-chapter.has-meta .ch-title { flex: 1; }

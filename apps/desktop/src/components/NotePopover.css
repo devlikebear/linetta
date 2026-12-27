@@ -15,7 +15,7 @@
 .note-bar button {
   display: flex; align-items: center; gap: 6px; padding: 8px 10px;
   border: 0; border-radius: var(--r-sm); background: transparent;
-  color: var(--ink-soft); font-size: 13px; white-space: nowrap;
+  color: var(--ink-soft); font-size: var(--text-sm); white-space: nowrap;
 }
 .note-bar button:hover { background: var(--surface-2); color: var(--ink); }
 
@@ -47,21 +47,21 @@
   box-shadow: var(--shadow-lg);
   padding: 14px;
   z-index: 95;
-  font-size: 13.5px;
+  font-size: var(--text-md);
   color: var(--ink);
 }
 .note-popover .note-body {
   white-space: pre-wrap;
   word-break: break-word;
-  font-family: var(--font-serif);
+  font-family: var(--font-ui);
   line-height: 1.6;
 }
 .note-popover textarea {
   width: 100%;
   min-height: 80px;
   resize: vertical;
-  font-family: var(--font-serif);
-  font-size: 13px;
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
   line-height: 1.6;
   border: 1px solid var(--line-soft);
   border-radius: var(--r-sm);

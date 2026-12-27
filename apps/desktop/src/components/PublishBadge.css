@@ -6,8 +6,8 @@
   padding: 1px 6px;
   border-radius: 999px;
   border: 1px solid var(--line);
-  font-family: var(--font-mono);
-  font-size: 10px;
+  font-family: var(--font-label);
+  font-size: var(--text-2xs);
   line-height: 1.5;
   color: var(--muted);
   white-space: nowrap;
@@ -34,7 +34,7 @@
 .tree-chapter .publish-badge,
 .tree-part .publish-badge {
   margin-left: 6px;
-  font-size: 9.5px;
+  font-size: var(--text-2xs);
   text-transform: none;
   letter-spacing: 0;
 }

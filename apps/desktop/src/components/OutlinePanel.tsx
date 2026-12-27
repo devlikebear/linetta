@@ -725,7 +725,7 @@ function RailNode({
 
   if (node.kind === "leaf") {
     const active = node.id === currentId;
-    const trailing = episodeProgress ?? <span className="sc-words">{node.word_count}</span>;
+    const trailing = <span className="sc-words">{node.word_count}</span>;
     return (
       <div
         className={`tree-scene-row${active ? " active" : ""}${dragClass}`}
@@ -741,12 +741,11 @@ function RailNode({
             <StatusDot status={node.status} />
             <span className="sc-label">{label}</span>
             {titleEditor}
-            {trailing}
           </div>
         ) : (
           <button
             type="button"
-            className={`tree-scene${active ? " active" : ""}`}
+            className={`tree-scene${active ? " active" : ""}${episodeProgress ? " has-meta" : ""}`}
             onClick={() => onSelect(node)}
           >
             <StatusDot status={node.status} />
@@ -756,8 +755,11 @@ function RailNode({
             )}
             <span className="sc-title">{node.title}</span>
             {representativeThumb}
-            {publishBadge}
-            {trailing}
+            {episodeProgress ? (
+              <span className="tree-meta">{publishBadge}{episodeProgress}</span>
+            ) : (
+              <>{publishBadge}{trailing}</>
+            )}
           </button>
         )}
         {hasMenu && (
@@ -820,13 +822,14 @@ function RailNode({
         onDragEnd={onDragEndNode}
         onContextMenu={(e) => onOpenMenu(e, node)}
       >
-        <div className="tree-chapter">
+        <div className={`tree-chapter${episodeProgress ? " has-meta" : ""}`}>
           {depth > 0 && <StatusDot status={node.status} />}
           <span className="ch-label">{label}</span>
           {editing ? titleEditor : node.title && <span className="ch-title">{node.title}</span>}
           {representativeThumb}
-          {publishBadge}
-          {episodeProgress}
+          {episodeProgress ? (
+            <span className="tree-meta">{publishBadge}{episodeProgress}</span>
+          ) : publishBadge}
         </div>
         {hasMenu && (
           <button
