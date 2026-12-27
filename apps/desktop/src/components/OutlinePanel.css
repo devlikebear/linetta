@@ -52,9 +52,8 @@
 .outline-doctor {
   margin: 0 8px 8px;
   padding: 8px 9px;
-  border: 1px solid var(--line-soft);
-  border-radius: var(--r-sm);
-  background: color-mix(in srgb, var(--surface-2) 82%, var(--surface));
+  border-radius: var(--r-md);
+  background: var(--surface);
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -64,17 +63,15 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  letter-spacing: var(--label-track);
-  text-transform: var(--label-case);
+  font-family: var(--font-label);
+  font-size: var(--text-2xs);
   color: var(--muted-2);
 }
 
 .outline-doctor-title strong {
   margin-left: auto;
-  font-family: var(--font-mono);
-  font-size: 10px;
+  font-family: var(--font-label);
+  font-size: var(--text-2xs);
   color: var(--muted-2);
 }
 
@@ -87,21 +84,22 @@
   align-items: center;
   gap: 6px;
   margin-top: 7px;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-family: var(--font-label);
+  font-size: var(--text-2xs);
   color: var(--muted-2);
 }
 
 .outline-preset select {
+  padding: 0 24px 0 8px;
   min-width: 0;
   flex: 1;
   height: 24px;
   border: 1px solid var(--line-soft);
   border-radius: var(--r-sm);
-  background: var(--surface);
+  background-color: var(--surface);
   color: var(--ink-soft);
-  font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-family: var(--font-label);
+  font-size: var(--text-2xs);
   padding: 0 6px;
 }
 
@@ -109,8 +107,8 @@
 .outline-doctor ul {
   margin: 7px 0;
   padding: 0;
-  font-family: var(--font-serif);
-  font-size: 12.5px;
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
   line-height: 1.45;
   color: var(--muted);
 }
@@ -152,8 +150,8 @@
   border-radius: var(--r-sm);
   background: transparent;
   color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-family: var(--font-label);
+  font-size: var(--text-2xs);
 }
 
 .outline-repair:not(:disabled):hover,
@@ -175,10 +173,8 @@
 
 .outline-menu-label {
   padding: 3px 9px 2px;
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  letter-spacing: var(--label-track);
-  text-transform: var(--label-case);
+  font-family: var(--font-label);
+  font-size: var(--text-2xs);
   color: var(--muted-2);
 }
 
@@ -222,8 +218,8 @@
 }
 
 .episode-count {
-  font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-family: var(--font-label);
+  font-size: var(--text-2xs);
   color: var(--muted-2);
   line-height: 1;
   text-align: right;
@@ -284,8 +280,39 @@
   padding: 0 4px;
   border: 1px solid var(--line);
   border-radius: 3px;
-  font-size: 10px;
+  font-size: var(--text-2xs);
   line-height: 1.5;
   color: var(--muted);
 }
 .outline-menu .outline-menu-check { margin-left: auto; }
+
+/* An episode is one line: number, title, bar. The open one says how long it is
+   under the title; the others say it on the bar's tooltip. */
+/* Only the open episode puts its count on a line of its own. */
+.tree-scene.active.has-meta { flex-wrap: wrap; row-gap: 2px; }
+.tree-scene .tree-meta { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex: none; }
+.tree-scene .tree-meta .publish-badge { margin-left: 0; }
+.tree-scene .episode-progress { width: 44px; }
+.tree-scene .episode-count { display: none; }
+.tree-scene .episode-meter { border-radius: 1px; background: var(--line-soft); }
+.tree-scene .episode-meter-fill { min-width: 2px; background: var(--muted-2); }
+.tree-scene .episode-meter-fill.is-short { background: var(--muted-2); }
+.tree-scene.is-empty .episode-meter-fill { min-width: 0; }
+.tree-scene.active { padding-top: 7px; padding-bottom: 9px; }
+.tree-scene.active .tree-meta { flex: 1 0 100%; }
+.tree-scene.active .episode-progress { flex: 1; width: auto; gap: 6px; }
+.tree-scene.active .episode-count { display: flex; justify-content: space-between; gap: 2px 6px; font-variant-numeric: tabular-nums; }
+.tree-scene.active .episode-meter { height: 5px; }
+.tree-scene.active .episode-meter-fill { background: var(--now); }
+.tree-chapter.has-meta { flex-wrap: wrap; row-gap: 6px; }
+.tree-chapter.has-meta .ch-title { flex: 1; }
+.tree-chapter .tree-meta { display: flex; align-items: center; gap: 6px; flex: 1 0 100%; min-width: 0; }
+.tree-chapter .tree-meta .publish-badge { margin-left: 0; }
+.tree-chapter .tree-meta .episode-progress { flex: 1 1 74px; width: auto; }
+.tree-chapter .tree-meta .episode-count { display: flex; justify-content: space-between; gap: 2px 6px; }
+
+/* Only a state past the first draft is news; the rest is the usual. */
+.tree-scene .outline-status-dot { order: 1; margin-left: -2px; }
+.tree-scene .outline-status-dot:not(.is-revision, .is-final, .is-published) { display: none; }
+.tree-scene .outline-status-dot ~ .sc-title { flex: 0 1 auto; }
+.tree-scene :is(.tree-meta, .scene-length) { order: 2; margin-left: auto; }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Network, X } from "lucide-react";
 import { useEngineEvent } from "../hooks/useEngineEvent";
 import type { McpChangedPayload } from "../hooks/useMcpChanges";
@@ -130,6 +130,22 @@ export function RelationshipGraph({ projectId, nodeId, onClose, onOpenEntity, on
     return { nodes, edges, co };
   }, [data, kinds, showCo, changedOnly]);
 
+  // The cast is laid out whole, so one kind alone can sit in a corner of it.
+  // Look at the middle of what is shown; a drag does not move the view.
+  const [view, setView] = useState<Point>({ x: 0, y: 0 });
+  const canvasRef = useRef<HTMLDivElement | null>(null);
+  const shownKey = visible.nodes.map((n) => n.entity_id).join(" ");
+  const laidOut = visible.nodes.length > 0 && visible.nodes.every((n) => positions[n.entity_id]);
+  useLayoutEffect(() => {
+    if (!laidOut) return;
+    const at = shownKey.split(" ").map((id) => positions[id]);
+    const mid = (vs: number[]) => (Math.min(...vs) + Math.max(...vs)) / 2;
+    setView({ x: Math.round(mid(at.map((p) => p.x)) - W / 2), y: Math.round(mid(at.map((p) => p.y)) - H / 2) });
+    const canvas = canvasRef.current;
+    if (canvas) canvas.scrollLeft = (canvas.scrollWidth - canvas.clientWidth) / 2;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- positions change on every drag
+  }, [shownKey, laidOut]);
+
   const names = useMemo(() => new Map((data?.nodes ?? []).map((n) => [n.entity_id, n.name])), [data]);
   const episodeLabel = (ordinal?: number) => {
     const ep = ordinal ? data?.episodes[ordinal - 1] : undefined;
@@ -143,7 +159,10 @@ export function RelationshipGraph({ projectId, nodeId, onClose, onOpenEntity, on
     const m = svg?.getScreenCTM();
     if (!svg || !m) return null;
     const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
-    return { x: Math.round(Math.max(12, Math.min(W - 12, p.x))), y: Math.round(Math.max(12, Math.min(H - 12, p.y))) };
+    return {
+      x: Math.round(Math.max(view.x + 12, Math.min(view.x + W - 12, p.x))),
+      y: Math.round(Math.max(view.y + 12, Math.min(view.y + H - 12, p.y))),
+    };
   };
 
   const go = (step: { since_node_id?: string; quote?: string }) => {
@@ -227,83 +246,85 @@ export function RelationshipGraph({ projectId, nodeId, onClose, onOpenEntity, on
         ) : visible.nodes.length === 0 ? (
           <p className="rg-empty" data-testid="relationship-graph-empty">{t("relGraph.empty")}</p>
         ) : (
-          <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} className="rg-svg" role="img" aria-label={t("relGraph.title")}
-            data-testid="relationship-graph-svg">
-            {visible.co.map((c) => {
-              const a = positions[c.from_id];
-              const b = positions[c.to_id];
-              if (!a || !b) return null;
-              return (
-                <line key={`co-${c.from_id}-${c.to_id}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} className="rg-co"
-                  strokeWidth={Math.min(1 + c.scenes / 6, 4)}>
-                  <title>{t("relGraph.coTitle", { a: names.get(c.from_id) ?? "", b: names.get(c.to_id) ?? "", count: String(c.scenes) })}</title>
-                </line>
-              );
-            })}
-            {visible.edges.map((e) => {
-              const a = positions[e.from_id];
-              const b = positions[e.to_id];
-              if (!a || !b) return null;
-              const label = !e.inverse_label || e.inverse_label === e.label ? e.label : `${e.label} / ${e.inverse_label}`;
-              const mx = a.x + (b.x - a.x) * 0.5;
-              const my = a.y + (b.y - a.y) * 0.5;
-              const cls = `rg-edge${e.changed ? " is-changed" : ""}${selected === e.id ? " is-selected" : ""}`;
-              return (
-                <g key={e.id} className={cls} data-testid={`relationship-graph-edge-${e.id}`}
-                  onClick={() => setSelected(selected === e.id ? null : e.id)}>
-                  <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} className="rg-edge-hit" />
-                  <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} className="rg-edge-line" />
-                  <text x={mx} y={my - 6} textAnchor="middle" className="rg-edge-label">
-                    {e.changed ? `◆ ${label}` : label}
-                  </text>
-                </g>
-              );
-            })}
-            {visible.nodes.map((n) => {
-              const p = positions[n.entity_id];
-              if (!p) return null;
-              const r = Math.min(8 + Math.sqrt(n.appearances) * 2.5, 24);
-              const pending = !n.first_episode;
-              return (
-                <g key={n.entity_id} className={`rg-node rg-kind-${n.kind}${pending ? " is-pending" : ""}`}
-                  transform={`translate(${p.x},${p.y})`} data-testid={`relationship-graph-node-${n.entity_id}`}
-                  onPointerDown={(ev) => {
-                    (ev.currentTarget as Element).setPointerCapture?.(ev.pointerId);
-                    drag.current = { id: n.entity_id, moved: false };
-                  }}
-                  onPointerMove={(ev) => {
-                    if (drag.current?.id !== n.entity_id) return;
-                    const q = toSvg(ev);
-                    if (!q) return;
-                    if (!drag.current.moved && Math.hypot(q.x - p.x, q.y - p.y) < 3) return;
-                    drag.current.moved = true;
-                    setPositions((cur) => ({ ...cur, [n.entity_id]: q }));
-                  }}
-                  onPointerUp={() => {
-                    const d = drag.current;
-                    drag.current = null;
-                    if (!d) return;
-                    if (d.moved) {
-                      setPositions((cur) => {
-                        writePositions(projectId, cur);
-                        return cur;
-                      });
-                    } else if (onOpenEntity) {
-                      onOpenEntity(n.entity_id);
-                      onClose();
-                    }
-                  }}>
-                  <title>
-                    {pending
-                      ? t("relGraph.notYet", { name: n.name })
-                      : t("relGraph.nodeTitle", { name: n.name, count: String(n.appearances), first: episodeLabel(n.first_episode) })}
-                  </title>
-                  <circle r={r} className="rg-node-dot" />
-                  <text y={r + 14} textAnchor="middle" className="rg-node-name">{n.name}</text>
-                </g>
-              );
-            })}
-          </svg>
+          <div className="rg-canvas" ref={canvasRef}>
+            <svg ref={svgRef} viewBox={`${view.x} ${view.y} ${W} ${H}`} className="rg-svg" role="img" aria-label={t("relGraph.title")}
+              data-testid="relationship-graph-svg">
+              {visible.co.map((c) => {
+                const a = positions[c.from_id];
+                const b = positions[c.to_id];
+                if (!a || !b) return null;
+                return (
+                  <line key={`co-${c.from_id}-${c.to_id}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} className="rg-co"
+                    strokeWidth={Math.min(1 + c.scenes / 6, 4)}>
+                    <title>{t("relGraph.coTitle", { a: names.get(c.from_id) ?? "", b: names.get(c.to_id) ?? "", count: String(c.scenes) })}</title>
+                  </line>
+                );
+              })}
+              {visible.edges.map((e) => {
+                const a = positions[e.from_id];
+                const b = positions[e.to_id];
+                if (!a || !b) return null;
+                const label = !e.inverse_label || e.inverse_label === e.label ? e.label : `${e.label} / ${e.inverse_label}`;
+                const mx = a.x + (b.x - a.x) * 0.5;
+                const my = a.y + (b.y - a.y) * 0.5;
+                const cls = `rg-edge${e.changed ? " is-changed" : ""}${selected === e.id ? " is-selected" : ""}`;
+                return (
+                  <g key={e.id} className={cls} data-testid={`relationship-graph-edge-${e.id}`}
+                    onClick={() => setSelected(selected === e.id ? null : e.id)}>
+                    <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} className="rg-edge-hit" />
+                    <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} className="rg-edge-line" />
+                    <text x={mx} y={my - 6} textAnchor="middle" className="rg-edge-label">
+                      {e.changed ? `◆ ${label}` : label}
+                    </text>
+                  </g>
+                );
+              })}
+              {visible.nodes.map((n) => {
+                const p = positions[n.entity_id];
+                if (!p) return null;
+                const r = Math.min(8 + Math.sqrt(n.appearances) * 2.5, 24);
+                const pending = !n.first_episode;
+                return (
+                  <g key={n.entity_id} className={`rg-node rg-kind-${n.kind}${pending ? " is-pending" : ""}`}
+                    transform={`translate(${p.x},${p.y})`} data-testid={`relationship-graph-node-${n.entity_id}`}
+                    onPointerDown={(ev) => {
+                      (ev.currentTarget as Element).setPointerCapture?.(ev.pointerId);
+                      drag.current = { id: n.entity_id, moved: false };
+                    }}
+                    onPointerMove={(ev) => {
+                      if (drag.current?.id !== n.entity_id) return;
+                      const q = toSvg(ev);
+                      if (!q) return;
+                      if (!drag.current.moved && Math.hypot(q.x - p.x, q.y - p.y) < 3) return;
+                      drag.current.moved = true;
+                      setPositions((cur) => ({ ...cur, [n.entity_id]: q }));
+                    }}
+                    onPointerUp={() => {
+                      const d = drag.current;
+                      drag.current = null;
+                      if (!d) return;
+                      if (d.moved) {
+                        setPositions((cur) => {
+                          writePositions(projectId, cur);
+                          return cur;
+                        });
+                      } else if (onOpenEntity) {
+                        onOpenEntity(n.entity_id);
+                        onClose();
+                      }
+                    }}>
+                    <title>
+                      {pending
+                        ? t("relGraph.notYet", { name: n.name })
+                        : t("relGraph.nodeTitle", { name: n.name, count: String(n.appearances), first: episodeLabel(n.first_episode) })}
+                    </title>
+                    <circle r={r} className="rg-node-dot" />
+                    <text y={r + 14} textAnchor="middle" className="rg-node-name">{n.name}</text>
+                  </g>
+                );
+              })}
+            </svg>
+          </div>
         )}
 
         <div className="rg-detail" data-testid="relationship-graph-detail">

@@ -2,15 +2,77 @@
    (App.css: .backdrop.center, .modal, .modal-field, .modal-actions, .btn).
    The toggles, chips and image grid are their own. */
 
+/* Making a picture takes the whole window: the picture on a dark wall, the
+   request beside it, and the buttons always in sight. */
 .modal.illustration-modal {
-  width: min(640px, 94vw);
-  max-height: 88vh;
-  overflow-y: auto;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(360px, 440px);
+  overflow: hidden;
+  background: var(--paper);
+}
+.illustration-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  padding: 56px 48px;
+  background: #17181b;
+  color: #f1f1f2;
+  container-type: size;
+}
+.illustration-canvas {
+  display: grid;
+  place-items: center;
+  border-radius: 4px;
+  background: #24262c;
+  color: #a5a8b0;
+  font-size: var(--text-md);
+  text-align: center;
+  transition: width .4s var(--ease), height .4s var(--ease);
+}
+.illustration-canvas p { margin: 0; padding: 0 20px; max-width: 24em; line-height: 1.7; word-break: keep-all; }
+.illustration-canvas.is-portrait { height: min(100cqh, 150cqw); width: min(66.6cqh, 100cqw); }
+.illustration-canvas.is-square { height: min(100cqh, 100cqw); width: min(100cqh, 100cqw); }
+.illustration-canvas.is-landscape { width: min(100cqw, 150cqh); height: min(66.6cqw, 100cqh); }
+.illustration-canvas.is-drawing {
+  background: linear-gradient(100deg, #24262c 30%, #3a3d46 50%, #24262c 70%) 0 0 / 220% 100%;
+  animation: illustrationWip 1.3s linear infinite;
+}
+@keyframes illustrationWip { from { background-position: 160% 0; } to { background-position: -60% 0; } }
+.illustration-progress { position: absolute; left: 0; right: 0; bottom: 16px; margin: 0; text-align: center; font-size: var(--text-sm); color: #c3c5cb; }
+.illustration-form { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.illustration-form-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 16px 8px 28px; }
+.illustration-form-head h2 { margin: 0; }
+.illustration-form-body { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 28px 24px; }
+.illustration-form-body > * { margin-bottom: 22px; }
+.illustration-form-foot { display: flex; gap: 8px; padding: 14px 28px calc(18px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line-soft); }
+.illustration-form-foot .btn { flex: 1; justify-content: center; }
+/* A short, wide window keeps the two side by side. */
+@media (max-width: 760px) and (orientation: landscape) {
+  .modal.illustration-modal { grid-template-columns: minmax(0, 1fr) minmax(300px, 56%); }
+  .illustration-stage { padding: 28px 22px; }
+  .illustration-form-head { padding-left: 20px; }
+  .illustration-form-body { padding: 8px 20px 20px; }
+  .illustration-form-foot { padding-left: 20px; padding-right: 20px; }
+}
+@media (max-width: 760px) and (orientation: portrait) {
+  .modal.illustration-modal { grid-template: 32% minmax(0, 1fr) / minmax(0, 1fr); }
+  .illustration-stage { padding: calc(14px + env(safe-area-inset-top)) 18px 14px; }
+  .illustration-form-head { padding: 10px 10px 4px 20px; }
+  .illustration-form-body { padding: 8px 20px 20px; }
+  .illustration-form-foot { padding-left: 20px; padding-right: 20px; }
 }
 
 .modal.illustration-gallery {
-  width: min(920px, 94vw);
-  max-height: 88vh;
+  width: min(1040px, 94vw);
+  min-height: min(420px, 88vh);
   display: flex;
   flex-direction: column;
 }
@@ -23,11 +85,12 @@
 
 .illustration-chips button {
   border: 1px solid var(--line);
-  background: var(--paper);
+  background: transparent;
   color: var(--ink-soft);
-  border-radius: 999px;
+  border-radius: var(--r-sm);
+  min-height: 32px;
   padding: 4px 12px;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .illustration-chips button.is-selected {
@@ -43,19 +106,19 @@
   align-items: center;
   gap: 3px;
   padding: 3px;
-  border: 1px solid var(--line);
   border-radius: var(--r-sm);
-  background: var(--surface);
+  background: var(--hover-wash);
 }
 
 .illustration-seg button {
+  white-space: nowrap;
   min-width: 64px;
   min-height: 30px;
   border: 0;
   border-radius: var(--r-sm);
   background: transparent;
   color: var(--ink-soft);
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 
 .illustration-seg button.is-selected {
@@ -65,22 +128,20 @@
 
 .illustration-options {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: 12px;
 }
 
-.illustration-prompt textarea {
-  font-family: var(--font-mono);
-  font-size: 12.5px;
+.illustration-options .illustration-seg {
+  margin-bottom: 0;
 }
 
-.illustration-result img {
-  display: block;
-  max-width: 100%;
-  max-height: 52vh;
-  margin: 12px auto 4px;
-  border-radius: var(--r-md);
-}
+.illustration-result { display: grid; grid-template-rows: minmax(0, 1fr) auto; justify-items: center; gap: 14px; width: 100cqw; height: 100cqh; margin: 0; }
+.illustration-result img { min-height: 0; max-width: 100%; height: 100%; object-fit: contain; border-radius: 4px; }
+.illustration-result figcaption { display: flex; align-items: center; gap: 14px; }
+.illustration-result .sd { margin: 0; color: #c3c5cb; }
+.illustration-result .btn { background: #f1f1f2; color: #17181b; }
 
 .illustration-gallery-head {
   display: flex;
@@ -90,26 +151,31 @@
   margin-bottom: 14px;
 }
 
-.illustration-grid {
+/* Requests and pictures scroll as one list under the heading. */
+.illustration-gallery-body {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+}
+
+.illustration-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(172px, 1fr));
+  gap: 14px;
 }
 
 .illustration-thumb {
   position: relative;
   aspect-ratio: 2 / 3;
   padding: 0;
-  border: 1px solid var(--line-soft);
-  border-radius: var(--r-md);
-  background: var(--surface-3);
+  border: 0;
+  border-radius: 6px;
+  background: #22242a;
   overflow: hidden;
 }
 
 .illustration-thumb img {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -127,18 +193,12 @@
   position: absolute;
   inset: auto 0 0 0;
   padding: 4px 8px;
-  font-size: 12px;
+  font-size: var(--text-xs);
   color: var(--ink);
   background: color-mix(in srgb, var(--paper) 85%, transparent);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.illustration-detail {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
 }
 
 .illustration-detail-body {
@@ -155,8 +215,8 @@
 
 .illustration-detail-prompt {
   white-space: pre-wrap;
-  font-family: var(--font-mono);
-  font-size: 12px;
+  font-family: var(--font-label);
+  font-size: var(--text-xs);
   color: var(--ink-soft);
   background: var(--paper);
   border: 1px solid var(--line-soft);
@@ -166,7 +226,7 @@
   overflow-y: auto;
 }
 
-.illustration-gallery-foot {
+.modal > .illustration-gallery-foot {
   justify-content: space-between;
   align-items: center;
 }
@@ -183,7 +243,7 @@
   right: 6px;
   padding: 1px 7px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: var(--text-2xs);
   background: var(--ink);
   color: var(--surface);
 }
@@ -217,14 +277,14 @@
   align-items: baseline;
   gap: 4px;
   flex-wrap: wrap;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .illustration-request-status {
   margin-left: auto;
   padding: 1px 8px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: var(--text-2xs);
   border: 1px solid var(--line);
 }
 
@@ -237,7 +297,7 @@
 
 .illustration-request-note {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .illustration-request .modal-field {
@@ -262,15 +322,11 @@
   flex-direction: column;
   gap: 4px;
   margin-bottom: 12px;
-  /* Several long prompts must not push the gallery out of the modal. */
-  flex: none;
-  max-height: 45vh;
-  overflow-y: auto;
 }
 
 .illustration-requests h3 {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .illustration-thumb-badge.is-representative {
@@ -287,7 +343,8 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 6px;
+  gap: 8px;
+  margin-top: 8px;
 }
 
 /* Earlier pictures sent with a new drawing (PriorIllustrationPicker). */
@@ -314,7 +371,9 @@
 }
 
 .illustration-prior-thumb img {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
+

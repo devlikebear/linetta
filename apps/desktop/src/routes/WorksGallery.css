@@ -1,7 +1,7 @@
 .works-intro {
   margin: 0 0 14px;
   color: var(--muted);
-  font-size: 13.5px;
+  font-size: var(--text-md);
   line-height: 1.6;
 }
 
@@ -23,7 +23,7 @@
   background: transparent;
   color: var(--ink);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--text-md);
   outline: none;
 }
 
@@ -39,7 +39,7 @@
   border-radius: 999px;
   background: transparent;
   color: var(--ink-soft);
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   cursor: pointer;
 }
 .works-genre:hover { border-color: var(--accent); color: var(--accent); }
@@ -82,7 +82,6 @@
   aspect-ratio: 3 / 4;
   object-fit: cover;
   border-radius: 6px;
-  background: var(--book-fade);
 }
 .works-cover-blank {
   display: flex;
@@ -102,16 +101,16 @@
 }
 .works-card-title {
   font-family: var(--font-edit);
-  font-size: 16px;
+  font-size: var(--text-lg);
   font-weight: 600;
   color: var(--ink);
   line-height: 1.35;
 }
-.works-card-author { font-size: 12.5px; color: var(--ink-soft); }
-.works-card-meta { font-size: 12px; color: var(--muted); }
+.works-card-author { font-size: var(--text-sm); color: var(--ink-soft); }
+.works-card-meta { font-size: var(--text-xs); color: var(--muted); }
 .works-card-blurb {
   margin-top: 4px;
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   line-height: 1.55;
   color: var(--ink-soft);
   white-space: pre-line;

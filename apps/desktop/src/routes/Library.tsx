@@ -1,6 +1,7 @@
-import { useEffect, useState, type CSSProperties, type MouseEvent } from "react";
+import { useEffect, useState, type MouseEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
+  nodes as nodesApi,
   projects as projectsApi,
   imports as importsApi,
   settings as settingsApi,
@@ -30,9 +31,12 @@ import { SearchModal } from "../components/SearchModal";
 import { SyncStatusNotice } from "../components/SyncStatusNotice";
 import { VaultNotice } from "../components/VaultNotice";
 import { pickAndReadMarkdown } from "../lib/importLoad";
-import { Archive, Download, FolderOpen, Globe, MoreHorizontal, Settings, Plus, Search, Trash2, Upload } from "../lib/icons";
+import { Archive, Download, FolderOpen, MoreHorizontal, Settings, Plus, Search, Trash2, Upload } from "../lib/icons";
+import { BookCover, openFromCover } from "../components/BookCover";
+import { BrandMark } from "../components/BrandMark";
+import { lastSentence } from "../lib/lastSentence";
 import { useToast } from "../components/ToastProvider";
-import { formatWordCount, lengthLabel, useI18n } from "../lib/i18n";
+import { displayNodeLabel, formatWordCount, lengthLabel, localeForLanguage, useI18n } from "../lib/i18n";
 import { OnboardingTour, type OnboardingTourStep } from "../components/onboarding/OnboardingTour";
 import {
   CURRENT_ONBOARDING_TOUR_VERSION,
@@ -44,15 +48,15 @@ import {
   storePhase,
 } from "../components/onboarding/onboardingState";
 
-const RECENT_LIMIT = 5;
+const RECENT_LIMIT = 8;
 
-const SPINE_COLORS = [
-  "var(--t-teal)",
-  "var(--t-sienna)",
-  "var(--t-blue)",
-  "var(--t-plum)",
-  "var(--t-olive)",
-];
+/** Where the writer stopped in the work they opened last. */
+interface LastPlace {
+  projectId: string;
+  sentence: string;
+  label: string;
+  at: number;
+}
 
 interface PendingImport {
   fileName: string;
@@ -63,7 +67,6 @@ interface PendingImport {
 export function Library() {
   const { language, t } = useI18n();
   const [recent, setRecent] = useState<Project[]>([]);
-  const [totalRecent, setTotalRecent] = useState<number>(0);
   const [modalOpen, setModalOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -98,9 +101,8 @@ export function Library() {
     setLoading(true);
     setError(null);
     try {
-      const all = await projectsApi.list({ limit: RECENT_LIMIT + 1 });
-      setRecent(all.slice(0, RECENT_LIMIT));
-      setTotalRecent(all.length);
+      const all = await projectsApi.list({ limit: RECENT_LIMIT });
+      setRecent(all);
       if (all.length === 0) setModalOpen(true);
     } catch (err) {
       setError(String(err));
@@ -161,6 +163,39 @@ export function Library() {
       });
     return () => { cancelled = true; };
   }, [importFillProjectId]);
+
+  // The last work's last sentence, which opens the shelf. Without it the hero
+  // falls back to the work's title.
+  const current = recent[0];
+  const currentNodeId = current?.last_opened_node_id;
+  const [lastPlace, setLastPlace] = useState<LastPlace | null>(null);
+  useEffect(() => {
+    if (!current || !currentNodeId) {
+      setLastPlace(null);
+      return;
+    }
+    let cancelled = false;
+    const read = async () => {
+      const node = await nodesApi.get(currentNodeId);
+      if (cancelled) return;
+      setLastPlace({
+        projectId: current.id,
+        sentence: lastSentence(node.content_doc),
+        label: [displayNodeLabel(language, node.label), node.title].filter(Boolean).join(" "),
+        at: node.updated_at,
+      });
+    };
+    read().catch(() => {
+      if (!cancelled) setLastPlace(null);
+    });
+    return () => { cancelled = true; };
+  }, [current, currentNodeId, language]);
+
+  const openProject = (event: MouseEvent, id: string) => {
+    const from = event.currentTarget.querySelector(".cover") ?? document.querySelector(".lib-hero .cover");
+    openFromCover(from, id);
+    navigate(`/workspace/${id}`);
+  };
 
   const handleCreate = async (input: NewProjectInput) => {
     const created = await projectsApi.create(input);
@@ -415,9 +450,22 @@ export function Library() {
   }, [diagnosticsOpen, loading, modalOpen, pending, safetyOpen, searchOpen, settingsRow, tourOpen]);
 
   return (
-    <main className="library fade-in">
+    <main className="library library-home fade-in">
       <header className="lib-top">
-        <div style={{ position: "relative" }}>
+        <nav className="lib-nav">
+          <BrandMark size={32} />
+          <span className="lib-nav-item is-on" aria-current="page">{t("library.home")}</span>
+          <Link to="/library/all?tab=archived" className="lib-nav-item">{t("library.archiveBox")}</Link>
+          <Link to="/works" className="lib-nav-item" aria-label={t("library.works")} title={t("library.works")} data-testid="library-works">Linetta Works</Link>
+        </nav>
+        <div className="lib-top-actions">
+          <button className="find-field" aria-label={t("library.menu.search")} onClick={() => setSearchOpen(true)} data-tour="library-search">
+            <Search size={17} /> <span>{t("library.find")}</span> <kbd className="lib-search-kbd">⌘F</kbd>
+          </button>
+          <Link to="/settings" className="lib-icon-btn" aria-label={t("library.menu.settings")} title={t("library.menu.settings")} data-tour="library-settings">
+            <Settings size={18} />
+          </Link>
+          <div className="lib-menu-anchor">
           <button
             className="lib-icon-btn"
             aria-label={t("library.menu.label")}
@@ -455,85 +503,85 @@ export function Library() {
               </button>
             </div>
           )}
-        </div>
-        <div className="lib-brandmark">{t("library.brand")}</div>
-        <div className="lib-top-actions">
-          <Link to="/works" className="lib-icon-btn" aria-label={t("library.works")} title={t("library.works")} data-testid="library-works">
-            <Globe size={17} />
-          </Link>
-          <button className="lib-icon-btn" aria-label={t("library.menu.search")} onClick={() => setSearchOpen(true)}>
-            <Search size={17} />
-          </button>
-          <Link to="/settings" className="lib-icon-btn" aria-label={t("library.menu.settings")} data-tour="library-settings">
-            <Settings size={17} />
-          </Link>
+          </div>
         </div>
       </header>
 
-      <div className="lib-body">
-        <div className="lib-hero" data-tour="library-brand">
-          <div>
-            <h1 className="lib-wordmark">Linetta<span className="dot">.</span></h1>
+      <section className="lib-hero" data-tour="library-brand">
+        {current ? (
+          <>
+            <div className="lib-hero-text">
+              <button type="button" className="lib-last" onClick={(event) => openProject(event, current.id)}>
+                {lastPlace?.projectId === current.id && lastPlace.sentence ? lastPlace.sentence : current.title}
+                <span className="lib-caret" aria-hidden="true" />
+              </button>
+              <div className="lib-hero-actions">
+                <button type="button" className="btn primary lib-continue" onClick={(event) => openProject(event, current.id)}>
+                  {t("library.continue")}
+                </button>
+                <span className="lib-hero-place">
+                  {lastPlace?.projectId === current.id ? (
+                    <>
+                      <span>{current.title}</span> <span>{lastPlace.label}</span>{" "}
+                      <span>
+                        {new Date(lastPlace.at).toLocaleString(localeForLanguage(language), {
+                          month: "long", day: "numeric", hour: "numeric", minute: "2-digit",
+                        })}
+                      </span>
+                    </>
+                  ) : null}
+                </span>
+              </div>
+            </div>
+            <button type="button" className="lib-hero-cover" tabIndex={-1} aria-hidden="true" onClick={(event) => openProject(event, current.id)}>
+              <BookCover id={current.id} title={current.title} />
+            </button>
+          </>
+        ) : (
+          <div className="lib-hero-text">
+            <h1 className="lib-last">Linetta<span className="lib-caret" aria-hidden="true" /></h1>
             <p className="lib-tagline">{t("library.tagline")}</p>
           </div>
-          <div className="lib-meta-col">
-            <div><b>{totalRecent}</b> {t("library.projectCount")}</div>
-            <div><b>{t("library.metaWorks")}</b></div>
-            <div>{t("library.metaBackup")}</div>
-          </div>
-        </div>
+        )}
+      </section>
 
-        <div className="lib-actions">
-          <button className="btn accent" onClick={() => setModalOpen(true)} data-tour="library-new">
-            <Plus size={16} /> {t("library.newProject")}
-          </button>
-          <button
-            className="btn ghost"
-            onClick={handleImport}
-            disabled={importing || pending !== null}
-            data-tour="library-import"
-          >
-            <Upload size={15} /> {importing ? t("library.importing") : t("library.menu.importMarkdown")}
-          </button>
-          <button className="btn ghost" onClick={() => setSearchOpen(true)} data-tour="library-search">
-            <Search size={15} /> {t("library.menu.search")} <span className="kbd lib-search-kbd" style={{ marginLeft: 4 }}>⌘F</span>
-          </button>
-          <Link to="/works" className="btn ghost" data-testid="library-works-action">
-            <Globe size={15} /> {t("library.works")}
-          </Link>
-        </div>
-
-        <div className="lib-shelf-head">
-          <span className="lib-shelf-title">{t("library.recentProjects")}</span>
-          <div className="lib-shelf-links">
-            <Link to="/library/all?tab=archived" className="lib-shelf-all">{t("library.archiveBox")}</Link>
-            <Link to="/library/all" className="lib-shelf-all">{t("library.allProjects")}</Link>
-          </div>
-        </div>
-
+      <section className="lib-shelf" aria-label={t("library.recentProjects")}>
         <VaultNotice available={diagnostics?.vault_available ?? false} />
         {diagnostics?.vault_available && <SyncStatusNotice available />}
+        <div className="lib-shelf-head">
+          <div className="lib-shelf-links">
+            <button className="btn ghost sm" onClick={() => setModalOpen(true)} data-tour="library-new">
+              <Plus size={16} /> {t("library.newProject")}
+            </button>
+            <button
+              className="btn ghost sm"
+              onClick={handleImport}
+              disabled={importing || pending !== null}
+              data-tour="library-import"
+            >
+              <Upload size={15} /> {importing ? t("library.importing") : t("library.menu.importMarkdown")}
+            </button>
+          </div>
+          <Link to="/library/all" className="lib-shelf-all">{t("library.allProjects")}</Link>
+        </div>
         {loading ? (
           <p className="hint">{t("common.loading")}</p>
         ) : error ? (
           <p className="error">{error}</p>
         ) : (
-          <div className="lib-grid">
-            {recent.map((p, i) => (
+          <div className="lib-books">
+            {recent.map((p) => (
               <div
                 key={p.id}
                 className="book-wrap"
-                style={{ "--spine": SPINE_COLORS[i % SPINE_COLORS.length] } as CSSProperties}
                 onContextMenu={(event) => openProjectContextMenu(event, p.id)}
               >
-                <button
-                  className="book"
-                  onClick={() => navigate(`/workspace/${p.id}`)}
-                >
-                  <h3 className="book-title">{p.title}</h3>
-                  <div className="book-spacer" />
-                  <div className="book-scenes">{lengthLabel(language, p.length_target)}</div>
-                  <div className="book-meta">{formatWordCount(language, p.word_count)}</div>
+                <button className="book" onClick={(event) => openProject(event, p.id)}>
+                  <BookCover id={p.id} title={p.title} />{" "}
+                  <span className="book-caption">
+                    <span>{lengthLabel(language, p.length_target)}</span>{" "}
+                    <span>{formatWordCount(language, p.word_count)}</span>
+                  </span>
                 </button>
                 <button
                   type="button"
@@ -565,13 +613,9 @@ export function Library() {
                 )}
               </div>
             ))}
-            <button className="book-new" onClick={() => setModalOpen(true)}>
-              <span className="plus-ring"><Plus size={20} /></span>
-              <span>{t("library.startNewProject")}</span>
-            </button>
           </div>
         )}
-      </div>
+      </section>
 
       <NewProjectModal
         open={modalOpen}

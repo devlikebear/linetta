@@ -85,8 +85,18 @@ export function forceLayout({ ids, edges, width, height, fixed = {}, iterations 
     }
     temperature = Math.max(temperature - cooling, 0.5);
   }
+  // The clamp can leave the whole cast pressed against one edge. With nothing
+  // pinned, put the finished drawing in the middle of the box.
+  let sx = 0;
+  let sy = 0;
+  if (!ids.some((id) => fixed[id])) {
+    const xs = pos.map((p) => p.x);
+    const ys = pos.map((p) => p.y);
+    sx = cx - (Math.min(...xs) + Math.max(...xs)) / 2;
+    sy = cy - (Math.min(...ys) + Math.max(...ys)) / 2;
+  }
   ids.forEach((id, i) => {
-    out[id] = { x: Math.round(pos[i].x), y: Math.round(pos[i].y) };
+    out[id] = { x: Math.round(pos[i].x + sx), y: Math.round(pos[i].y + sy) };
   });
   return out;
 }

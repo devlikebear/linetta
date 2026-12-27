@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, MouseEvent as ReactMouseEvent } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import { Search, Command as CommandIcon, Maximize2, ArrowLeft, BookOpen, BookOpenText, Pencil, Library, Replace, Menu, Keyboard, Bot, Cloud, Columns2, Highlighter, StickyNote, Image as ImageIcon } from "lucide-react";
+import { Search, Maximize2, BookOpen, BookOpenText, Bookmark, Pencil, Library, ListTree, Replace, Keyboard, Bot, Cloud, Columns2, Highlighter, StickyNote, Image as ImageIcon } from "lucide-react";
 import { organizeEpisode } from "../lib/organizeEpisode";
-import { agent as agentApi, syncApi, nodes, projects, snapshots, entities as entitiesApi, mentions as mentionsApi, threads as threadsApi, beats as beatsApi, settings as settingsApi, exportApi, gitSync, stats as statsApi, diagnostics as diagnosticsApi, publishApi, vaultApi, illustrations as illustrationsApi, illustrationRequests as illustrationRequestsApi } from "../lib/rpc";
+import { agent as agentApi, syncApi, nodes, projects, snapshots, entities as entitiesApi, mentions as mentionsApi, threads as threadsApi, beats as beatsApi, search as searchApi, settings as settingsApi, exportApi, gitSync, stats as statsApi, diagnostics as diagnosticsApi, publishApi, vaultApi, illustrations as illustrationsApi, illustrationRequests as illustrationRequestsApi } from "../lib/rpc";
 import { reasonMessage, rpcErrorMessage, saveErrorMessage } from "../lib/rpcMessage";
 import { McpToggle } from "../components/McpToggle";
 import { sceneEditorExtensions } from "../components/editor/sceneExtensions";
 import { NotePopover } from "../components/NotePopover";
-import type { NodeRow, Project, Entity, SearchResult, Settings as SettingsRow, NodeStatus, PublishWorkStatus, IllustrationMeta, IllustrationsChangedPayload } from "../lib/types";
+import type { NodeRow, Project, Entity, SearchResult, Settings as SettingsRow, SettingsPatch, NodeStatus, PublishWorkStatus, IllustrationMeta, IllustrationsChangedPayload } from "../lib/types";
 import { charCountBasisLabelKey, charCountBasisOf } from "../lib/charCount";
 import { buildMentionExtension, type MentionPickerState } from "../components/editor/MentionExtension";
 import { MentionPicker } from "../components/editor/MentionPicker";
@@ -21,9 +21,12 @@ import { SidePane, type SidePaneView } from "../components/SidePane";
 import { readSideShare, saveSideShare } from "../lib/sideShare";
 import { ExportDialog, type ExportScope } from "../components/ExportDialog";
 import { TiptapEditor, type TiptapHandle, type TiptapSelectionMenuPayload } from "../components/editor/Tiptap";
+import type { SelectionActions, SelectionPassage } from "../components/editor/SelectionNoteBar";
 import { autoMentionDoc, countAutoMentionCandidates } from "../lib/editor/autoMention";
 import { ZenMode } from "../components/ZenMode";
-import { ContextPanel, type SaveStatus } from "../components/ContextPanel";
+import { ContextPanel, SaveStatusPill, type SaveStatus } from "../components/ContextPanel";
+import { ViewPopover } from "../components/ViewPopover";
+import { BrandMark } from "../components/BrandMark";
 import { CanonPanel } from "../components/CanonPanel";
 import { ProposalInbox } from "../components/ProposalInbox";
 import { ForecastSheet } from "../components/ForecastSheet";
@@ -55,6 +58,7 @@ import {
   shouldAutoStartOnboarding,
 } from "../components/onboarding/onboardingState";
 import { MOBILE_WORKSPACE_QUERY, useSizeClass } from "../hooks/useSizeClass";
+import { useMediaQuery } from "../hooks/useMediaQuery";
 import { usePaneWidths } from "../hooks/usePaneWidths";
 import { PaneResizer } from "../components/PaneResizer";
 import { reconcileInspector } from "../hooks/inspector";
@@ -64,7 +68,7 @@ import { useIdleTimer } from "../hooks/useIdleTimer";
 import { useAutoOrganize } from "../hooks/useAutoOrganize";
 import { useThrottledCallback } from "../hooks/useThrottledCallback";
 import { MAX_NOTE_QUOTE, type NoteAt } from "../lib/noteAnchor";
-import { subscribeAppEvent, type LinettaEventMap } from "../lib/appEvents";
+import { dispatchAppEvent, subscribeAppEvent, type LinettaEventMap } from "../lib/appEvents";
 import { useToast } from "../components/ToastProvider";
 import { displayNodeLabel, localeForLanguage, useI18n } from "../lib/i18n";
 import { outlineNumberLabel, outlinePresetById, repairOutlineTree, type OutlinePresetId } from "../lib/outlineRepair";
@@ -91,6 +95,7 @@ import {
 } from "../hooks/useFirstLeaf";
 
 const SAVE_DEBOUNCE_MS = 800;
+const MOD_KEY = typeof navigator !== "undefined" && /mac|iphone|ipad/i.test(navigator.platform) ? "⌘" : "Ctrl ";
 // Longer than the save debounce: a name is only worth counting once the
 // writer has stopped mid-sentence, and the scan walks the whole document.
 const AUTO_MENTION_SCAN_MS = 1500;
@@ -98,7 +103,20 @@ const IDLE_CHECKPOINT_MS = 120_000;
 const LAST_OPENED_THROTTLE_MS = 5000;
 // Below this a mouse-only window has no room for the manuscript, the side pane
 // and a right-hand panel at once. Same width as the side pane rule in App.css.
-const THREE_COLUMN_QUERY = "(min-width: 1360px)";
+const THREE_COLUMN_QUERY = "(min-width: 1436px)";
+// Whether the details of the open scene stay docked. A window this wide has
+// room for them; a narrower one starts with the manuscript alone.
+const CONTEXT_OPEN_KEY = "linetta.workspace.contextOpen.v1";
+const CONTEXT_FITS_WIDTH = 1280;
+function readContextOpen(): boolean {
+  try {
+    const stored = window.localStorage.getItem(CONTEXT_OPEN_KEY);
+    if (stored !== null) return stored === "true";
+  } catch {
+    // Storage is unavailable: the window's width decides.
+  }
+  return window.innerWidth >= CONTEXT_FITS_WIDTH;
+}
 function seedRailCollapsed(): boolean {
   if (typeof window === "undefined" || !window.matchMedia) return false;
   // Collapsed on touch/mobile tiers so the first workspace view is the editor.
@@ -149,6 +167,12 @@ export function Workspace() {
   // always off when a work is opened.
   const [reading, setReading] = useState(false);
   const [railCollapsed, setRailCollapsed] = useState(() => seedRailCollapsed());
+  // Docked beside the manuscript the panel is remembered; as a sheet over it,
+  // on touch and narrow windows, it is only ever opened by hand.
+  const panelsFloat = useMediaQuery(MOBILE_WORKSPACE_QUERY) || sizeClass !== "desktop";
+  const [contextDocked, setContextDocked] = useState(readContextOpen);
+  const [contextSheet, setContextSheet] = useState(false);
+  const contextOpen = panelsFloat ? contextSheet : contextDocked;
   const [saveStatus, setSaveStatus] = useState<SaveStatus>({ kind: "idle" });
   // Whether the buffer holds edits the engine has not seen. An external
   // agent must never replace those, so this gates the MCP scene refresh.
@@ -1152,7 +1176,7 @@ export function Workspace() {
         // already executed. See the toggleAgent note below for why it is
         // not listed as a dependency of this effect.
         void flushPendingSave().finally(() => window.location.reload());
-      } else if (e.key.toLowerCase() === "p") {
+      } else if (e.key.toLowerCase() === "p" || e.key.toLowerCase() === "k") {
         e.preventDefault();
         setPaletteOpen((v) => !v);
       } else if (e.key.toLowerCase() === "f") {
@@ -1600,9 +1624,8 @@ export function Workspace() {
     run(editorRef.current?.pickNotePassage() ?? null);
   };
 
-  const runSelectionFactCheck = useCallback(() => {
-    if (!selectionMenu || selectionMenu.kind !== "selection") return;
-    editorRef.current?.setSelection({ from: selectionMenu.from, to: selectionMenu.to });
+  const runSelectionFactCheck = useCallback((passage: SelectionPassage) => {
+    editorRef.current?.setSelection({ from: passage.from, to: passage.to });
     setSelectionMenu(null);
     setContextualEditOpen(false);
     setEntitySheetId(null);
@@ -1610,9 +1633,9 @@ export function Workspace() {
     setFactBookOpen(true);
     setFactBookSelectedClaimRequest({
       id: `selection-${++factBookSelectionSeqRef.current}`,
-      claim: selectionMenu.text,
+      claim: passage.text,
     });
-  }, [selectionMenu]);
+  }, []);
 
   // story-assist Phase 2: a continuity observation's fact ref opens the Fact
   // Book scrolled to and highlighting the card it already points at —
@@ -1730,8 +1753,61 @@ export function Workspace() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rightPanel]);
 
-  const runSelectionAskAgent = useCallback(() => {
-    if (!selectionMenu || selectionMenu.kind !== "selection" || !load) return;
+  const showContext = useCallback((open: boolean) => {
+    if (panelsFloat) {
+      setContextSheet(open);
+      return;
+    }
+    setContextDocked(open);
+    try {
+      window.localStorage.setItem(CONTEXT_OPEN_KEY, String(open));
+    } catch {
+      // Remembered only as a convenience.
+    }
+  }, [panelsFloat]);
+
+  // The scene's own details lie under every other panel, so asking for them
+  // puts those away.
+  const contextShown = contextOpen && !rightPanel && !sidePane;
+  const toggleContext = () => {
+    if (contextShown) {
+      showContext(false);
+      focusEditor();
+      return;
+    }
+    setFactBookOpen(false);
+    setFactBookSelectedClaimRequest(null);
+    setFactBookHighlightId(null);
+    setContextualEditOpen(false);
+    setContextualSeed(null);
+    setEntitySheetId(null);
+    setThreadSheetId(null);
+    setCanonOpen(false);
+    setProposalInboxOpen(false);
+    setForecastSheetOpen(false);
+    setAgentOpen(false);
+    setSidePane(null);
+    showContext(true);
+  };
+  const toggleSidePane = (view: SidePaneView) => {
+    if (sidePane === view) setSidePane(null);
+    else openSidePane(view);
+  };
+
+  const applyViewSettings = (patch: SettingsPatch) => {
+    // Drawn at once; the engine's answer is what stays.
+    if (settingsRow) dispatchAppEvent("linetta:settings-updated", { ...settingsRow, ...patch } as SettingsRow);
+    settingsApi.set(patch)
+      .then((next) => dispatchAppEvent("linetta:settings-updated", next))
+      .catch((err) => {
+        if (settingsRow) dispatchAppEvent("linetta:settings-updated", settingsRow);
+        showToast(rpcErrorMessage(err, t));
+      });
+  };
+  useEffect(() => subscribeAppEvent("linetta:settings-updated", setSettingsRow), []);
+
+  const runSelectionAskAgent = useCallback((passage: SelectionPassage) => {
+    if (!loadRef.current) return;
     setSelectionMenu(null);
     setFactBookSelectedClaimRequest(null);
     setFactBookHighlightId(null);
@@ -1742,14 +1818,19 @@ export function Workspace() {
     setEntitySheetId(null);
     setThreadSheetId(null);
     setAgentOpen(true);
-    setAgentSelection({ id: ++agentSelectionSeqRef.current, text: selectionMenu.text, nodeId: load.node.id });
-  }, [selectionMenu, load]);
+    setAgentSelection({ id: ++agentSelectionSeqRef.current, text: passage.text, nodeId: loadRef.current.node.id });
+  }, []);
 
-  const runSelectionIllustrate = useCallback(() => {
-    if (!selectionMenu || selectionMenu.kind !== "selection") return;
+  const runSelectionIllustrate = useCallback((passage: SelectionPassage) => {
     setSelectionMenu(null);
-    setIllustrationDialog({ scene: selectionMenu.text, sourceNodeId: load?.node.id });
-  }, [selectionMenu, load]);
+    setIllustrationDialog({ scene: passage.text, sourceNodeId: loadRef.current?.node.id });
+  }, []);
+
+  const selectionActions = useMemo<SelectionActions>(() => ({
+    factCheck: runSelectionFactCheck,
+    askAgent: agentAvailable ? runSelectionAskAgent : undefined,
+    illustrate: agentAvailable ? runSelectionIllustrate : undefined,
+  }), [agentAvailable, runSelectionAskAgent, runSelectionFactCheck, runSelectionIllustrate]);
 
   // A picture goes in at the editor's selection, which the modal leaves
   // where the writer had it.
@@ -2259,6 +2340,39 @@ export function Workspace() {
     [crumbChain],
   );
   const isWebnovelProject = outlinePresetId === "webnovel";
+
+  // What the palette finds beyond commands, which already lead to every scene,
+  // once something is typed: records by name, then the sentences themselves.
+  const findInWork = useCallback(async (query: string): Promise<Command[]> => {
+    const current = loadRef.current;
+    if (!current) return [];
+    const needle = query.toLowerCase();
+    const [records, hits] = await Promise.all([
+      entitiesApi.search(current.project.id, query).catch(() => [] as Entity[]),
+      searchApi.query(query, 30).catch(() => [] as SearchResult[]),
+    ]);
+    return [
+      ...records.slice(0, 5).map((e): Command => ({
+        id: `entity-${e.id}`,
+        section: t("canon.title"),
+        label: e.name,
+        hint: e.role || undefined,
+        icon: "record",
+        run: () => setEntitySheetId(e.id),
+      })),
+      ...hits
+        // A title that matched is a scene, and the commands above have it.
+        .filter((hit) => hit.project_id === current.project.id && hit.preview.toLowerCase().includes(needle))
+        .slice(0, 8).map((hit): Command => ({
+        id: `text-${hit.node_id}`,
+        section: t("workspace.find.manuscript"),
+        label: hit.preview,
+        hint: displayNodeLabel(language, hit.node_label),
+        icon: "text",
+        run: () => handleSearchSelect(hit),
+      })),
+    ];
+  }, [handleSearchSelect, language, t]);
   const episodeCharTarget = load?.project.episode_char_target ?? 5000;
   const charCountBasis = charCountBasisOf(load?.project);
   const currentEpisodeCharCount = useMemo(() => {
@@ -2285,7 +2399,7 @@ export function Workspace() {
       body: t("onboarding.workspace.editor.body"),
     },
     {
-      target: "workspace-context",
+      target: "workspace-context-tool",
       title: t("onboarding.workspace.context.title"),
       body: t("onboarding.workspace.context.body"),
     },
@@ -2384,33 +2498,61 @@ export function Workspace() {
   return (
     <main className="workspace">
       <header className="ws-top">
-        <Link
-          to="/"
-          className="ws-crumb"
-          onClick={(e) => {
-            // This unmounts Workspace, so pending autosave must land first
-            // (#104) — let flushPendingSave run before the route changes.
-            e.preventDefault();
-            void flushPendingSave().finally(() => navigate("/"));
-          }}
-        >
-          <span className="home"><ArrowLeft size={16} /></span>
-          <span className="ws-crumb-path">
+        <div className="ws-top-start">
+          <Link
+            to="/"
+            className="ws-home"
+            title={t("workspace.goHome")}
+            aria-label={t("workspace.goHome")}
+            onClick={(e) => {
+              // This unmounts Workspace, so pending autosave must land first
+              // (#104) — let flushPendingSave run before the route changes.
+              e.preventDefault();
+              void flushPendingSave().finally(() => navigate("/"));
+            }}
+          >
+            <BrandMark size={24} />
+          </Link>
+          <button
+            type="button"
+            className="ws-title"
+            title={t("workspace.toggleOutline")}
+            aria-expanded={!railCollapsed}
+            onClick={() => setRailCollapsed((v) => !v)}
+            data-testid="ws-outline-toggle"
+          >
             <b>{load.project.title}</b>
-            {crumbChain.map((label, i) => (
-              <span key={i} className="label-inline">
-                <span className="sep">›</span>{label}
+            <ListTree size={17} aria-hidden="true" />
+          </button>
+        </div>
+        <div className="ws-top-status">
+          <b title={t(charCountBasisLabelKey(charCountBasis))}>
+            {t("workspace.charCount", { count: currentEpisodeCharCount.toLocaleString(locale) })}
+          </b>
+          {isWebnovelProject && (
+            <>
+              <span className="ws-goal" aria-hidden="true">
+                <span style={{ width: `${Math.min(100, (currentEpisodeCharCount / Math.max(1, episodeCharTarget)) * 100)}%` }} />
               </span>
-            ))}
-            {load.node.title && (
-              <>
-                <span className="sep">—</span>
-                <span className="title">{load.node.title}</span>
-              </>
-            )}
-          </span>
-        </Link>
+              <span className="ws-goal-left">
+                {currentEpisodeCharCount >= episodeCharTarget
+                  ? t("workspace.goalReached")
+                  : t("workspace.charsLeft", { count: (episodeCharTarget - currentEpisodeCharCount).toLocaleString(locale) })}
+              </span>
+            </>
+          )}
+          <SaveStatusPill status={saveStatus} />
+        </div>
         <div className="ws-top-actions" data-tour="workspace-navigation">
+          <button
+            type="button"
+            className="find-field"
+            title={t("workspace.commandPaletteShortcut")}
+            aria-label={t("workspace.findBar")}
+            onClick={() => setPaletteOpen(true)}
+          >
+            <Search size={17} aria-hidden="true" /> <span>{t("workspace.findBar")}</span> <kbd>{MOD_KEY}K</kbd>
+          </button>
           {mcpAvailable && <McpToggle projectId={load.project.id} projectTitle={load.project.title} />}
           {vaultState && (
             <button
@@ -2421,45 +2563,30 @@ export function Workspace() {
               onClick={() => void openVault()}
               data-testid="workspace-vault"
             >
-              <Cloud size={16} />
+              <Cloud size={19} />
               {vaultNeedsAttention(vaultState) && <span className="ws-vault-dot" data-testid="workspace-vault-dot" />}
             </button>
           )}
-          <button
-            type="button"
-            className="ws-tool icon-only mobile-outline-toggle"
-            title={t("workspace.outline")}
-            onClick={() => setRailCollapsed((v) => !v)}
-          >
-            <Menu size={16} />
-          </button>
-          <button
-            type="button"
-            className="ws-tool icon-only"
-            title={t("workspace.searchShortcut")}
-            onClick={() => setSearchOpen(true)}
-          >
-            <Search size={16} />
-          </button>
-          <button
-            type="button"
-            className="ws-tool icon-only"
-            title={t("workspace.commandPaletteShortcut")}
-            onClick={() => setPaletteOpen((v) => !v)}
-          >
-            <CommandIcon size={16} />
-          </button>
           {/* Names what a press does, so the way back reads as plainly as the
               way in. */}
           <button
             type="button"
-            className={`ws-tool${reading ? " is-active" : ""}`}
+            className={`ws-tool icon-only${reading ? " is-active" : ""}`}
             title={t(reading ? "workspace.reading.editHint" : "workspace.reading.readHint")}
+            aria-label={t(reading ? "workspace.reading.edit" : "workspace.reading.read")}
             onClick={toggleReading}
             data-testid="ws-tool-reading"
           >
-            {reading ? <Pencil size={15} /> : <BookOpenText size={15} />} {t(reading ? "workspace.reading.edit" : "workspace.reading.read")}
+            {reading ? <Pencil size={18} /> : <BookOpenText size={19} />}
           </button>
+          <ViewPopover
+            settings={settingsRow}
+            onApply={applyViewSettings}
+            typewriter={typewriter}
+            onToggleTypewriter={() => setTypewriter((v) => !v)}
+            focus={focus}
+            onToggleFocus={() => setFocus((v) => !v)}
+          />
           {sizeClass === "ipad" && (
             <button
               type="button"
@@ -2467,96 +2594,26 @@ export function Workspace() {
               aria-label={t("shortcuts.helpLabel")}
               onClick={() => setShortcutsOpen(true)}
             >
-              <Keyboard size={16} />
+              <Keyboard size={19} />
             </button>
           )}
-          <div className="ws-sep" />
           <button
             type="button"
-            className={`ws-tool${sidePane ? " is-active" : ""}`}
-            onClick={() => (sidePane ? setSidePane(null) : openSidePane("reference"))}
-            title={t("sidePane.open")}
-            aria-pressed={sidePane !== null}
-            data-testid="ws-tool-side-pane"
+            className="ws-tool icon-only"
+            onClick={enterZen}
+            title={t("workspace.command.openZen")}
+            aria-label={t("workspace.command.openZen")}
+            data-tour="workspace-zen"
           >
-            <Columns2 size={15} /> {t("sidePane.label")}
-          </button>
-          <button
-            type="button"
-            className={`ws-tool${contextualEditOpen ? " is-active" : ""}`}
-            onClick={toggleContextualEdit}
-            title={t("workspace.command.contextualEdit")}
-          >
-            <Replace size={15} /> {t("contextual.title")}
-          </button>
-          <button
-            type="button"
-            className={`ws-tool${canonOpen ? " is-active" : ""}`}
-            onClick={toggleCanon}
-            title={t("canon.title")}
-          >
-            <Library size={15} /> {t("canon.title")}
-          </button>
-          <button
-            type="button"
-            className={`ws-tool${factBookOpen ? " is-active" : ""}`}
-            onClick={toggleFactBook}
-            title={t("factBook.title")}
-          >
-            <BookOpen size={15} /> {t("factBook.title")}
-          </button>
-          {/* The agent panel shipped in 1.2.0 reachable only by Cmd/Ctrl+J and
-              the command palette. A writer who installed the release saw the
-              three panel buttons here and concluded the feature was gone. It
-              sits with the other right-hand panels because it shares their
-              slot, and is gated on agent_available like everything else
-              about it. */}
-          {agentAvailable && (
-            <button
-              type="button"
-              className={`ws-tool${agentOpen ? " is-active" : ""}`}
-              onClick={toggleAgent}
-              title={t("workspace.command.agentPanel")}
-              data-testid="ws-tool-agent"
-            >
-              <Bot size={15} /> {t("agentPanel.title")}
-              {agentRunning ? (
-                <span
-                  className="ws-tool-running"
-                  data-testid="ws-tool-agent-running"
-                  role="status"
-                  aria-label={t("agentPanel.runningBadge")}
-                  title={t("agentPanel.runningBadge")}
-                />
-              ) : null}
-            </button>
-          )}
-          {agentAvailable && (
-            <button
-              type="button"
-              className={`ws-tool${galleryOpen ? " is-active" : ""}`}
-              onClick={() => setGalleryOpen(true)}
-              title={t("workspace.command.illustrations")}
-              data-testid="ws-tool-illustrations"
-            >
-              <ImageIcon size={15} /> {t("illustration.gallery")}
-              {openIllustrationRequests > 0 ? (
-                <span className="ws-tool-badge" data-testid="ws-illustration-requests-badge">
-                  {t("illustrationRequest.pendingBadge", { count: openIllustrationRequests })}
-                </span>
-              ) : null}
-            </button>
-          )}
-          <div className="ws-sep" />
-          <button type="button" className="ws-tool" onClick={enterZen} data-tour="workspace-zen">
-            <Maximize2 size={15} /> ZEN
+            <Maximize2 size={18} />
           </button>
         </div>
       </header>
 
       <div className={`ws-body${railCollapsed ? " rail-collapsed" : ""}${
         (factBookOpen || contextualEditOpen || canonOpen || agentOpen) ? " right-wide" : ""
-      }${sidePane && sizeClass === "desktop" ? ` side-split${rightPanel ? " with-right" : ""}` : ""}`}
+      }${sidePane && sizeClass === "desktop" ? ` side-split${rightPanel ? " with-right" : ""}` : ""}${
+        !rightPanel && !contextShown && !sidePane ? " no-right" : ""}`}
         style={{ ...paneWidths.style, "--side-main": `${100 - sideShare * 100}fr`, "--side": `${sideShare * 100}fr` } as CSSProperties}
       >
         {!railCollapsed && (
@@ -2615,7 +2672,7 @@ export function Workspace() {
           />
         )}
         {/* With only the side pane open there is no right column to size. */}
-        {(!sidePane || rightPanel) && (
+        {(rightPanel || contextShown) && (
           <PaneResizer
             // One handle per kind of panel, so a drag never carries over.
             key={paneWidths.right.pane}
@@ -2632,6 +2689,13 @@ export function Workspace() {
           data-tour="workspace-editor"
         >
           <div className="editor-col">
+            <button
+              type="button"
+              className="ribbon"
+              title={t("workspace.lastPlace")}
+              aria-label={t("workspace.lastPlace")}
+              onClick={() => editorRef.current?.revealLastEdit()}
+            />
             {conflictNodeId && (
               /* An agent rewrote the scene the writer is editing. Their
                  unsaved sentence outranks the agent's version, so nothing is
@@ -2676,11 +2740,11 @@ export function Workspace() {
                 value={currentSceneTitle}
                 ariaLabel={t("workspace.sceneName")}
                 className="scene-title-input"
+                wrap
                 readOnly={reading}
                 onCommit={handleSceneTitleCommit}
               />
             </h1>
-            {load.node.title && <div className="scene-sub">{currentNodeLabel}</div>}
             <TiptapEditor
               key={`${load.node.id}:${load.node.content_version ?? load.node.updated_at}`}
               ref={editorRef}
@@ -2714,6 +2778,7 @@ export function Workspace() {
                 setEntitySheetId(id);
               }}
               onSelectionContextMenu={openEditorSelectionMenu}
+              selectionActions={selectionActions}
             />
             {selectionMenu && (
               <div
@@ -2730,15 +2795,15 @@ export function Workspace() {
                 <button type="button" role="menuitem" onClick={() => runSelectionNote(startNote)}>
                   <StickyNote size={13} /> {t("notes.memo")}
                 </button>
-                <button type="button" role="menuitem" onClick={runSelectionFactCheck}>
+                <button type="button" role="menuitem" onClick={() => runSelectionFactCheck(selectionMenu)}>
                   <Search size={13} /> {t("workspace.selectionMenu.factCheck")}
                 </button>
                 {agentAvailable && selectionMenu.kind === "selection" ? (
                   <>
-                    <button type="button" role="menuitem" onClick={runSelectionAskAgent}>
+                    <button type="button" role="menuitem" onClick={() => runSelectionAskAgent(selectionMenu)}>
                       <Bot size={13} /> {t("workspace.selectionMenu.askAgent")}
                     </button>
-                    <button type="button" role="menuitem" onClick={runSelectionIllustrate}>
+                    <button type="button" role="menuitem" onClick={() => runSelectionIllustrate(selectionMenu)}>
                       <ImageIcon size={13} /> {t("workspace.selectionMenu.illustrate")}
                     </button>
                   </>
@@ -2747,8 +2812,6 @@ export function Workspace() {
             )}
           </div>
           <div className="editor-foot">
-            <span>{currentSceneTitle}</span>
-            <span>·</span>
             {isWebnovelProject ? (
               <>
                 <span>
@@ -3006,9 +3069,8 @@ export function Workspace() {
               focusEditor();
             }}
           />
-        ) : sizeClass === "desktop" ? (
-          // With the side pane open the manuscript and the pane share the room.
-          !sidePane && <ContextPanel
+        ) : contextShown ? (
+          <ContextPanel
             project={load.project}
             node={load.node}
             charCount={charCount}
@@ -3029,14 +3091,126 @@ export function Workspace() {
             tourTarget="workspace-context"
             onOpenContinuity={openContinuityForScene}
             onOpenScene={(id) => void navigateToNode({ id } as NodeRow)}
+            onClose={() => {
+              showContext(false);
+              focusEditor();
+            }}
           />
         ) : null}
       </div>
+
+      <nav className="ws-dock" aria-label={t("workspace.tools")}>
+        <button
+          type="button"
+          className={`ws-tool${contextShown ? " is-active" : ""}`}
+          onClick={toggleContext}
+          title={t("onboarding.workspace.context.title")}
+          aria-pressed={contextShown}
+          data-testid="ws-tool-context"
+          data-tour="workspace-context-tool"
+        >
+          <Bookmark size={20} /> <span className="ws-tool-label">{t("workspace.thisScene")}</span>
+        </button>
+        <button
+          type="button"
+          className={`ws-tool${canonOpen ? " is-active" : ""}`}
+          onClick={toggleCanon}
+          title={t("canon.title")}
+          aria-pressed={canonOpen}
+        >
+          <Library size={20} /> <span className="ws-tool-label">{t("workspace.dock.canon")}</span>
+        </button>
+        <button
+          type="button"
+          className={`ws-tool${factBookOpen ? " is-active" : ""}`}
+          onClick={toggleFactBook}
+          title={t("factBook.title")}
+          aria-pressed={factBookOpen}
+        >
+          <BookOpen size={20} /> <span className="ws-tool-label">{t("workspace.dock.facts")}</span>
+        </button>
+        {/* The agent panel shipped in 1.2.0 reachable only by Cmd/Ctrl+J and
+            the command palette, and writers concluded the feature was gone. It
+            sits with the other right-hand panels because it shares their slot,
+            and is gated on agent_available like everything else about it. */}
+        {agentAvailable && (
+          <button
+            type="button"
+            className={`ws-tool${agentOpen ? " is-active" : ""}`}
+            onClick={toggleAgent}
+            title={t("workspace.command.agentPanel")}
+            aria-pressed={agentOpen}
+            data-testid="ws-tool-agent"
+          >
+            <Bot size={20} /> <span className="ws-tool-label">{t("agentPanel.title")}</span>
+            {agentRunning ? (
+              <span
+                className="ws-tool-running"
+                data-testid="ws-tool-agent-running"
+                role="status"
+                aria-label={t("agentPanel.runningBadge")}
+                title={t("agentPanel.runningBadge")}
+              />
+            ) : null}
+          </button>
+        )}
+        {agentAvailable && (
+          <button
+            type="button"
+            className={`ws-tool${galleryOpen ? " is-active" : ""}`}
+            onClick={() => setGalleryOpen(true)}
+            title={t("workspace.command.illustrations")}
+            data-testid="ws-tool-illustrations"
+          >
+            <ImageIcon size={20} /> <span className="ws-tool-label">{t("workspace.dock.illustrations")}</span>
+            {openIllustrationRequests > 0 ? (
+              <span
+                className="ws-tool-badge"
+                data-testid="ws-illustration-requests-badge"
+                title={t("illustrationRequest.pendingBadge", { count: openIllustrationRequests })}
+                aria-label={t("illustrationRequest.pendingBadge", { count: openIllustrationRequests })}
+              >
+                {openIllustrationRequests}
+              </span>
+            ) : null}
+          </button>
+        )}
+        <button
+          type="button"
+          className={`ws-tool${sidePane === "notes" ? " is-active" : ""}`}
+          onClick={() => toggleSidePane("notes")}
+          title={t("sidePane.tab.notes")}
+          aria-pressed={sidePane === "notes"}
+          data-testid="ws-tool-notes"
+        >
+          <StickyNote size={20} /> <span className="ws-tool-label">{t("sidePane.tab.notes")}</span>
+        </button>
+        <button
+          type="button"
+          className={`ws-tool${sidePane && sidePane !== "notes" ? " is-active" : ""}`}
+          onClick={() => (sidePane && sidePane !== "notes" ? setSidePane(null) : openSidePane("reference"))}
+          title={t("sidePane.open")}
+          aria-pressed={sidePane !== null && sidePane !== "notes"}
+          data-testid="ws-tool-side-pane"
+        >
+          <Columns2 size={20} /> <span className="ws-tool-label">{t("workspace.dock.beside")}</span>
+        </button>
+        <button
+          type="button"
+          className={`ws-tool${contextualEditOpen ? " is-active" : ""}`}
+          onClick={toggleContextualEdit}
+          title={t("workspace.command.contextualEdit")}
+          aria-pressed={contextualEditOpen}
+        >
+          <Replace size={20} /> <span className="ws-tool-label">{t("workspace.dock.contextual")}</span>
+        </button>
+      </nav>
 
       <CommandPalette
         open={paletteOpen}
         onClose={() => setPaletteOpen(false)}
         commands={commands}
+        find={findInWork}
       />
 
       {foreshadowOpen && load ? (

@@ -8,6 +8,7 @@ import { projects as projectsApi, continuity as continuityApi, settings as setti
 import { rpcErrorMessage } from "../lib/rpcMessage";
 import { PlotPanel } from "./PlotPanel";
 import { User, MapPin, Box, Lightbulb, Book, Search } from "../lib/icons";
+import { X } from "lucide-react";
 import { InlineEditableText } from "./InlineEditableText";
 import { CharCountPresetPicker } from "./CharCountPresetPicker";
 import { EpisodeRuleOffer } from "./EpisodeRuleOffer";
@@ -55,6 +56,7 @@ interface Props {
   onOpenContinuity?: () => void;
   /** Opens a scene: a short episode in the submission check leads there. */
   onOpenScene?: (nodeId: string) => void;
+  onClose?: () => void;
 }
 
 const KIND_META: Record<EntityKind, { color: string; Icon: typeof User }> = {
@@ -107,7 +109,7 @@ function readTab(): ContextTab {
   }
 }
 
-export function ContextPanel({ project, node, charCount, todayChars = null, episodeStock = null, statsRefreshKey = null, typewriter, onToggleTypewriter, saveStatus, mentionedEntities, onMentionClick, onAutoMention, autoMentionBusy, autoMentionFound = 0, onOpenThread, onProjectChanged, onProjectTitleChange, tourTarget, onOpenContinuity, onOpenScene }: Readonly<Props>) {
+export function ContextPanel({ project, node, charCount, todayChars = null, episodeStock = null, statsRefreshKey = null, typewriter, onToggleTypewriter, saveStatus, mentionedEntities, onMentionClick, onAutoMention, autoMentionBusy, autoMentionFound = 0, onOpenThread, onProjectChanged, onProjectTitleChange, tourTarget, onOpenContinuity, onOpenScene, onClose }: Readonly<Props>) {
   const { language, t } = useI18n();
   const locale = localeForLanguage(language);
   const target = TARGET_WORDS[project.length_target] ?? 90000;
@@ -329,6 +331,11 @@ export function ContextPanel({ project, node, charCount, todayChars = null, epis
           />
         </span>
         <span className="sub">{t(`workspace.status.${node.status}`)}</span>
+        {onClose && (
+          <button type="button" className="panel-close" onClick={onClose} aria-label={t("common.close")} title={t("common.close")}>
+            <X size={17} />
+          </button>
+        )}
       </div>
 
       <div className="ctx-tabs" role="tablist" onKeyDown={onTabKeyDown}>
@@ -601,7 +608,7 @@ export function ContextPanel({ project, node, charCount, todayChars = null, epis
   );
 }
 
-function SaveStatusPill({ status }: { status: SaveStatus }) {
+export function SaveStatusPill({ status }: { status: SaveStatus }) {
   const { t } = useI18n();
   // Re-render every second when in "saved" state so the relative label updates.
   const [, tick] = useState(0);

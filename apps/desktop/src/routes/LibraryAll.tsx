@@ -1,8 +1,10 @@
-import { useEffect, useState, type CSSProperties, type MouseEvent } from "react";
+import { useEffect, useState, type MouseEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { projects as projectsApi } from "../lib/rpc";
 import type { Project } from "../lib/types";
 import { formatWordCount, lengthLabel, useI18n } from "../lib/i18n";
+import { BookCover, openFromCover } from "../components/BookCover";
+import { BrandMark } from "../components/BrandMark";
 import { Archive, MoreHorizontal, RotateCcw } from "../lib/icons";
 
 type Tab = "active" | "archived";
@@ -10,14 +12,6 @@ type Tab = "active" | "archived";
 function tabFromSearch(search: string): Tab {
   return new URLSearchParams(search).get("tab") === "archived" ? "archived" : "active";
 }
-
-const SPINE_COLORS = [
-  "var(--t-teal)",
-  "var(--t-sienna)",
-  "var(--t-blue)",
-  "var(--t-plum)",
-  "var(--t-olive)",
-];
 
 export function LibraryAll() {
   const { language, t } = useI18n();
@@ -73,13 +67,16 @@ export function LibraryAll() {
   return (
     <main className="library fade-in">
       <header className="lib-top">
-        <Link to="/" className="lib-shelf-all">← {t("settings.backToLibrary")}</Link>
-        <div className="lib-brandmark">{t("library.allProjects").replace(" →", "")}</div>
-        <div className="lib-top-actions" />
+        <nav className="lib-nav">
+          <BrandMark size={32} />
+          <Link to="/" className="lib-nav-item">{t("library.home")}</Link>
+          <span className="lib-nav-item is-on" aria-current="page">{t("library.allProjects").replace(" →", "")}</span>
+          <Link to="/works" className="lib-nav-item">Linetta Works</Link>
+        </nav>
       </header>
 
       <div className="lib-body">
-        <div className="lib-actions">
+        <div className="lib-tabs">
           <button
             className={`btn ${tab === "active" ? "accent" : "ghost"}`}
             onClick={() => selectTab("active")}
@@ -105,21 +102,24 @@ export function LibraryAll() {
         {items.length === 0 ? (
           <p className="hint">{t("library.empty")}</p>
         ) : (
-          <div className="lib-grid">
-            {items.map((p, i) => (
+          <div className="lib-books is-wrapped">
+            {items.map((p) => (
               <div
                 key={p.id}
                 className="book-wrap"
-                style={{ "--spine": SPINE_COLORS[i % SPINE_COLORS.length] } as CSSProperties}
               >
                 <button
                   className="book"
-                  onClick={() => navigate(`/workspace/${p.id}`)}
+                  onClick={(event) => {
+                    openFromCover(event.currentTarget.querySelector(".cover"), p.id);
+                    navigate(`/workspace/${p.id}`);
+                  }}
                 >
-                  <h3 className="book-title">{p.title}</h3>
-                  <div className="book-spacer" />
-                  <div className="book-scenes">{lengthLabel(language, p.length_target)}</div>
-                  <div className="book-meta">{formatWordCount(language, p.word_count)}</div>
+                  <BookCover id={p.id} title={p.title} />{" "}
+                  <span className="book-caption">
+                    <span>{lengthLabel(language, p.length_target)}</span>{" "}
+                    <span>{formatWordCount(language, p.word_count)}</span>
+                  </span>
                 </button>
                 <button
                   type="button"

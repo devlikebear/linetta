@@ -16,7 +16,7 @@
 .tiptap-editor .ProseMirror {
   overflow-wrap: break-word;
   outline: none;
-  caret-color: var(--ink);
+  caret-color: var(--now);
   min-height: 4em; /* always click-able even when the doc is empty */
 }
 
@@ -55,7 +55,7 @@
   top: 0.25em;
   width: 1px;
   height: 1.35em;
-  background: var(--ink);
+  background: var(--now);
   pointer-events: none;
   animation: linetta-caret-blink 1s steps(1) infinite;
 }
@@ -104,6 +104,8 @@
   opacity: 0.32;
   transition: opacity 0.3s ease;
 }
+
+.tiptap-editor .ProseMirror ::selection { background: color-mix(in srgb, var(--now) 22%, transparent); }
 
 .tiptap-editor .ProseMirror .tiptap-search-match {
   background: var(--accent-tint);
@@ -157,7 +159,7 @@
   border-radius: var(--r-md);
   background: var(--danger-wash);
   color: var(--danger-strong);
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 1.5;
 }
 
@@ -186,7 +188,7 @@
   border: 1px dashed var(--line);
   border-radius: var(--r-md);
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .tiptap-editor .ProseMirror .illustration-node-caption {
   display: block;
@@ -195,7 +197,7 @@
   border: 0;
   background: transparent;
   text-align: center;
-  font-size: 13px;
+  font-size: var(--text-sm);
   color: var(--muted);
 }
 .tiptap-editor .ProseMirror .illustration-node-caption:focus {

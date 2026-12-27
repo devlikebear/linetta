@@ -1,0 +1,56 @@
+.cover {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  container-type: inline-size;
+  overflow: hidden;
+  border-radius: 2px 4px 4px 2px;
+  background: var(--cover);
+  color: var(--cover-ink);
+  box-shadow: inset 3px 0 0 rgb(255 255 255 / .14), inset 6px 0 6px -3px rgb(0 0 0 / .35), 0 22px 40px -16px rgb(0 0 0 / .75);
+}
+.cover-glyph {
+  position: absolute;
+  top: -4cqw;
+  left: -14cqw;
+  font: 700 138cqw/1 var(--font-serif);
+  white-space: nowrap;
+  color: var(--cover-glyph);
+  pointer-events: none;
+}
+.cover-title {
+  position: absolute;
+  inset: auto 0 0 0;
+  padding: 7cqw 9cqw 9cqw;
+  background: inherit;
+  font: 700 max(10.5cqw, 12px)/1.24 var(--font-ui);
+  letter-spacing: -.03em;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+/* Clamped inside its own box, so a cut line never shows under the last one. */
+@supports (-webkit-line-clamp: 4) {
+  .cover-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; border-bottom: 9cqw solid transparent; padding-bottom: 0; background-clip: border-box; }
+}
+.cover-1 { --cover: #d42d1d; --cover-ink: #fff; --cover-glyph: #17181b; }
+.cover-2 { --cover: #1b358f; --cover-ink: #fff; --cover-glyph: #9dbcf6; }
+.cover-3 { --cover: #c5c9d6; --cover-ink: #17181b; --cover-glyph: #fff; }
+.cover-4 { --cover: #f2b61f; --cover-ink: #17181b; --cover-glyph: #17181b; }
+.cover-5 { --cover: #e8e6e6; --cover-ink: #17181b; --cover-glyph: #e2614f; }
+.cover-6 { --cover: #4c2a5e; --cover-ink: #fff; --cover-glyph: #e5b6dc; }
+
+.cover-fly {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: var(--cover);
+  transform-origin: 0 0;
+  pointer-events: none;
+  animation: coverFly .62s cubic-bezier(.6, .05, .15, 1) both;
+}
+@keyframes coverFly {
+  from { transform: translate(var(--x), var(--y)) scale(var(--sx), var(--sy)); }
+  70% { opacity: 1; }
+  to { transform: none; opacity: 0; }
+}

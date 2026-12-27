@@ -46,6 +46,35 @@ describe("CommandPalette", () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
+  it("lists what it found under the commands, each heading once, in the order the arrows follow", async () => {
+    const user = userEvent.setup();
+    const passage = vi.fn();
+    const find = vi.fn().mockResolvedValue([
+      { id: "hit", section: "원고 속 문장", label: "해인은 소금기를 긁어냈다.", icon: "text", run: passage },
+    ]);
+    render(
+      <I18nProvider>
+        <CommandPalette
+          open
+          onClose={vi.fn()}
+          commands={[
+            { id: "a", section: "이동", label: "소금 기둥", run: vi.fn() },
+            { id: "b", section: "보기", label: "소금 보기", run: vi.fn() },
+            { id: "c", section: "이동", label: "소금 등대", run: vi.fn() },
+          ]}
+          find={find}
+        />
+      </I18nProvider>,
+    );
+
+    await user.type(screen.getByRole("textbox"), "소금");
+    expect(await screen.findByText("원고 속 문장")).toBeInTheDocument();
+    expect(screen.getAllByText("이동", { selector: ".palette-section" })).toHaveLength(1);
+
+    await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{Enter}");
+    expect(passage).toHaveBeenCalledOnce();
+  });
+
   it("does not run disabled commands", async () => {
     const user = userEvent.setup();
     const run = vi.fn();

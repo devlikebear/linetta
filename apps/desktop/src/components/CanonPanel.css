@@ -7,22 +7,21 @@
 }
 
 .canon-controls {
-  padding: 14px 16px;
-  border-bottom: 1px solid var(--line);
+  padding: 14px 16px 10px;
   display: grid;
   gap: 10px;
   /* The search stays in reach while the list scrolls under it. */
   position: sticky;
   top: 0;
   z-index: 1;
-  background: var(--surface-2);
+  background: var(--paper);
 }
 
 .canon-controls .sd,
 .canon-settlement .sd {
   margin: 0;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 1.5;
 }
 
@@ -47,7 +46,7 @@
   border: 0;
   padding: 0;
   font: inherit;
-  font-size: 13px;
+  font-size: var(--text-sm);
   color: var(--ink);
 }
 
@@ -67,7 +66,7 @@
   background: transparent;
   padding: 4px 10px;
   font: inherit;
-  font-size: 12px;
+  font-size: var(--text-xs);
   color: var(--muted);
   cursor: pointer;
 }
@@ -84,36 +83,34 @@
 }
 
 .canon-list {
-  padding: 12px 16px 18px;
+  padding: 2px 8px 18px;
   display: grid;
   align-content: start;
-  gap: 8px;
 }
 
 .canon-empty {
   margin: 0;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 1.55;
 }
 
 .canon-row {
   display: grid;
-  gap: 5px;
+  gap: 3px;
   width: 100%;
   text-align: start;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
-  padding: 10px 12px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: transparent;
+  padding: 10px 8px;
   font: inherit;
   color: var(--ink);
   cursor: pointer;
 }
 
 .canon-row:hover {
-  border-color: color-mix(in srgb, var(--accent) 35%, var(--line));
-  background: var(--accent-tint2);
+  background: var(--hover-wash);
 }
 
 .canon-row:focus-visible {
@@ -128,8 +125,9 @@
 }
 
 .canon-name {
-  font-family: var(--font-serif);
-  font-size: 14px;
+  font-family: var(--font-ui);
+  font-size: var(--text-md);
+  font-weight: 600;
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
@@ -137,19 +135,19 @@
 .canon-kind {
   margin-inline-start: auto;
   flex: none;
-  font-size: 11px;
+  font-size: var(--text-2xs);
   color: var(--muted);
 }
 
 .canon-role {
-  font-size: 12px;
+  font-size: var(--text-xs);
   color: var(--ink-soft);
 }
 
 /* One line only: the panel is a way to find a record, not to read it. The
    whole summary is in the sheet a click away. */
 .canon-summary {
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 1.5;
   color: var(--muted);
   display: -webkit-box;
@@ -162,7 +160,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 4px 10px;
-  font-size: 11px;
+  font-size: var(--text-2xs);
   color: var(--muted-2);
 }
 
@@ -176,7 +174,7 @@
   background: transparent;
   color: var(--accent);
   padding: 2px 10px;
-  font-size: 11px;
+  font-size: var(--text-2xs);
   cursor: pointer;
 }
 
@@ -190,7 +188,7 @@
   background: transparent;
   color: var(--accent);
   padding: 2px 10px;
-  font-size: 11px;
+  font-size: var(--text-2xs);
   cursor: pointer;
 }
 .canon-settlement-list {
@@ -200,7 +198,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 4px 10px;
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 .canon-settlement-list button {
   border: none;

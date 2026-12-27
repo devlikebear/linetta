@@ -666,7 +666,7 @@ describe("OutlinePanel", () => {
       episodeCharTarget: 5000,
     });
 
-    expect(screen.getByText("1200")).toBeInTheDocument();
+    expect(screen.getByTitle("1,200")).toBeInTheDocument();
     expect(screen.getByText("1,200 / 5,000")).toBeInTheDocument();
     expect(screen.queryAllByText(/\/ 5,000/)).toHaveLength(1);
   });

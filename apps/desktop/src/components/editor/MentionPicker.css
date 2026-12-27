@@ -17,13 +17,14 @@
   margin: 0;
   padding: 0.6rem 1rem;
   color: var(--muted-2);
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
 }
 
 .mention-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   width: 100%;
   text-align: left;
   border: none;
@@ -38,16 +39,15 @@
 }
 
 .mention-row.new {
-  font-style: italic;
   color: var(--ink-soft);
 }
 
 .mention-name {
-  font-size: 0.92rem;
+  font-size: var(--text-md);
   color: var(--ink);
 }
 
 .mention-role {
-  font-size: 0.78rem;
+  font-size: var(--text-xs);
   color: var(--muted-2);
 }

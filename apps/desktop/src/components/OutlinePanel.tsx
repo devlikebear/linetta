@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
-import { AlertTriangle, Check, ChevronLeft, Columns2, FileDiff, History, Compass, Copy, FilePlus2, FolderPlus, Globe, Layers, MoreHorizontal, Pencil, Stethoscope, Trash2, ArrowUp, ArrowDown } from "lucide-react";
+import { AlertTriangle, Check, ChevronLeft, Columns2, FileDiff, History, Compass, Copy, FilePlus2, FolderPlus, Globe, Layers, MoreHorizontal, Pencil, Stethoscope, Trash2, ArrowUp, ArrowDown, Plus } from "lucide-react";
 import type { TreeNode } from "../hooks/useFirstLeaf";
 import { flatten, sumLeafChars } from "../hooks/useFirstLeaf";
 import type { NodeStatus, PublishEpisodeState } from "../lib/types";
@@ -262,8 +262,10 @@ export function OutlinePanel({
     onMoveNode(dragged, plan.parentId, plan.ordinal);
   };
 
+  const scenes = flatten(tree).filter((n) => n.kind === "leaf");
+  // Bars are drawn against the longest scene, so the work's rhythm shows.
+  const longest = Math.max(1, ...scenes.map((n) => n.word_count));
   if (collapsed) {
-    const scenes = flatten(tree).filter((n) => n.kind === "leaf");
     return (
       <nav className="rail is-collapsed" data-tour={tourTarget}>
         <div className="rail-head">
@@ -276,10 +278,13 @@ export function OutlinePanel({
             <button
               key={s.id}
               type="button"
-              className={`dot-scene${s.id === currentId ? " active" : ""}`}
+              className={`dot-scene${s.id === currentId ? " active" : ""}${s.word_count === 0 ? " is-empty" : ""}`}
               onClick={() => onSelect(s)}
               title={`${displayNodeLabel(language, s.label)}${s.title ? ` · ${s.title}` : ""}`}
-            />
+              aria-label={`${displayNodeLabel(language, s.label)}${s.title ? ` · ${s.title}` : ""}`}
+            >
+              <span style={{ width: `${sceneBar(s.word_count, longest)}%` }} />
+            </button>
           ))}
         </div>
       </nav>
@@ -372,6 +377,7 @@ export function OutlinePanel({
             episodeCharTarget={episodeCharTarget}
             episodeCharMin={episodeCharMin}
             episodeCharMax={episodeCharMax}
+            longest={longest}
             outlinePreset={outlinePreset}
             publishStates={publishStates}
             representatives={representatives}
@@ -386,6 +392,11 @@ export function OutlinePanel({
             onDragEndNode={clearDragState}
           />
         ))}
+        {onCreateScene && scenes.length > 0 && (
+          <button type="button" className="rail-new" onClick={() => onCreateScene(scenes[scenes.length - 1])}>
+            <Plus size={16} /> {t("workspace.newScene")}
+          </button>
+        )}
       </div>
       {/* On the body, not in the rail: the phone's rail slides in with a
           transform, and a fixed menu inside a transformed box is placed and
@@ -587,6 +598,11 @@ function analyzeOutline(tree: TreeNode[], t: ReturnType<typeof useI18n>["t"], pr
   return issues;
 }
 
+/** How much of the bar a scene fills; one with any words at all shows some. */
+function sceneBar(chars: number, longest: number): number {
+  return chars === 0 ? 0 : Math.max(6, Math.min(100, Math.round((chars / longest) * 100)));
+}
+
 function StatusDot({ status }: { status: NodeStatus }) {
   const { t } = useI18n();
   const label = t(`workspace.status.${status}`);
@@ -613,6 +629,7 @@ function RailNode({
   episodeCharTarget,
   episodeCharMin,
   episodeCharMax,
+  longest,
   outlinePreset,
   publishStates,
   representatives,
@@ -636,6 +653,8 @@ function RailNode({
   episodeCharTarget: number;
   episodeCharMin: number;
   episodeCharMax: number;
+  /** The longest scene of the work, in characters. */
+  longest: number;
   outlinePreset: OutlineStructurePreset;
   publishStates?: ReadonlyMap<string, PublishEpisodeState>;
   /** node id → the picture that stands for it (illustration Phase 4). */
@@ -725,7 +744,14 @@ function RailNode({
 
   if (node.kind === "leaf") {
     const active = node.id === currentId;
-    const trailing = episodeProgress ?? <span className="sc-words">{node.word_count}</span>;
+    const trailing = (
+      <span className="scene-length" title={fmt(node.word_count)}>
+        <span className="sc-words">{fmt(node.word_count)}</span>
+        <span className="scene-bar" aria-hidden="true">
+          <span style={{ width: `${sceneBar(node.word_count, longest)}%` }} />
+        </span>
+      </span>
+    );
     return (
       <div
         className={`tree-scene-row${active ? " active" : ""}${dragClass}`}
@@ -741,12 +767,11 @@ function RailNode({
             <StatusDot status={node.status} />
             <span className="sc-label">{label}</span>
             {titleEditor}
-            {trailing}
           </div>
         ) : (
           <button
             type="button"
-            className={`tree-scene${active ? " active" : ""}`}
+            className={`tree-scene${active ? " active" : ""}${episodeProgress ? " has-meta" : ""}${node.word_count === 0 ? " is-empty" : ""}`}
             onClick={() => onSelect(node)}
           >
             <StatusDot status={node.status} />
@@ -756,8 +781,11 @@ function RailNode({
             )}
             <span className="sc-title">{node.title}</span>
             {representativeThumb}
-            {publishBadge}
-            {trailing}
+            {episodeProgress ? (
+              <span className="tree-meta">{publishBadge}{episodeProgress}</span>
+            ) : (
+              <>{publishBadge}{trailing}</>
+            )}
           </button>
         )}
         {hasMenu && (
@@ -820,13 +848,14 @@ function RailNode({
         onDragEnd={onDragEndNode}
         onContextMenu={(e) => onOpenMenu(e, node)}
       >
-        <div className="tree-chapter">
+        <div className={`tree-chapter${episodeProgress ? " has-meta" : ""}`}>
           {depth > 0 && <StatusDot status={node.status} />}
           <span className="ch-label">{label}</span>
           {editing ? titleEditor : node.title && <span className="ch-title">{node.title}</span>}
           {representativeThumb}
-          {publishBadge}
-          {episodeProgress}
+          {episodeProgress ? (
+            <span className="tree-meta">{publishBadge}{episodeProgress}</span>
+          ) : publishBadge}
         </div>
         {hasMenu && (
           <button
@@ -858,6 +887,7 @@ function RailNode({
           episodeCharTarget={episodeCharTarget}
           episodeCharMin={episodeCharMin}
           episodeCharMax={episodeCharMax}
+          longest={longest}
           outlinePreset={outlinePreset}
           publishStates={publishStates}
           representatives={representatives}

@@ -214,52 +214,54 @@ export function IllustrationGallery({
           </p>
         ) : null}
 
-        {!open && requests.length > 0 ? (
-          <section className="illustration-requests" data-testid="illustration-requests">
-            <h3>{t("illustrationRequest.section")}</h3>
-            {requests.map((r) => (
-              <IllustrationRequestCard key={r.id} requestId={r.id} initial={r} onOpenSettings={onOpenSettings} />
-            ))}
-          </section>
-        ) : null}
+        <div className="illustration-gallery-body">
+          {!open && requests.length > 0 ? (
+            <section className="illustration-requests" data-testid="illustration-requests">
+              <h3>{t("illustrationRequest.section")}</h3>
+              {requests.map((r) => (
+                <IllustrationRequestCard key={r.id} requestId={r.id} initial={r} onOpenSettings={onOpenSettings} />
+              ))}
+            </section>
+          ) : null}
 
-        {open ? (
-          <Detail
-            meta={open}
-            locale={language}
-            onInsert={onInsert}
-            targets={targets}
-            representing={representing(open.id)}
-            representatives={representatives}
-            nodeLabel={nodeLabel}
-            onSetRepresentative={(nodeId, id) => void setRepresentative(nodeId, id)}
-            siteCover={siteCover?.illustration_id === open.id ? siteCover : undefined}
-            canPublishCover={Boolean(publishStatus?.connected && publishStatus.registered)}
-            onPublishCover={() => publishCover(open.id)}
-            onBack={() => setOpenId(null)}
-            onChanged={(next) => setItems((cur) => cur?.map((m) => (m.id === next.id ? next : m)) ?? cur)}
-            onDeleted={() => {
-              setOpenId(null);
-              void load();
-            }}
-          />
-        ) : items && items.length === 0 ? (
-          <p className="sd" data-testid="illustration-empty">
-            {t("illustration.empty")}
-          </p>
-        ) : (
-          <div className="illustration-grid">
-            {(items ?? []).map((m) => (
-              <Thumb
-                key={m.id}
-                meta={m}
-                representative={representing(m.id).length > 0}
-                cover={publishStatus?.sheets.cover_id === m.id}
-                onOpen={() => setOpenId(m.id)}
-              />
-            ))}
-          </div>
-        )}
+          {open ? (
+            <Detail
+              meta={open}
+              locale={language}
+              onInsert={onInsert}
+              targets={targets}
+              representing={representing(open.id)}
+              representatives={representatives}
+              nodeLabel={nodeLabel}
+              onSetRepresentative={(nodeId, id) => void setRepresentative(nodeId, id)}
+              siteCover={siteCover?.illustration_id === open.id ? siteCover : undefined}
+              canPublishCover={Boolean(publishStatus?.connected && publishStatus.registered)}
+              onPublishCover={() => publishCover(open.id)}
+              onBack={() => setOpenId(null)}
+              onChanged={(next) => setItems((cur) => cur?.map((m) => (m.id === next.id ? next : m)) ?? cur)}
+              onDeleted={() => {
+                setOpenId(null);
+                void load();
+              }}
+            />
+          ) : items && items.length === 0 ? (
+            <p className="sd" data-testid="illustration-empty">
+              {t("illustration.empty")}
+            </p>
+          ) : (
+            <div className="illustration-grid">
+              {(items ?? []).map((m) => (
+                <Thumb
+                  key={m.id}
+                  meta={m}
+                  representative={representing(m.id).length > 0}
+                  cover={publishStatus?.sheets.cover_id === m.id}
+                  onOpen={() => setOpenId(m.id)}
+                />
+              ))}
+            </div>
+          )}
+        </div>
 
         <div className="modal-actions illustration-gallery-foot">
           <span className="sd" data-testid="illustration-usage">

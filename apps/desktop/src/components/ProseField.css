@@ -1,5 +1,5 @@
 .prose-field-read {
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 1.7;
   color: var(--ink);
   cursor: text;
@@ -16,7 +16,7 @@
   border: 0;
   background: none;
   color: var(--accent-deep);
-  font-size: 12px;
+  font-size: var(--text-xs);
   cursor: pointer;
 }
 .prose-field-more:hover { text-decoration: underline; }
@@ -32,7 +32,7 @@
   background: var(--surface);
   color: var(--ink);
   font-family: var(--font-ui);
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 1.65;
   resize: vertical;
   outline: none;

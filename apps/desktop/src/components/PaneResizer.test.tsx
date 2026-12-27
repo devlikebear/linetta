@@ -31,7 +31,7 @@ describe("PaneResizer", () => {
 
   it("widens each pane toward the editor and remembers it", () => {
     render(<Layout />);
-    drag("rail", 256, 316);
+    drag("rail", 264, 316);
     drag("right", 1180, 1080);
 
     expect(user("rail")).toBe("316px");
@@ -41,7 +41,7 @@ describe("PaneResizer", () => {
 
   it("draws during the drag but stores only on release", () => {
     render(<Layout />);
-    fireEvent.pointerDown(handle("rail"), { button: 0, clientX: 256 });
+    fireEvent.pointerDown(handle("rail"), { button: 0, clientX: 264 });
     fireEvent.pointerMove(handle("rail"), { clientX: 300 });
 
     expect(user("rail")).toBe("300px");
@@ -50,7 +50,7 @@ describe("PaneResizer", () => {
 
   it("does not pin a width on a plain click", () => {
     render(<Layout />);
-    fireEvent.pointerDown(handle("rail"), { button: 0, clientX: 256 });
+    fireEvent.pointerDown(handle("rail"), { button: 0, clientX: 264 });
     fireEvent.pointerUp(handle("rail"));
 
     expect(loadPaneWidths()).toEqual({});

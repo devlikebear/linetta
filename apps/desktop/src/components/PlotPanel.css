@@ -6,8 +6,8 @@
   width: 100%;
   margin-top: 2px;
   resize: vertical;
-  font-family: var(--font-serif);
-  font-size: 12.5px;
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
   line-height: 1.6;
   padding: 11px 12px;
   border: 1px solid var(--line-soft);
@@ -23,8 +23,8 @@
 .plot-beat-edit .attr-value,
 .plot-beat-edit textarea {
   width: 100%;
-  font-family: var(--font-serif);
-  font-size: 12.5px;
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
   line-height: 1.5;
   padding: 7px 9px;
   border: 1px solid var(--line-soft);
@@ -43,8 +43,8 @@
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--ink-soft);
-  font-family: var(--font-mono);
-  font-size: 11px;
+  font-family: var(--font-label);
+  font-size: var(--text-2xs);
   padding: 2px 8px;
   border-radius: var(--r-sm);
 }
@@ -54,7 +54,7 @@
 .plot-add { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
 .plot-add .attr-value {
   width: 100%;
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   padding: 7px 9px;
   border: 1px solid var(--line-soft);
   border-radius: var(--r-sm);

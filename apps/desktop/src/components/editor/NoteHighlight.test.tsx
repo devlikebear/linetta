@@ -1,9 +1,11 @@
-import { act, render, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createRef } from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { subscribeAppEvent } from "../../lib/appEvents";
+import { I18nProvider } from "../../lib/i18n";
 import type { Note } from "../../lib/types";
+import type { SelectionActions } from "./SelectionNoteBar";
 import { NoteMarkerExtension } from "./NoteMarkerExtension";
 import { TiptapEditor, type TiptapHandle } from "./Tiptap";
 
@@ -16,11 +18,13 @@ const note = (over: Partial<Note>): Note => ({
   resolved_at: 0, created_at: 1, ...over,
 });
 
-async function open(initialDoc: object, notes: Note[]) {
+async function open(initialDoc: object, notes: Note[], selectionActions?: SelectionActions) {
   const ref = createRef<TiptapHandle>();
   const onChange = vi.fn();
   const ui = (list: Note[]) => (
-    <TiptapEditor ref={ref} initialDoc={initialDoc} onChange={onChange} notes={list} extensions={extensions} />
+    <I18nProvider>
+      <TiptapEditor ref={ref} initialDoc={initialDoc} onChange={onChange} notes={list} extensions={extensions} selectionActions={selectionActions} />
+    </I18nProvider>
   );
   const view = render(ui(notes));
   await waitFor(() => expect(ref.current?.editor).toBeTruthy());
@@ -86,5 +90,20 @@ describe("notes in the text", () => {
     container.querySelector<HTMLElement>(".note-mark")!.click();
     stop();
     expect(clicked).toHaveBeenCalledWith(expect.objectContaining({ noteId: "n1" }));
+  });
+
+  it("hands the picked-out words to an action without moving the selection", async () => {
+    const factCheck = vi.fn();
+    const { container, editor } = await open(doc("창가에 앉은 남자가 고개를 들었다."), [], { factCheck });
+    const text = container.querySelector(".ProseMirror p")!;
+    fireEvent.pointerDown(text, { button: 0 });
+    act(() => { editor.commands.setTextSelection({ from: 1, to: 4 }); });
+    fireEvent.pointerUp(text);
+
+    const button = await screen.findByRole("button", { name: "팩트 체크" });
+    fireEvent.pointerDown(button);
+    fireEvent.mouseDown(button);
+    fireEvent.click(button);
+    expect(factCheck).toHaveBeenCalledWith({ from: 1, to: 4, text: "창가에" });
   });
 });

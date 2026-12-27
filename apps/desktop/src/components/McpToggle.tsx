@@ -1,3 +1,4 @@
+import { Cable } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
@@ -164,9 +165,8 @@ export function McpToggle({ projectId, projectTitle }: McpToggleProps) {
         onClick={() => void toggleOpen()}
         data-testid="mcp-indicator"
       >
-        <span aria-hidden="true" className={`mcp-dot${running ? " on" : ""}`}>
-          {running ? "●" : "○"}
-        </span>
+        <Cable size={18} aria-hidden="true" />
+        {running && <span aria-hidden="true" className="mcp-dot" />}
       </button>
 
       {open && (

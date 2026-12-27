@@ -12,8 +12,8 @@
 .batch-review-head h4 {
   flex: 1;
   margin: 0;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-family: var(--font-label);
+  font-size: var(--text-2xs);
   letter-spacing: var(--label-track);
   text-transform: var(--label-case);
   color: var(--muted);
@@ -21,8 +21,8 @@
 
 .batch-review-head span,
 .batch-candidate-count {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-family: var(--font-label);
+  font-size: var(--text-2xs);
   color: var(--muted-2);
 }
 
@@ -40,7 +40,7 @@
   border-radius: var(--r-sm);
   background: var(--surface);
   color: var(--ink-soft);
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 
 .batch-review-tools button:hover,
@@ -96,8 +96,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-family: var(--font-label);
+  font-size: var(--text-2xs);
   color: var(--accent-deep);
 }
 
@@ -113,7 +113,7 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
   font-family: var(--font-serif);
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
@@ -139,7 +139,7 @@
   margin: 0;
   padding: 0 16px 14px;
   color: var(--ok);
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 1.5;
 }
 

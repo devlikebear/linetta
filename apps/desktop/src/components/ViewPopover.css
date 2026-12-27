@@ -1,0 +1,41 @@
+/* Letters, paper and light, one press away from the manuscript. */
+.view-popover-root { position: relative; display: inline-flex; }
+.view-glyph { font-family: var(--font-serif); font-size: 18px; font-weight: 700; }
+.view-popover {
+  position: absolute; right: 0; top: calc(100% + 8px); z-index: 80;
+  width: 308px; padding: 14px 18px;
+  display: grid; gap: 4px;
+  border-radius: var(--r-lg); background: var(--pop); box-shadow: var(--shadow-md);
+  color: var(--ink); font-size: var(--text-md);
+  animation: rise .18s ease-out;
+}
+.view-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  width: 100%; min-height: 42px; padding: 0; border: 0; background: none;
+  color: inherit; font: inherit; text-align: left;
+}
+.view-step { display: inline-flex; align-items: center; border-radius: var(--r-sm); background: var(--hover-wash); }
+.view-step button {
+  width: 34px; height: 34px; display: grid; place-items: center;
+  border: 0; border-radius: var(--r-sm); background: none; color: var(--ink-soft);
+}
+.view-step button:hover { background: var(--hover-wash); color: var(--ink); }
+.view-step output { min-width: 40px; text-align: center; font-weight: 600; }
+.view-papers { display: flex; gap: 11px; }
+.view-papers button {
+  --paper-shown: var(--l-sheet);
+  width: 30px; height: 30px; padding: 0; border: 1px solid var(--line); border-radius: 50%;
+  background: var(--paper-shown);
+}
+:root[data-theme="dark"] .view-papers button { --paper-shown: var(--d-sheet); }
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"] .view-papers button { --paper-shown: var(--d-sheet); }
+}
+.view-papers button[aria-checked="true"] { outline: 2px solid var(--ink); outline-offset: 2px; }
+.view-themes { display: flex; gap: 2px; margin: 6px 0; padding: 3px; border-radius: var(--r-sm); background: var(--hover-wash); }
+.view-themes button {
+  flex: 1; min-height: 30px; padding: 0 8px; border: 0; border-radius: 6px;
+  background: none; color: var(--ink-soft); font-size: var(--text-sm); white-space: nowrap;
+}
+.view-themes button[aria-pressed="true"] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: var(--shadow-sm); }
+.view-rule { height: 1px; margin: 4px 0; background: var(--line-soft); }

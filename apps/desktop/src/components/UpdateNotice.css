@@ -13,7 +13,7 @@
   background: var(--surface);
   box-shadow: var(--shadow-md);
   color: var(--ink);
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 1.5;
   animation: updateIn .26s cubic-bezier(.2,.8,.2,1) both;
 }
@@ -40,7 +40,7 @@ body:has(.backdrop, .modal-backdrop, .dialog-backdrop) .update-notice { visibili
 .update-bar > i { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width .2s linear; }
 .update-bar.unknown > i { width: 35%; animation: updateSlide 1.3s ease-in-out infinite; }
 
-.update-settings-progress { padding: 12px 0; font-size: 13px; }
+.update-settings-progress { padding: 12px 0; font-size: var(--text-sm); }
 
 .update-installing {
   position: fixed; inset: 0; z-index: 200;
@@ -49,7 +49,7 @@ body:has(.backdrop, .modal-backdrop, .dialog-backdrop) .update-notice { visibili
   animation: fadeIn .2s ease both;
 }
 .update-installing h2 { margin: 0; font-family: var(--font-edit); font-size: 24px; font-weight: 400; }
-.update-installing p { margin: 0; color: var(--muted); font-size: 13.5px; }
+.update-installing p { margin: 0; color: var(--muted); font-size: var(--text-md); }
 .update-installing .update-bar { width: 180px; margin-top: 16px; }
 
 @keyframes updateIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }

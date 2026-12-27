@@ -4,6 +4,13 @@ import { readSource } from "../test/readSource";
 
 const workspace = () => readSource("routes/Workspace.tsx");
 
+/** The tool dock's markup, from its opening tag to its closing one. */
+function dock(src: string): string {
+  const from = src.indexOf('<nav className="ws-dock"');
+  expect(from).toBeGreaterThan(-1);
+  return src.slice(from, src.indexOf("</nav>", from));
+}
+
 /**
  * Task 3 delivers the agent panel's shell only: it opens, it closes, and it
  * does not collide with the other right-hand panels. Workspace.tsx is too
@@ -17,7 +24,7 @@ describe("Workspace agent panel wiring", () => {
     expect(src).toContain("<AgentPanel");
     // ContextPanel is the else-fallback; the agent panel must be checked
     // before it or it can never win the slot.
-    expect(src.indexOf("<AgentPanel")).toBeLessThan(src.indexOf(') : sizeClass === "desktop"'));
+    expect(src.indexOf("<AgentPanel")).toBeLessThan(src.indexOf(') : contextShown ? ('));
     // The three assertions above still pass under a wrong-flag swap (e.g.
     // contextualEditOpen for agentOpen) — none of them names the guard
     // itself. Pin the guard — including agent_available's gate — and the
@@ -137,8 +144,8 @@ describe("Workspace agent panel wiring", () => {
     const src = await workspace();
     // 1.2.0 shipped the panel behind Cmd/Ctrl+J only; a writer installing the
     // release saw no sign of it. The button must sit with the three panel
-    // buttons and carry the same gate as the panel itself.
-    const toolbar = src.slice(src.indexOf('title={t("factBook.title")}'), src.indexOf("data-tour=\"workspace-zen\""));
+    // buttons, in the tool dock, and carry the same gate as the panel itself.
+    const toolbar = dock(src);
     expect(toolbar).toContain("{agentAvailable && (");
     expect(toolbar).toContain('data-testid="ws-tool-agent"');
     expect(toolbar).toContain("onClick={toggleAgent}");

@@ -14,7 +14,7 @@
   background: var(--accent-tint2);
   border-radius: var(--r-md);
   padding: 0.6rem 0.8rem;
-  font-size: 13px;
+  font-size: var(--text-sm);
   color: var(--ink-soft);
   margin-bottom: 14px;
 }
@@ -28,7 +28,7 @@
   flex: 1;
   overflow-y: auto;
   padding: 0.5rem 0.75rem;
-  font-size: 13.5px;
+  font-size: var(--text-md);
   background: var(--paper);
   border: 1px solid var(--line-soft);
   border-radius: var(--r-md);
@@ -62,7 +62,7 @@
 
 .import-empty {
   color: var(--muted-2);
-  font-size: 13.5px;
+  font-size: var(--text-md);
   padding: 1rem 0;
   text-align: center;
 }

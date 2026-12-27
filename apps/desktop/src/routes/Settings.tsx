@@ -391,8 +391,6 @@ export function Settings() {
         <Link to="/" className="btn ghost sm">
           <ChevronLeft size={15} /> {t("settings.backToLibrary")}
         </Link>
-        <div className="lib-brandmark">{t("settings.brand")}</div>
-        <span style={{ width: 90 }} />
       </div>
       <div className="settings-inner">
         <h1>{t("settings.title")}</h1>
@@ -485,11 +483,7 @@ export function Settings() {
                       onClick={() => !saving && apply({ palette })}
                       disabled={saving}
                     >
-                      <span className="palette-chips" aria-hidden="true">
-                        <span className="palette-chip paper" />
-                        <span className="palette-chip ink" />
-                        <span className="palette-chip accent" />
-                      </span>
+                      <span className="palette-sheet" aria-hidden="true">{t("settings.editor.paletteSample")}</span>
                       <span className="palette-name">{label}</span>
                       <span className="palette-desc">{description}</span>
                     </button>

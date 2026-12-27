@@ -28,7 +28,7 @@
   margin: 4px 0 12px;
   padding: 6px 12px;
   overflow-y: auto;
-  font-size: 13px;
+  font-size: var(--text-sm);
   list-style: none;
   border: 1px solid var(--line);
   border-radius: var(--r-sm);

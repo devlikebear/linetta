@@ -8,7 +8,7 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRe
 import { FocusExtension, focusKey } from "./FocusExtension";
 import { RevealHighlightPluginKey, SearchHighlightExtension, SearchHighlightPluginKey } from "./SearchHighlightExtension";
 import { NoteHighlightExtension, NoteHighlightPluginKey, noteRanges } from "./NoteHighlightExtension";
-import { SelectionNoteBar } from "./SelectionNoteBar";
+import { SelectionNoteBar, type SelectionActions } from "./SelectionNoteBar";
 import { describeNotePosition, noteText, sentenceAt, type NoteAt } from "../../lib/noteAnchor";
 import { findQuoteInParagraphs, paragraphRanges, type PassageMatch } from "../../lib/paragraphRanges";
 import { findScrollableParent } from "./scroller";
@@ -56,6 +56,8 @@ export interface TiptapHandle {
   /** The passage a new note would be about: the selection, or the sentence at
    *  the cursor. Null where there is no text. */
   pickNotePassage: () => NoteAt | null;
+  /** Goes to where this scene was last typed in, or to its end. */
+  revealLastEdit: () => void;
   /** Where each note's passage stands now, words included. */
   notePositions: () => Array<NotePosition & { id: string }>;
   editor: Editor | null;
@@ -130,11 +132,13 @@ interface Props {
   /** The scene's open notes and highlights, colored in the text. An editor
    *  given none, not even an empty list, does not offer to add any. */
   notes?: Note[];
+  /** Offered beside the note actions on a selection. */
+  selectionActions?: SelectionActions;
 }
 
 
 export const TiptapEditor = forwardRef<TiptapHandle, Props>(function TiptapEditor(
-  { initialDoc, onChange, onCharCount, charCountBasis = DEFAULT_CHAR_COUNT_BASIS, typewriter, onManualSave, extensions, onMentionDoubleClick, focus, onSelectionContextMenu, contentErrorNotice, placeholder, onReady, readOnly = false, positionKey, positionPaused = false, notes },
+  { initialDoc, onChange, onCharCount, charCountBasis = DEFAULT_CHAR_COUNT_BASIS, typewriter, onManualSave, extensions, onMentionDoubleClick, focus, onSelectionContextMenu, contentErrorNotice, placeholder, onReady, readOnly = false, positionKey, positionPaused = false, notes, selectionActions },
   ref,
 ) {
   // Stable reference for the initial doc to avoid resetting on every render.
@@ -160,6 +164,7 @@ export const TiptapEditor = forwardRef<TiptapHandle, Props>(function TiptapEdito
   const onReadyRef = useRef(onReady);
   onReadyRef.current = onReady;
   const revealTimerRef = useRef<number | undefined>(undefined);
+  const lastEditRef = useRef<number | null>(null);
 
   const editor = useEditor(
     {
@@ -195,6 +200,7 @@ export const TiptapEditor = forwardRef<TiptapHandle, Props>(function TiptapEdito
       },
       onUpdate: ({ editor }) => {
         if (unreadDocRef.current) return;
+        lastEditRef.current = editor.state.selection.head;
         const doc = editor.getJSON();
         onChange(doc);
         if (onCharCount) onCharCount(countDocChars(doc, basisRef.current));
@@ -436,6 +442,15 @@ export const TiptapEditor = forwardRef<TiptapHandle, Props>(function TiptapEdito
         return true;
       },
       pickNotePassage,
+      revealLastEdit: () => {
+        if (!editor) return;
+        releasePosition();
+        const end = editor.state.doc.content.size;
+        const pos = Math.min(lastEditRef.current ?? end, end);
+        editor.view.dispatch(editor.state.tr.setSelection(TextSelection.near(editor.state.doc.resolve(pos), -1)));
+        if (editor.isEditable && !isTouchPrimary()) editor.view.focus();
+        scrollPositionIntoView(editor, editor.state.selection.head);
+      },
       notePositions: () => (editor && !unreadDocRef.current ? currentNotePositions(editor) : []),
       editor,
     }),
@@ -487,7 +502,7 @@ export const TiptapEditor = forwardRef<TiptapHandle, Props>(function TiptapEdito
         <div role="alert" className="tiptap-content-error">{contentErrorNotice}</div>
       )}
       <EditorContent editor={editor} className="tiptap-editor" />
-      {editor && readOnly && notes && <SelectionNoteBar editor={editor} pick={pickNotePassage} />}
+      {editor && notes && <SelectionNoteBar editor={editor} pick={pickNotePassage} actions={selectionActions} />}
       <TypewriterScroll editor={editor} enabled={!!typewriter} />
     </div>
   );
