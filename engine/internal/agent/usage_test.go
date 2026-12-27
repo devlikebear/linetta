@@ -147,7 +147,7 @@ func TestUsage_recordsWhatAFailedRequestSpent(t *testing.T) {
 
 			// The turn says it ended just before it lets go of the work, and
 			// a check cannot start until it has.
-			waitIdle(t, svc)
+			waitFor(t, "the turn to let go of the work", func() bool { return !svc.runs.status("p1").Running })
 			if err := svc.StartSampleCheck(context.Background(), "p1", "compare", 2); err != nil {
 				t.Fatal(err)
 			}
