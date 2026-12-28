@@ -373,6 +373,17 @@ func TestReplaceNewlineStartsAParagraph(t *testing.T) {
 	}
 }
 
+func TestReplaceEndingInAParagraphBreakKeepsTheNextParagraphWhole(t *testing.T) {
+	f := newReplaceFixture(t)
+	doc := `{"type":"doc","content":[` +
+		`{"type":"paragraph","content":[{"type":"text","text":"하나."}]},` +
+		`{"type":"paragraph","content":[{"type":"text","text":"둘째."}]}]}`
+	got := f.apply(t, doc, "하나.\n", "첫째.\n")
+	if !strings.Contains(got, `"text":"첫째."`) || !strings.Contains(got, `"text":"둘째."`) || strings.Count(got, `"paragraph"`) != 2 {
+		t.Fatalf("the next paragraph changed: %s", got)
+	}
+}
+
 func TestReplaceDoesNotReachAcrossAnIllustration(t *testing.T) {
 	f := newReplaceFixture(t)
 	doc := `{"type":"doc","content":[` +

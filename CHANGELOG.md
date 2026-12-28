@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: a picture the agent added to a scene could show as a line of
+  `[[illustration:…]]` text instead of the picture.
+- Fixed: an agent's edit that ended at a paragraph break could drop the first
+  letter of the next paragraph.
+
 ## v1.38.0 - 2026-12-27
 
 - Added: several passages from the manuscript, from different scenes too, can go

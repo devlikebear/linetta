@@ -156,7 +156,7 @@ func (a *App) register(ctx context.Context, home string, st *store.Store, secret
 	ledgerRepo := ledger.NewRepo(st, nodes).WithSubjects(entity.NewRepo(st))
 	manuscriptIndexer := manuscript.NewIndexer(st.DB())
 	manuscriptSearcher := manuscript.NewSearcher(st.DB(), nodes, manuscriptIndexer)
-	manuscriptEditor := manuscriptedit.NewService(nodes, snaps)
+	manuscriptEditor := manuscriptedit.NewService(nodes, snaps).WithIllustrations(illustrations)
 	contextualEditor := contextualedit.NewService(entities, facts, relationships, manuscriptEditor, nodes)
 	plotBuilder := plot.NewBuilder(nodes, beats, threads)
 	ops := opsstatus.NewRepo(st)

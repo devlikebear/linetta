@@ -157,3 +157,30 @@ func TestMCPIllustrationRequestReachesTheWriter(t *testing.T) {
 		t.Fatalf("deleting a representative picture: %+v", rpcErr)
 	}
 }
+
+// The same through the revise tool, with the app's own gallery: the way an
+// agent adds a picture to a scene without rewriting it.
+func TestMCPReviseScenePlacesAnIllustration(t *testing.T) {
+	app, c, projectID, nodeID := startWritableMCPAt(t, t.TempDir())
+	gallery := app.mcpTools.Illustrations.(*illustration.Repo)
+	pic, err := gallery.Add(context.Background(), 1, illustration.NewInput{
+		ProjectID: projectID, Prompt: "p", Provider: "openai-codex", Model: "m", Data: tinyJPEG(t),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, version := readScene(t, c, nodeID)
+	writeSceneText(t, c, nodeID, "비가 내렸다.\n\n그는 걸었다.", version)
+
+	line := illustref.Placeholder(pic.ID, "1화 · 우산")
+	res := c.callTool("linetta_revise_scene", map[string]any{
+		"project_id": projectID, "node_ids": []string{nodeID}, "find": "그는 걸었다.", "replace": "그는 걸었다.\n\n" + line,
+	})
+	if !strings.Contains(structuredJSON(t, res), line) {
+		t.Fatalf("the result does not show the picture: %s", structuredJSON(t, res))
+	}
+	ids, err := illustref.IDs(sceneDoc(t, app, nodeID))
+	if err != nil || len(ids) != 1 || ids[0] != pic.ID {
+		t.Fatalf("the scene holds %v (%v): %s", ids, err, sceneDoc(t, app, nodeID))
+	}
+}
