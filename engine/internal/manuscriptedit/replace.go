@@ -11,6 +11,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/devlikebear/linetta/engine/internal/illustref"
 	"github.com/devlikebear/linetta/engine/internal/node"
 	"github.com/devlikebear/linetta/engine/internal/snapshot"
 )
@@ -93,10 +94,34 @@ type snapshotRepo interface {
 type Service struct {
 	nodes nodeRepo
 	snaps snapshotRepo
+	// illustrations is the galleries' index. Without one, a placeholder line in
+	// a replacement stays text.
+	illustrations illustref.Index
 }
 
 func NewService(nodes nodeRepo, snaps snapshotRepo) *Service {
 	return &Service{nodes: nodes, snaps: snaps}
+}
+
+// WithIllustrations lets a replacement put pictures of the work's gallery into
+// a scene: a placeholder line for one becomes the picture.
+func (s *Service) WithIllustrations(idx illustref.Index) *Service {
+	s.illustrations = idx
+	return s
+}
+
+// knownPictures is what a replacement may place in projectID's scenes, read
+// only when the replacement has a placeholder line at all.
+func (s *Service) knownPictures(ctx context.Context, projectID, replacement string) (map[string]bool, error) {
+	if s.illustrations == nil {
+		return nil, nil
+	}
+	for _, line := range strings.Split(replacement, "\n") {
+		if _, _, ok := illustref.Parse(line); ok {
+			return s.illustrations.IDsInProject(ctx, projectID)
+		}
+	}
+	return nil, nil
 }
 
 func (s *Service) PlanReplace(ctx context.Context, req ReplacePlanRequest) (ReplacePlan, error) {
@@ -113,6 +138,10 @@ func (s *Service) PlanReplace(ctx context.Context, req ReplacePlanRequest) (Repl
 	}
 
 	nodes, err := s.candidateNodes(ctx, projectID, req.NodeIDs)
+	if err != nil {
+		return ReplacePlan{}, err
+	}
+	pictures, err := s.knownPictures(ctx, projectID, req.Replacement)
 	if err != nil {
 		return ReplacePlan{}, err
 	}
@@ -135,7 +164,7 @@ func (s *Service) PlanReplace(ctx context.Context, req ReplacePlanRequest) (Repl
 		if n.Kind != node.KindLeaf || n.ContentDoc == nil {
 			continue
 		}
-		result, err := replaceDocText(*n.ContentDoc, query, req.Replacement, req.MatchCase)
+		result, err := replaceDocText(*n.ContentDoc, query, req.Replacement, req.MatchCase, pictures)
 		if err != nil || result.Occurrences == 0 {
 			continue
 		}
@@ -183,6 +212,10 @@ func (s *Service) applyReplace(ctx context.Context, plan ReplacePlan, candidateI
 		return ApplyReplaceResult{Skipped: len(plan.Candidates), Failures: []ApplyFailure{}, ChangedNodeIDs: []string{}}, nil
 	}
 
+	pictures, err := s.knownPictures(ctx, plan.ProjectID, plan.Replacement)
+	if err != nil {
+		return ApplyReplaceResult{}, err
+	}
 	result := ApplyReplaceResult{Failures: []ApplyFailure{}, ChangedNodeIDs: []string{}}
 	for _, c := range plan.Candidates {
 		if !selected[c.ID] {
@@ -230,7 +263,7 @@ func (s *Service) applyReplace(ctx context.Context, plan ReplacePlan, candidateI
 			})
 			continue
 		}
-		replaced, err := replaceDocText(*n.ContentDoc, plan.Query, plan.Replacement, plan.MatchCase)
+		replaced, err := replaceDocText(*n.ContentDoc, plan.Query, plan.Replacement, plan.MatchCase, pictures)
 		if err != nil || replaced.Occurrences == 0 {
 			msg := "candidate no longer matches"
 			if err != nil {
@@ -321,13 +354,15 @@ type docReplaceResult struct {
 	Occurrences int
 }
 
-func replaceDocText(raw string, query string, replacement string, matchCase bool) (docReplaceResult, error) {
+// replaceDocText replaces query throughout a stored document. pictures are the
+// gallery ids whose placeholder lines in the replacement become pictures.
+func replaceDocText(raw string, query string, replacement string, matchCase bool, pictures map[string]bool) (docReplaceResult, error) {
 	var doc any
 	if err := json.Unmarshal([]byte(raw), &doc); err != nil {
 		return docReplaceResult{}, err
 	}
 	beforePlain := plainText(doc)
-	occurrences := replaceTextNodes(doc, query, replacement, matchCase)
+	occurrences := replaceTextNodes(doc, query, replacement, matchCase, pictures)
 	if occurrences == 0 {
 		return docReplaceResult{Doc: raw, BeforePlain: beforePlain, AfterPlain: beforePlain}, nil
 	}
@@ -347,7 +382,7 @@ func replaceDocText(raw string, query string, replacement string, matchCase bool
 // replaceTextNodes replaces query throughout the block tree under v. A match
 // may cross formatting, linked names and paragraph breaks, because that is how
 // the text reads; see replaceInBlocks for what it will not touch.
-func replaceTextNodes(v any, query string, replacement string, matchCase bool) int {
+func replaceTextNodes(v any, query string, replacement string, matchCase bool, pictures map[string]bool) int {
 	t, ok := v.(map[string]any)
 	if !ok {
 		return 0
@@ -356,7 +391,12 @@ func replaceTextNodes(v any, query string, replacement string, matchCase bool) i
 	if !ok {
 		return 0
 	}
-	next, count := replaceInBlocks(content, query, replacement, matchCase)
+	// The editor and the exporters expect pictures at the top level only; inside
+	// a quote or a list the line stays text.
+	if t["type"] != "doc" {
+		pictures = nil
+	}
+	next, count := replaceInBlocks(content, query, replacement, matchCase, pictures)
 	t["content"] = next
 	return count
 }
@@ -372,12 +412,12 @@ func isTextBlock(block map[string]any) bool {
 // blocks as a unit, and anything else (a quote, a list) by descending into it.
 // A block that is neither, such as an illustration, ends the run, so a match
 // never swallows a picture.
-func replaceInBlocks(blocks []any, query, replacement string, matchCase bool) ([]any, int) {
+func replaceInBlocks(blocks []any, query, replacement string, matchCase bool, pictures map[string]bool) ([]any, int) {
 	out := make([]any, 0, len(blocks))
 	count := 0
 	var run []map[string]any
 	flush := func() {
-		replaced, n := replaceInRun(run, query, replacement, matchCase)
+		replaced, n := replaceInRun(run, query, replacement, matchCase, pictures)
 		for _, block := range replaced {
 			out = append(out, block)
 		}
@@ -392,7 +432,7 @@ func replaceInBlocks(blocks []any, query, replacement string, matchCase bool) ([
 		}
 		flush()
 		if ok {
-			count += replaceTextNodes(block, query, replacement, matchCase)
+			count += replaceTextNodes(block, query, replacement, matchCase, pictures)
 		}
 		out = append(out, child)
 	}
@@ -432,7 +472,9 @@ func readRun(run []map[string]any) runText {
 			continue
 		}
 		if len(rt.runes) > 0 {
-			add('\n', i, 0)
+			// Just before the block's first rune, so a match ending in the
+			// break leaves that rune alone.
+			add('\n', i, -1)
 		}
 		offset := 0
 		for _, child := range content {
@@ -481,7 +523,7 @@ func normalizeForRun(text string, atoms []atom) string {
 
 var paragraphBreak = regexp.MustCompile(`[ \t]*\n\s*`)
 
-func replaceInRun(run []map[string]any, query, replacement string, matchCase bool) ([]map[string]any, int) {
+func replaceInRun(run []map[string]any, query, replacement string, matchCase bool, pictures map[string]bool) ([]map[string]any, int) {
 	if len(run) == 0 {
 		return run, 0
 	}
@@ -495,7 +537,7 @@ func replaceInRun(run []map[string]any, query, replacement string, matchCase boo
 	// Last to first: what a replacement changes lies at or after its own start,
 	// so the positions of the matches still to come stay true.
 	for i := len(matches) - 1; i >= 0; i-- {
-		run = applyMatch(run, rt, matches[i], replacement)
+		run = applyMatch(run, rt, matches[i], replacement, pictures)
 	}
 	return run, len(matches)
 }
@@ -551,8 +593,9 @@ func keepsAtomsWhole(rt runText, m span) bool {
 
 // applyMatch rewrites the blocks a match covers. The first keeps what came
 // before the match, the last keeps what came after, the ones between go, and
-// each newline in the replacement starts a paragraph.
-func applyMatch(run []map[string]any, rt runText, m span, replacement string) []map[string]any {
+// each newline in the replacement starts a paragraph. A line that is the
+// placeholder of one of pictures becomes that picture, a block of its own.
+func applyMatch(run []map[string]any, rt runText, m span, replacement string, pictures map[string]bool) []map[string]any {
 	first, last := rt.block[m.from], rt.block[m.to-1]
 	firstContent, _ := run[first]["content"].([]any)
 	lastContent, _ := run[last]["content"].([]any)
@@ -571,14 +614,29 @@ func applyMatch(run []map[string]any, rt runText, m span, replacement string) []
 
 	out := make([]map[string]any, 0, len(run)+len(lines))
 	out = append(out, run[:first]...)
-	if len(lines) == 1 {
-		out = append(out, withContent(run[first], concatInline(before, inlineFor(lines[0], relink, marks), after)))
-	} else {
-		out = append(out, withContent(run[first], concatInline(before, inlineFor(lines[0], relink, marks))))
-		for _, line := range lines[1 : len(lines)-1] {
-			out = append(out, paragraphOf(inlineFor(line, relink, marks)))
+	for i, line := range lines {
+		var head, tail []any
+		block := map[string]any{"type": "paragraph"}
+		if i == 0 {
+			head, block = before, run[first]
 		}
-		out = append(out, paragraphOf(concatInline(inlineFor(lines[len(lines)-1], relink, marks), after)))
+		if i == len(lines)-1 {
+			tail = after
+		}
+		// Text around a one-line replacement shares its line, so the
+		// placeholder is not a line there.
+		id, caption, ok := illustref.Parse(line)
+		if !ok || !pictures[id] || (len(lines) == 1 && len(before)+len(after) > 0) {
+			out = append(out, withContent(block, concatInline(head, inlineFor(line, relink, marks), tail)))
+			continue
+		}
+		if len(head) > 0 {
+			out = append(out, withContent(block, head))
+		}
+		out = append(out, illustref.Node(id, caption))
+		if len(tail) > 0 {
+			out = append(out, paragraphOf(tail))
+		}
 	}
 	return append(out, run[last+1:]...)
 }
@@ -730,6 +788,11 @@ func writePlain(v any, sb *strings.Builder) {
 				sb.WriteString("@")
 				sb.WriteString(label)
 			}
+			return
+		}
+		if id, caption, ok := illustref.Attrs(t); ok {
+			sb.WriteString(illustref.Placeholder(id, caption))
+			sb.WriteString("\n")
 			return
 		}
 		if kind == "text" {

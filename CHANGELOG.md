@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Fixed: a picture the agent added to a scene could show as a line of
+  `[[illustration:…]]` text instead of the picture.
+- Fixed: an agent's edit that ended at a paragraph break could drop the first
+  letter of the next paragraph.
 - Fixed: the agent could not read the end of a long scene. It now reads one in
   pages, all the way through.
 - Fixed: the agent could replace a whole scene it had read only in part, losing
