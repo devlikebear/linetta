@@ -598,10 +598,7 @@ pub(crate) fn update_set_auto(app: tauri::AppHandle, enabled: bool) -> UpdateSta
 
 #[tauri::command]
 pub(crate) fn update_open_release_page(app: tauri::AppHandle) -> Result<(), String> {
-    use tauri_plugin_opener::OpenerExt;
-    app.opener()
-        .open_url(RELEASES_URL, None::<&str>)
-        .map_err(|e| e.to_string())
+    crate::open_validated(&app, RELEASES_URL)
 }
 
 #[cfg(test)]

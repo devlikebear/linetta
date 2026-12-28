@@ -287,8 +287,7 @@ pub fn run() {
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_fs::init())
-        .plugin(tauri_plugin_opener::init());
+        .plugin(tauri_plugin_fs::init());
     #[cfg(desktop)]
     let builder = builder
         .plugin(tauri_plugin_autostart::init(
@@ -594,16 +593,13 @@ async fn open_recovery_folder(
     app: tauri::AppHandle,
     state: tauri::State<'_, EngineState>,
 ) -> Result<(), String> {
-    use tauri_plugin_opener::OpenerExt;
     let home = state
         .recovery_home
         .as_ref()
         .ok_or_else(|| "recovery folder is unavailable".to_string())?;
     let backups = home.join("backups");
     let target = if backups.is_dir() { &backups } else { home };
-    app.opener()
-        .open_path(target.to_string_lossy(), None::<&str>)
-        .map_err(|e| e.to_string())
+    open_validated(&app, &target.to_string_lossy())
 }
 
 #[derive(serde::Serialize)]
@@ -637,15 +633,12 @@ async fn open_path(
     state: tauri::State<'_, EngineState>,
     path: String,
 ) -> Result<(), String> {
-    use tauri_plugin_opener::OpenerExt;
     let home = state
         .recovery_home
         .as_ref()
         .ok_or_else(|| "app data folder is unavailable".to_string())?;
     let path = validate_open_path(Path::new(path.trim()), home)?;
-    app.opener()
-        .open_path(path.to_string_lossy(), None::<&str>)
-        .map_err(|e| e.to_string())
+    open_validated(&app, &path.to_string_lossy())
 }
 
 /// Hosts the renderer may ask the OS browser to open, each with whether its
@@ -699,17 +692,29 @@ fn validate_external_url(raw: &str) -> Result<String, String> {
     Ok(parsed.to_string())
 }
 
+// Only the commands below and the recovery folder may supply a target.
+// No generic open command is exposed to the webview.
+#[cfg(desktop)]
+fn open_validated(_app: &tauri::AppHandle, target: &str) -> Result<(), String> {
+    open::that_detached(target).map_err(|e| e.to_string())
+}
+
+#[cfg(mobile)]
+fn open_validated(app: &tauri::AppHandle, target: &str) -> Result<(), String> {
+    use tauri_plugin_shell::ShellExt;
+    // The shell plugin forwards this to the native URL handler on mobile.
+    #[allow(deprecated)]
+    app.shell().open(target, None).map_err(|e| e.to_string())
+}
+
 /// Open an external URL in the OS browser.
 ///
 /// `window.open` does not reach the system browser from the webview, so the
-/// OAuth flow has to go through the opener plugin on the Rust side.
+/// OAuth flow has to go through the Rust allowlist.
 #[tauri::command]
 async fn open_external_url(app: tauri::AppHandle, url: String) -> Result<(), String> {
-    use tauri_plugin_opener::OpenerExt;
     let url = validate_external_url(&url)?;
-    app.opener()
-        .open_url(url, None::<&str>)
-        .map_err(|e| e.to_string())
+    open_validated(&app, &url)
 }
 
 fn is_renderer_engine_method(method: &str) -> bool {
