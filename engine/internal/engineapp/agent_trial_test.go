@@ -155,8 +155,8 @@ func TestAgentRun_onTheTrialGoesToTheSiteWithThePublishToken(t *testing.T) {
 	if first.model != "claude-haiku-5-5" {
 		t.Errorf("model = %q, want claude-haiku-5-5", first.model)
 	}
-	if len(first.tools) != 20 {
-		t.Errorf("the trial turn held %d tools, want 20: %s", len(first.tools), strings.Join(first.tools, ", "))
+	if len(first.tools) != 21 {
+		t.Errorf("the trial turn held %d tools, want 21: %s", len(first.tools), strings.Join(first.tools, ", "))
 	}
 }
 

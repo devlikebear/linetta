@@ -243,7 +243,7 @@ func (s *Service) boundedPass(ctx context.Context, st loopState, name string, ms
 			if ctx.Err() != nil {
 				return passTimeout
 			}
-			if !allowed[call.Name] {
+			if !allowed[call.Name] && call.Name != readRestTool {
 				// The model was handed only the skill tools; a call for
 				// anything else is answered rather than executed, so a review
 				// can never reach the manuscript by naming a tool it was not
@@ -294,11 +294,12 @@ func selfReviewRequest(st loopState, used []string, skills []agentskills.Skill) 
 // onlyTools narrows the turn's schemas to the allowed tools. It reuses the
 // schemas the turn already fetched rather than listing the server again: the
 // tool set does not change mid-session, and a second ListTools would be a
-// round-trip to learn something already in hand.
+// round-trip to learn something already in hand. linetta_read_rest goes with
+// any of them: it only finishes a result one of them began.
 func onlyTools(schemas []llm.ToolSchema, allowed map[string]bool) []llm.ToolSchema {
 	out := make([]llm.ToolSchema, 0, len(allowed))
 	for _, sc := range schemas {
-		if allowed[sc.Function.Name] {
+		if allowed[sc.Function.Name] || sc.Function.Name == readRestTool {
 			out = append(out, sc)
 		}
 	}

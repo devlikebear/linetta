@@ -77,7 +77,7 @@ func (g toolGroups) hostGroups() mcphost.ToolGroups {
 // names. It is how the prompt decides whether a line may name a tool: the
 // answer comes from mcphost.ToolNames — the same description of the tool set
 // that TestToolNamesMatchesWhatTheServerActuallyServes pins to a real
-// tools/list — plus the one tool the loop appends itself. Full mode always:
+// tools/list — plus the tools the loop appends itself. Full mode always:
 // the built-in agent registers the full set whatever settings.MCPMode says.
 func (g toolGroups) offers(names ...string) bool {
 	mode := settings.MCPModeFull
@@ -86,7 +86,7 @@ func (g toolGroups) offers(names ...string) bool {
 		mode = settings.MCPModeReadOnly
 	}
 	held := mcphost.ToolNames(mode, g.hostGroups())
-	held = append(held, askWriterTool)
+	held = append(held, askWriterTool, readRestTool)
 	if g.reviewScenes {
 		held = append(held, reviewScenesTool)
 	}
@@ -104,6 +104,8 @@ func (g toolGroups) offers(names ...string) bool {
 // tool set is fixed at registration time and a live server cannot be
 // re-registered — see Service.session.
 type toolSession struct {
+	// kept holds results too long to show at once (readrest.go).
+	kept   keptResults
 	client *mcp.ClientSession
 	server *mcp.ServerSession
 	// groups is the tool budget (#99) the server was BUILT for. The session
@@ -269,7 +271,7 @@ func (s *toolSession) schemas(ctx context.Context) ([]llm.ToolSchema, error) {
 			},
 		})
 	}
-	return out, nil
+	return append(out, readRestSchema()), nil
 }
 
 // toolResult is one tool call reduced to what both the model and the panel
@@ -301,6 +303,9 @@ type toolResult struct {
 // not a Go error: the model reads it, corrects itself and tries again. Only
 // the loop's own cancellation ends a turn.
 func (s *toolSession) call(ctx context.Context, runID, name, arguments string) toolResult {
+	if name == readRestTool {
+		return s.kept.read(arguments)
+	}
 	args := map[string]any{}
 	if trimmed := strings.TrimSpace(arguments); trimmed != "" && trimmed != "null" {
 		if err := json.Unmarshal([]byte(trimmed), &args); err != nil {
@@ -325,10 +330,10 @@ func (s *toolSession) call(ctx context.Context, runID, name, arguments string) t
 	}
 
 	out := toolResult{IsError: res.IsError}
-	out.Text, out.Truncated = capText(textOf(res))
+	out.Text, out.Truncated = s.kept.fit(textOf(res))
 	if out.Truncated {
-		// Tools are meant to page before this. One that did not lost its end.
-		logf("tool %s: result cut at %d characters", name, maxToolResultChars)
+		// Nothing is lost, but a tool that lands here often should page.
+		logf("tool %s: result longer than %d characters, shown in parts", name, maxToolResultChars)
 	} else if name == readSceneTool && !res.IsError {
 		out.Read = sceneReadOf(args, res)
 	}
@@ -378,16 +383,6 @@ func textOf(res *mcp.CallToolResult) string {
 		}
 	}
 	return b.String()
-}
-
-func capText(s string) (string, bool) {
-	r := []rune(s)
-	if len(r) <= maxToolResultChars {
-		return s, false
-	}
-	return string(r[:maxToolResultChars]) +
-		"\n\n[truncated: the result was longer than this tool's limit. " +
-		"Narrow the request if you need the rest.]", true
 }
 
 // clearOldToolResults keeps a turn's tool output within toolResultBudget,

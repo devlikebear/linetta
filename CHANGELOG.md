@@ -13,6 +13,9 @@
 - Fixed: a long scene read only in part could be recorded as settled, or as
   reviewed with nothing found. It now waits for another try, or shows as read
   only in part.
+- Fixed: when a lookup returned more than the agent can take in at once, the end
+  was dropped. The agent can now read on to the end of any lookup, and through
+  every fact card instead of the latest 50.
 
 ## v1.38.0 - 2026-12-27
 
