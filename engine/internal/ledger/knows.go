@@ -33,15 +33,21 @@ func (r *Repo) KnowsAt(ctx context.Context, projectID, nodeID string, subjects [
 	if !onStory {
 		cur = len(t.leaves)
 	}
-	return r.knowsAt(ctx, t, cur, projectID, subjects)
+	open, err := r.List(ctx, Filter{ProjectID: projectID, Status: StatusOpen})
+	if err != nil {
+		return Knowledge{}, err
+	}
+	return r.knowsAt(ctx, newChronology(t, open).through(cur), projectID, subjects)
 }
 
-// knowsAt is KnowsAt on an outline already read.
-func (r *Repo) knowsAt(ctx context.Context, t tree, cur int, projectID string, subjects []string) (Knowledge, error) {
+// knowsAt is KnowsAt on an outline already read. What the reader knows follows
+// the order the story is read in, what a person knows the order it happens in.
+func (r *Repo) knowsAt(ctx context.Context, v view, projectID string, subjects []string) (Knowledge, error) {
 	entries, err := r.List(ctx, Filter{ProjectID: projectID, Kinds: []string{KindQuestion, KindKnowledge}})
 	if err != nil {
 		return Knowledge{}, err
 	}
+	t, cur := v.t, v.cur
 	wanted := map[string]bool{}
 	for _, s := range subjects {
 		wanted[r.canonical(ctx, Entry{ProjectID: projectID, Kind: KindKnowledge, Subject: s})] = true
@@ -59,7 +65,7 @@ func (r *Repo) knowsAt(ctx context.Context, t tree, cur int, projectID string, s
 				out.Secrets = append(out.Secrets, e)
 			}
 		case e.Attribute == AttributeKnows && e.About != "" && e.Status == StatusOpen:
-			if t.after(e.PlantedNodeID, cur) || (len(wanted) > 0 && !wanted[e.Subject]) {
+			if !v.reached(e) || (len(wanted) > 0 && !wanted[e.Subject]) {
 				continue
 			}
 			byQuestion := out.People[e.Subject]
@@ -67,7 +73,7 @@ func (r *Repo) knowsAt(ctx context.Context, t tree, cur int, projectID string, s
 				byQuestion = map[string]Entry{}
 				out.People[e.Subject] = byQuestion
 			}
-			if prior, ok := byQuestion[e.About]; !ok || t.storyOrder(e, prior) >= 0 {
+			if prior, ok := byQuestion[e.About]; !ok || v.later(e, prior) >= 0 {
 				byQuestion[e.About] = e
 			}
 		}

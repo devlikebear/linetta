@@ -2127,6 +2127,13 @@ export interface StoryTime {
   clocks: Record<string, number>;
   events: TimeRow[];
   ages: TimeRow[];
+  /** Scene ids in the order they happen, which a flashback makes differ from
+   *  the order they are read in. */
+  order: string[];
+  /** Flashbacks nothing dates, so they are not in order. */
+  undated: string[];
+  /** Scene id → the time of day and main event its story date entry gives. */
+  moments: Record<string, string>;
 }
 export interface PartArc {
   node_id: string;

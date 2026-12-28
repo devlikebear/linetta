@@ -20,6 +20,20 @@
   which ledger facts move to the new name.
 - Changed: Settings says everything Check & propose switches off, and why
   settlement, independent review and suggestions do not run without it.
+- Added: scenes now have a place in story time as well as in reading order. A
+  flashback with a story date goes where it happens, and the Story time table
+  can show scenes in either order.
+- Changed: the agent writes a scene from how things stood just before it in story
+  time: each person in it, where and when that was last recorded, what it was
+  before, and their age worked out from the date. What the scene itself changes
+  is listed apart.
+- Changed: settlement also records each scene's day, time of day and main event,
+  and why a character's state of mind turned.
+- Changed: long element summaries are shortened to fit the agent's brief instead
+  of dropping the element.
+- Fixed: writing a flashback handed the agent present injuries and whereabouts.
+  Rewriting a settled scene handed it how the scene ends.
+- Fixed: a fact lost its earlier value in past scenes once a later one replaced it.
 - Fixed: rebuilding the appearance index turned AI summaries into ones marked as
   written by hand, which stopped them from updating.
 - Added: add a character, place, item or concept straight from the list. A name

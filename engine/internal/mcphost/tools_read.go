@@ -201,10 +201,11 @@ type readSceneOutput struct {
 	Status         string `json:"status"`
 	WordCount      int    `json:"word_count"`
 	ContentVersion int    `json:"content_version"`
+	Flashback      bool   `json:"flashback,omitempty"`
 	// Named text, matching linetta_write_scene's input and set_scene_text's
 	// field (#73): the natural read→edit→write round trip should never fail
 	// on a renamed key.
-	Text string `json:"text" jsonschema:"the scene's prose, or one page of it"`
+	Text string `json:"text" jsonschema:"the prose, or one page of it"`
 	// Set only on a page, so a whole read is what it was before pages existed.
 	// They count paragraphs in a numbered read and lines in any other.
 	Cursor         string `json:"cursor,omitempty"`
@@ -877,6 +878,7 @@ func (d ToolDeps) readScene(ctx context.Context, _ *mcp.CallToolRequest, in read
 		text = numberedParagraphs(n.ContentDoc)
 	}
 	out := readSceneOutput{
+		Flashback:      n.Flashback,
 		NodeID:         n.ID,
 		ProjectID:      n.ProjectID,
 		Label:          n.Label,

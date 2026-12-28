@@ -17,6 +17,8 @@ type Repo struct {
 	s        *store.Store
 	nodes    *node.Repo
 	subjects SubjectResolver
+	// settlements says which scenes the ledger has not caught up with.
+	settlements *Settlements
 }
 
 func NewRepo(s *store.Store, nodes *node.Repo) *Repo { return &Repo{s: s, nodes: nodes} }
@@ -34,6 +36,12 @@ type SubjectResolver interface {
 // that an alias and a name are one subject when facts are compared.
 func (r *Repo) WithSubjects(s SubjectResolver) *Repo {
 	r.subjects = s
+	return r
+}
+
+// WithSettlements lets a brief say which scenes the ledger may be behind on.
+func (r *Repo) WithSettlements(s *Settlements) *Repo {
+	r.settlements = s
 	return r
 }
 

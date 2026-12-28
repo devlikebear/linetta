@@ -77,7 +77,12 @@ func clockAt(facts []Entry, events map[string]Entry, skip string) (float64, bool
 	var date, elapsed *Entry
 	for i := range facts {
 		f := facts[i]
-		if f.ValueNum == nil || f.Strength == StrengthSoft || f.Status != StatusOpen || f.SupersededBy != "" {
+		if f.ValueNum == nil || f.Strength == StrengthSoft || f.Status != StatusOpen {
+			continue
+		}
+		// A date a later scene's replaced is still this scene's. One replaced in
+		// the scene itself was corrected.
+		if next, ok := events[f.SupersededBy]; f.SupersededBy != "" && (!ok || next.PlantedNodeID == "" || next.PlantedNodeID == f.PlantedNodeID) {
 			continue
 		}
 		switch {
@@ -259,6 +264,13 @@ type StoryTime struct {
 	Clocks map[string]float64 `json:"clocks"`
 	Events []TimeRow          `json:"events"`
 	Ages   []TimeRow          `json:"ages"`
+	// Order is the scenes in the order they happen, and Undated the flashbacks
+	// left out of it because nothing says when they do.
+	Order   []string `json:"order"`
+	Undated []string `json:"undated"`
+	// Moments maps a scene to what its story date entry says of it: the time of
+	// day and what happens.
+	Moments map[string]string `json:"moments"`
 }
 
 // TimeRow is one event, or one person's age. Event is nil for an age.
@@ -282,8 +294,19 @@ func (r *Repo) StoryTime(ctx context.Context, projectID string) (StoryTime, erro
 	if err != nil {
 		return StoryTime{}, err
 	}
-	out := StoryTime{Clocks: map[string]float64{}, Events: []TimeRow{}, Ages: []TimeRow{}}
+	out := StoryTime{Clocks: map[string]float64{}, Events: []TimeRow{}, Ages: []TimeRow{},
+		Order: []string{}, Undated: []string{}, Moments: map[string]string{}}
+	ch := newChronology(v.t, v.entries)
+	for _, i := range ch.order {
+		out.Order = append(out.Order, v.t.leaves[i].ID)
+	}
 	for i, leaf := range v.t.leaves {
+		if ch.pos[i] == nowhere {
+			out.Undated = append(out.Undated, leaf.ID)
+		}
+		if m := ch.moment(i, v.entries); m != "" {
+			out.Moments[leaf.ID] = m
+		}
 		if c, ok := clockAt(v.scenes[i], v.events, ""); ok {
 			out.Clocks[leaf.ID] = c
 		}
@@ -346,51 +369,98 @@ func number(v float64) string {
 	return s
 }
 
-// timeLines renders the story time a scene is written at: the last story date
-// known up to it, and for each event, the last elapsed time recorded before
-// it. Events the scene talks about come first, then those measured most
-// recently. Nothing planted after the scene is read. In a flashback the lines
-// are the story's present, which the flashback steps back from.
-func (t tree) timeLines(entries []Entry, nodeID string, cur int) ([]string, int) {
-	var visible []Entry
-	for _, e := range entries {
-		if e.Status == StatusOpen && e.SupersededBy == "" && !t.after(e.PlantedNodeID, cur) {
-			visible = append(visible, e)
+// moment is what a scene's own story date entry says: the time of day and what
+// happens. One that is not settled says so.
+func (c chronology) moment(i int, entries []Entry) string {
+	var found *Entry
+	for k := range entries {
+		e := &entries[k]
+		if e.Attribute == AttributeDate && e.Status == StatusOpen && c.t.plantedAt(*e) == i && !c.corrected(*e) &&
+			(found == nil || e.CreatedAt >= found.CreatedAt) {
+			found = e
 		}
 	}
-	events := map[string]Entry{}
-	for _, e := range visible {
-		events[e.ID] = e
+	if found == nil {
+		return ""
 	}
-	scenes := t.byScene(visible)
-	present := func(at int) bool { return at == cur || !t.flashbackAt(at) }
+	if found.Strength == StrengthSoft {
+		return found.Body + " (미확정)"
+	}
+	return found.Body
+}
+
+const (
+	briefMomentRunes = 80
+	// briefBeforeRunes is how much of the scene before in story time is told
+	// when it is not the one before in reading order, which the brief tells of
+	// elsewhere.
+	briefBeforeRunes = 160
+)
+
+// timeLines renders the story time a scene is written at: its own date or the
+// last one known, the scene just before it in story time when that is not the
+// one read just before it, and for each event, the last elapsed time recorded
+// by then. Events the scene talks about come first, then those measured most
+// recently. A flashback stands in its own time, not in the story's present.
+func (v view) timeLines(entries []Entry, nodeID string) ([]string, int) {
+	t, cur := v.t, v.cur
+	events := v.byID
+	scenes := t.byScene(entries)
+	dayOf := func(i int) (float64, bool) { return clockAt(scenes[i], events, "") }
+	told := func(i int, day float64, known bool) string {
+		var parts []string
+		if known {
+			parts = append(parts, number(day)+"일")
+		}
+		if m := clip(v.moment(i, entries), briefMomentRunes); m != "" && (len(parts) == 0 || strings.ReplaceAll(m, ",", "") != strings.ReplaceAll(parts[0], ",", "")) {
+			parts = append(parts, m)
+		}
+		return strings.Join(parts, ", ")
+	}
 
 	var lines []string
 	clock, clockKnown := 0.0, false
-	for i := min(cur, len(t.leaves)-1); i >= 0; i-- {
-		if !present(i) {
-			continue
-		}
-		if c, ok := clockAt(scenes[i], events, ""); ok {
-			if i == cur {
-				clock, clockKnown = c, true
-				lines = append(lines, fmt.Sprintf("이 회차의 작중 날짜: %s일", number(c)))
-			} else {
-				lines = append(lines, fmt.Sprintf("마지막으로 아는 작중 날짜: %s일 (%s)", number(c), t.leaves[i].Label))
+	own := ""
+	if cur < len(t.leaves) {
+		clock, clockKnown = dayOf(cur)
+		own = told(cur, clock, clockKnown)
+	}
+	if own != "" {
+		lines = append(lines, "이 회차의 작중 날짜: "+own)
+	}
+	if !clockKnown && !v.lost() {
+		for p := min(v.at(cur), len(v.order)) - 1; p >= 0; p-- {
+			if c, ok := dayOf(v.order[p]); ok {
+				lines = append(lines, fmt.Sprintf("마지막으로 아는 작중 날짜: %s (%s)", told(v.order[p], c, true), t.where(v.order[p])))
+				break
 			}
-			break
 		}
+	}
+	if prev := v.previous(); prev >= 0 && cur < len(t.leaves) && prev != cur-1 {
+		c, ok := dayOf(prev)
+		line := "작중 순서로 바로 앞: " + t.where(prev)
+		if at := told(prev, c, ok); at != "" {
+			line += " (" + at + ")"
+		}
+		if s := strings.TrimSpace(t.leaves[prev].Summary); s != "" {
+			line += " — " + clip(strings.Join(strings.Fields(s), " "), briefBeforeRunes)
+		}
+		if prev > cur {
+			line += " (독자는 아직 모름)"
+		}
+		lines = append(lines, line)
 	}
 
 	latest := map[string]Entry{}
-	for _, e := range visible {
-		if e.Attribute != AttributeElapsed || !measured(e) || !present(t.plantedAt(e)) || t.plantedAt(e) < 0 {
+	for _, e := range entries {
+		if e.Attribute != AttributeElapsed || !measured(e) || t.plantedAt(e) < 0 || !(t.plantedAt(e) == cur || v.reached(e)) || v.untold(e) {
 			continue
 		}
-		if _, ok := event(events, e.About); !ok {
+		ev, ok := event(events, e.About)
+		if !ok || t.after(ev.PlantedNodeID, cur) || (clockKnown && ev.ValueNum != nil && *ev.ValueNum > clock) {
 			continue
 		}
-		if prior, ok := latest[e.About]; !ok || t.storyOrder(e, prior) >= 0 {
+		if prior, ok := latest[e.About]; !ok || v.later(e, prior) >= 0 {
 			latest[e.About] = e
 		}
 	}
@@ -426,7 +496,7 @@ func (t tree) timeLines(entries []Entry, nodeID string, cur int) ([]string, int)
 		rows = append(rows, row{b.String(), subjectHits(name, text), fact})
 	}
 	slices.SortFunc(rows, func(a, b row) int {
-		return cmp.Or(b.hits-a.hits, t.storyOrder(b.fact, a.fact), cmp.Compare(a.line, b.line))
+		return cmp.Or(b.hits-a.hits, v.later(b.fact, a.fact), cmp.Compare(a.line, b.line))
 	})
 	room, omitted := briefTimeRunes, 0
 	for _, l := range lines {

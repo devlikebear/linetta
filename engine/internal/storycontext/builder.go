@@ -545,20 +545,22 @@ func (b *ContextBuilder) loadEntityBriefs(ctx context.Context, cur node.Node, en
 	}
 
 	// Cards first, in the order they came: the scene's own cast, then the core.
-	// A card that does not fit is left to elements_not_in_brief, which says it
-	// exists, and a shorter one after it may still fit.
+	cards := make([]EntityBrief, len(ents))
+	for i, e := range ents {
+		cards[i] = EntityBrief{Name: e.Name, Kind: e.Kind, Role: e.Role, Summary: e.Summary, Attributes: e.Attributes}
+	}
+	shortenCards(cards, entityBriefMaxRunes)
 	briefs := make([]EntityBrief, 0, len(ents))
 	kept := make([]entity.Entity, 0, len(ents))
 	room := entityBriefMaxRunes
-	for _, e := range ents {
-		brief := EntityBrief{Name: e.Name, Kind: e.Kind, Role: e.Role, Summary: e.Summary, Attributes: e.Attributes}
+	for i, brief := range cards {
 		cost := entityCardRunes(brief)
 		if cost > room {
 			continue
 		}
 		room -= cost
 		briefs = append(briefs, brief)
-		kept = append(kept, e)
+		kept = append(kept, ents[i])
 	}
 
 	budget := min(entityRecentMaxRunes, room)
@@ -603,10 +605,37 @@ func (b *ContextBuilder) loadEntityBriefs(ctx context.Context, cur node.Node, en
 // entityRecentLineFrame is what a Recent line adds around its text when rendered.
 const entityRecentLineFrame = 5
 
+// entitySummaryCuts are the lengths long summaries are shortened to, in turn,
+// until the cards fit.
+var entitySummaryCuts = [...]int{300, 120}
+
+// shortenCards cuts long summaries until the cards fit room, from the back, so
+// the scene's own people are the last to lose anything. Cards that do not fit
+// even so are left to elements_not_in_brief, which says they exist.
+func shortenCards(cards []EntityBrief, room int) {
+	total := 0
+	for _, c := range cards {
+		total += entityCardRunes(c)
+	}
+	for _, limit := range entitySummaryCuts {
+		for i := len(cards) - 1; i >= 0 && total > room; i-- {
+			if utf8.RuneCountInString(cards[i].Summary) <= limit {
+				continue
+			}
+			total -= entityCardRunes(cards[i])
+			cards[i].Summary, cards[i].Shortened = trimRunes(cards[i].Summary, limit), true
+			total += entityCardRunes(cards[i])
+		}
+	}
+}
+
 // entityCardRunes is what one card costs in the rendered brief, Recent aside.
 func entityCardRunes(e EntityBrief) int {
 	n := utf8.RuneCountInString(e.Name) + utf8.RuneCountInString(e.Kind) + utf8.RuneCountInString(e.Role) +
 		utf8.RuneCountInString(e.Summary) + 12
+	if e.Shortened {
+		n += 20
+	}
 	for k, v := range e.Attributes {
 		n += utf8.RuneCountInString(k) + utf8.RuneCountInString(v) + 3
 	}

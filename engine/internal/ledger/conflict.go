@@ -64,6 +64,7 @@ func (r *Repo) Conflicts(ctx context.Context, e Entry) ([]Conflict, *Previous, e
 		return nil, nil, err
 	}
 
+	stands := standing(newChronology(t, entries), cur, e.Attribute)
 	var conflicts []Conflict
 	var prior *Entry
 	for i := range entries {
@@ -75,7 +76,7 @@ func (r *Repo) Conflicts(ctx context.Context, e Entry) ([]Conflict, *Previous, e
 			(prior == nil || t.plantedAt(other) >= t.plantedAt(*prior)) {
 			prior = &entries[i]
 		}
-		if disagrees(other, e) && t.holdsAt(other, cur) {
+		if disagrees(other, e) && stands(other) {
 			conflicts = append(conflicts, Conflict{EntryID: other.ID, Body: other.Body,
 				Reason: fmt.Sprintf("%s의 %s가 다르게 기록되어 있습니다", e.Subject, e.Attribute)})
 		}
@@ -89,6 +90,35 @@ func (r *Repo) Conflicts(ctx context.Context, e Entry) ([]Conflict, *Previous, e
 		}
 	}
 	return conflicts, previous, nil
+}
+
+// moving are the attributes that are expected to differ between a flashback and
+// the story's present. Where a person comes from, or whether they live, is not
+// one: a flashback that says otherwise disagrees with the story.
+var moving = map[string]bool{
+	"위치": true, "소지금": true, "경지": true, "부상": true, "심리": true, "소속": true, "호칭": true,
+}
+
+// standing returns which facts a new one at scene cur has to agree with. In the
+// story's present those are the present's. In a flashback they are its own, and
+// of the present's, those that do not move with time.
+func standing(c chronology, cur int, attribute string) func(Entry) bool {
+	here := c.through(cur)
+	if !c.t.flashbackAt(cur) {
+		return func(o Entry) bool { return c.t.ordered(o, cur) && here.holds(o) }
+	}
+	now := cur
+	for now >= 0 && c.t.flashbackAt(now) {
+		now--
+	}
+	present := c.through(now)
+	return func(o Entry) bool {
+		at := c.t.plantedAt(o)
+		if at == cur {
+			return here.holds(o)
+		}
+		return !moving[attribute] && !c.t.flashbackAt(at) && present.holds(o)
+	}
 }
 
 // knowsConflicts compares a knows fact about a question with the last one

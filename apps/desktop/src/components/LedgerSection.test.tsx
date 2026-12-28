@@ -299,6 +299,7 @@ describe("LedgerSection", () => {
         scenes: [{ node_id: "n1", label: "1화" }, { node_id: "n2", label: "2화" }, { node_id: "n3", label: "3화" },
           { node_id: "n5", label: "5화", flashback: true }, { node_id: "n7", label: "7화" }],
         clocks: { n3: 100 },
+        order: ["n5", "n1", "n2", "n3", "n7"], undated: [], moments: { n3: "밤, 청운관 습격" },
         events: [{
           event, subject: "등대지기 실종",
           facts: [
@@ -342,6 +343,11 @@ describe("LedgerSection", () => {
       const ageCells = [...rows[3].querySelectorAll("td")];
       expect(ageCells.map((c) => c.getAttribute("data-time"))).toEqual(["ok", "conflict", "none", "none"]);
       expect(ageCells[1].textContent).toContain("이미 17살");
+      expect(rows[0].textContent).toContain("밤, 청운관 습격");
+
+      // In story time the flashback comes first, and its column moves with it.
+      fireEvent.change(screen.getByLabelText("Scene order"), { target: { value: "story" } });
+      expect([...times.querySelectorAll("thead th")].map((th) => th.textContent)).toEqual(["Event", "5화flashback", "1화", "3화", "7화"]);
     });
   });
 });
