@@ -394,7 +394,7 @@ func TestChangeRelationshipFromTheCurrentScene(t *testing.T) {
 	allNodes, _ := nodes.ListByProject(ctx, projectID)
 	labels := func(at string) []string {
 		var out []string
-		for _, r := range relationship.AsOf(all, allNodes, at) {
+		for _, r := range relationship.AsOf(all, allNodes, nil, at) {
 			out = append(out, r.Label)
 		}
 		slices.Sort(out)
@@ -444,5 +444,44 @@ func TestCreateRelationshipFromAScene(t *testing.T) {
 	got, _ := svc.relationships.ListByProject(ctx, projectID)
 	if len(got) != 1 || got[0].SinceNodeID == nil || *got[0].SinceNodeID != first || got[0].SinceQuote != "좋아해." {
 		t.Fatalf("relationship = %+v", got)
+	}
+}
+
+func TestARelationshipFindsItsPeopleByAlias(t *testing.T) {
+	ctx := context.Background()
+	svc, _, _, projectID, _ := newTestService(t)
+	a, b, _ := worldPair(t, svc, projectID)
+	if err := svc.entities.Update(ctx, 2, entity.UpdateInput{ID: a.ID, Aliases: &[]string{"은빛 늑대"}}); err != nil {
+		t.Fatal(err)
+	}
+	if res := applyWorld(t, svc, projectID, Op{Type: "create_relationship", From: "은빛 늑대", To: "마충", Label: "원수"}); res.IsError() {
+		t.Fatalf("by alias: %+v", res.Failures)
+	}
+	// Aliases are kept apart as written, so two may differ in case alone.
+	if _, err := svc.entities.Create(ctx, 3, entity.NewInput{ProjectID: projectID, Kind: "character", Name: "도윤"}); err != nil {
+		t.Fatal(err)
+	}
+	for id, alias := range map[string]string{a.ID: "Wolf", b.ID: "wolf"} {
+		if err := svc.entities.Update(ctx, 4, entity.UpdateInput{ID: id, Aliases: &[]string{alias}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res := applyWorld(t, svc, projectID, Op{Type: "create_relationship", From: "WOLF", To: "도윤", Label: "원수"})
+	if !res.IsError() || !strings.Contains(res.Failures[0].Error, "서린") || !strings.Contains(res.Failures[0].Error, "마충") {
+		t.Fatalf("a shared alias: %+v; want both people named", res)
+	}
+}
+
+func TestANewElementLikeAnOldOneIsCreatedAndReported(t *testing.T) {
+	svc, _, _, projectID, _ := newTestService(t)
+	res := applyWorld(t, svc, projectID,
+		Op{Type: "create_entity", Kind: "character", Name: "강민준"},
+		Op{Type: "create_entity", Kind: "character", Name: "민준"},
+		Op{Type: "create_entity", Kind: "place", Name: "청운관"})
+	if res.IsError() || res.Applied != 3 {
+		t.Fatalf("result = %+v", res)
+	}
+	if len(res.Similar) != 1 || res.Similar[0].Created != "민준" || res.Similar[0].Name != "강민준" || res.Similar[0].EntityID == "" {
+		t.Fatalf("similar = %+v", res.Similar)
 	}
 }

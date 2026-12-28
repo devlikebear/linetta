@@ -69,7 +69,7 @@ func TestExportImportRoundTripKeepsRelationshipSpans(t *testing.T) {
 	}
 	labels := func(at string) []string {
 		var out []string
-		for _, r := range relationship.AsOf(rels, nodes, at) {
+		for _, r := range relationship.AsOf(rels, nodes, nil, at) {
 			out = append(out, r.Label)
 		}
 		return out

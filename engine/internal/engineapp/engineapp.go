@@ -692,6 +692,7 @@ func (a *App) register(ctx context.Context, home string, st *store.Store, secret
 	s.Handle("relationships.change", handlers.ChangeRelationship(relationships, nodes))
 	s.Handle("relationships.graph", handlers.RelationshipGraph(handlers.RelationshipGraphDeps{
 		Projects: projects, Nodes: nodes, Entities: entities, Relationships: relationships, Mentions: mentions,
+		Ledger: ledgerRepo,
 	}))
 	s.Handle("relationships.list", handlers.ListRelationships(relationships, nodes))
 	s.Handle("relationships.list_by_entity", handlers.ListRelationshipsByEntity(relationships, nodes))

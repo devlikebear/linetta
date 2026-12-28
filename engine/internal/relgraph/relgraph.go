@@ -89,6 +89,9 @@ type Input struct {
 	Entities      []entity.Entity
 	Relationships []relationship.Relationship
 	Appearances   []mention.Appearance
+	// Order is the scenes in the order they happen, as relationship.AsOf
+	// takes it.
+	Order []string
 	// AsOf is the episode to show; 0 means the episode CurrentNodeID is in,
 	// or the latest written one.
 	AsOf          int
@@ -105,11 +108,19 @@ func Build(in Input) Graph {
 	g := Graph{Episodes: []Episode{}, Nodes: []Node{}, Edges: []Edge{}, CoAppearances: []CoAppearance{}}
 	of := map[string]int{} // scene → episode
 	lastLeaf := map[int]string{}
+	flashback := map[string]bool{}
+	for _, n := range in.Nodes {
+		flashback[n.ID] = n.Flashback
+	}
 	for _, ep := range eps {
 		g.Episodes = append(g.Episodes, Episode{Ordinal: ep.Ordinal, NodeID: ep.NodeID, Label: ep.Label, Title: ep.Title})
 		for _, leaf := range ep.LeafIDs {
 			of[leaf] = ep.Ordinal
-			lastLeaf[ep.Ordinal] = leaf
+			// An episode that ends on a flashback still ends where the
+			// story stands.
+			if last, ok := lastLeaf[ep.Ordinal]; !ok || !flashback[leaf] || flashback[last] {
+				lastLeaf[ep.Ordinal] = leaf
+			}
 			if words[leaf] > 0 {
 				g.Latest = max(g.Latest, ep.Ordinal)
 			}
@@ -148,17 +159,17 @@ func Build(in Input) Graph {
 	for ep := g.AsOf; ep > 0 && at == ""; ep-- {
 		at = lastLeaf[ep]
 	}
-	g.Edges = edges(in.Relationships, in.Nodes, at, of, g.AsOf)
+	g.Edges = edges(in.Relationships, in.Nodes, in.Order, at, of, g.AsOf)
 	g.CoAppearances = coAppearances(byScene)
 	return g
 }
 
-func edges(rels []relationship.Relationship, nodes []node.Node, at string, of map[string]int, asOf int) []Edge {
+func edges(rels []relationship.Relationship, nodes []node.Node, order []string, at string, of map[string]int, asOf int) []Edge {
 	byID := make(map[string]relationship.Relationship, len(rels))
 	for _, r := range rels {
 		byID[r.ID] = r
 	}
-	held := relationship.AsOf(rels, nodes, at)
+	held := relationship.AsOf(rels, nodes, order, at)
 	// A pair's partner, as it stands at the same scene.
 	partner := map[string]relationship.Relationship{}
 	for _, r := range held {

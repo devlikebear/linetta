@@ -9,50 +9,86 @@ import (
 
 // AsOf narrows rels to what holds at the scene nodeID, by the ledger's rule
 // for facts: a row starts at its since scene (or the start) and stops at its
-// until scene, where its successor takes over. A row started in a flashback
-// holds in that scene alone, and a change made in one does not end the row
-// it changes anywhere else: it was so then, not now. nodeID "" or a scene not
-// in the story reads the end of the story. all is the work's nodes as
+// until scene, where its successor takes over. nodeID "" or a scene not in the
+// story reads the end of the story. all is the work's nodes as
 // node.Repo.ListByProject returns them.
-func AsOf(rels []Relationship, all []node.Node, nodeID string) []Relationship {
+//
+// Scenes count in the order they happen, not the order they are read, so a
+// flashback has the relationships of its own time. order is that order, as
+// ledger.Repo.StoryOrder gives it. A flashback it leaves out, as nil leaves out
+// every one, has no known time: it has what held from the start, and its own
+// changes. Either way what a flashback starts or changes was so then, not now:
+// it holds there and in the scenes of the same trip back, and nowhere else.
+func AsOf(rels []Relationship, all []node.Node, order []string, nodeID string) []Relationship {
 	leaves := node.ReadingOrder(all)
-	index := make(map[string]int, len(leaves))
-	for i, n := range leaves {
-		index[n.ID] = i
+	flashback := make(map[string]bool, len(leaves))
+	for _, n := range leaves {
+		flashback[n.ID] = n.Flashback
 	}
-	flashback := func(i int) bool { return i >= 0 && i < len(leaves) && leaves[i].Flashback }
-	at := func(id *string) (int, bool) {
-		if id == nil {
-			return -1, false
-		}
-		i, ok := index[*id]
-		return i, ok
-	}
-	cur, ok := index[nodeID]
-	if !ok {
-		cur = len(leaves)
-	}
-	holds := func(r Relationship) bool {
-		if s, ok := at(r.SinceNodeID); ok && (s > cur || (s != cur && flashback(s))) {
-			return false
-		}
-		if u, ok := at(r.UntilNodeID); ok && u <= cur && (u == cur || !flashback(u)) {
-			return false
-		}
-		return true
-	}
-	var held []Relationship
-	replaced := map[string]bool{}
-	for _, r := range rels {
-		if holds(r) {
-			held = append(held, r)
-			if r.SupersedesID != nil {
-				replaced[*r.SupersedesID] = true
+	if order == nil {
+		for _, n := range leaves {
+			if !n.Flashback {
+				order = append(order, n.ID)
 			}
 		}
 	}
-	// A deleted scene leaves both ends of a change NULL, so both rows hold;
-	// the successor is the one that does.
+	pos := make(map[string]int, len(order))
+	// trip counts the scenes of the story proper up to each place, so two
+	// flashbacks with the same count are one trip back.
+	trip := make([]int, len(order))
+	for i, id := range order {
+		pos[id] = i
+		if i > 0 {
+			trip[i] = trip[i-1]
+		}
+		if !flashback[id] {
+			trip[i]++
+		}
+	}
+	_, onStory := flashback[nodeID]
+	cur, placed := pos[nodeID]
+	if !onStory {
+		cur, placed = len(order), true
+	}
+	// reached reports whether what happens in scene id has happened by nodeID.
+	reached := func(id string) bool {
+		if id == nodeID {
+			return true
+		}
+		i, ok := pos[id]
+		if !ok || !placed || i > cur {
+			return false
+		}
+		return !flashback[id] || (cur < len(order) && trip[i] == trip[cur])
+	}
+	inStory := func(id *string) bool {
+		if id == nil {
+			return false
+		}
+		_, ok := flashback[*id]
+		return ok
+	}
+	byID := make(map[string]Relationship, len(rels))
+	var held []Relationship
+	for _, r := range rels {
+		byID[r.ID] = r
+		if inStory(r.SinceNodeID) && !reached(*r.SinceNodeID) {
+			continue
+		}
+		if inStory(r.UntilNodeID) && reached(*r.UntilNodeID) {
+			continue
+		}
+		held = append(held, r)
+	}
+	// A deleted scene leaves both ends of a change NULL, and a change made in
+	// a flashback ends nothing outside it, so a row and one that came after it
+	// may both hold; the later one is the one that does.
+	replaced := map[string]bool{}
+	for _, r := range held {
+		for up := r.SupersedesID; up != nil && !replaced[*up]; up = byID[*up].SupersedesID {
+			replaced[*up] = true
+		}
+	}
 	out := held[:0]
 	for _, r := range held {
 		if !replaced[r.ID] {

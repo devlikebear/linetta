@@ -51,7 +51,7 @@ func (p publishSheets) ProjectSheets(ctx context.Context, projectID string) ([]p
 	if err != nil {
 		return nil, nil, err
 	}
-	rels = relationship.AsOf(rels, all, "")
+	rels = relationship.AsOf(rels, all, nil, "")
 	relations := make([]publish.LocalRelation, 0, len(rels))
 	for _, r := range rels {
 		relations = append(relations, publish.LocalRelation{From: r.FromID, To: r.ToID, Label: r.Label})

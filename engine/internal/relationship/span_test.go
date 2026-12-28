@@ -3,6 +3,8 @@ package relationship
 import (
 	"context"
 	"errors"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/devlikebear/linetta/engine/internal/node"
@@ -34,7 +36,7 @@ func (f fixture) nodes(t *testing.T) []node.Node {
 
 func labelsAt(rels []Relationship, all []node.Node, at string) []string {
 	var out []string
-	for _, r := range AsOf(rels, all, at) {
+	for _, r := range AsOf(rels, all, nil, at) {
 		out = append(out, r.Label)
 	}
 	return out
@@ -155,5 +157,71 @@ func TestSetSpanWritesAndClears(t *testing.T) {
 	}
 	if err := f.r.SetSpan(ctx, SpanInput{ID: "missing"}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("missing row: %v", err)
+	}
+}
+
+func TestAsOfFollowsStoryTime(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	sc := f.scenes(t, 5)
+	nr := node.NewRepo(f.s)
+	// Read third and fourth, happening before everything.
+	for _, i := range []int{2, 3} {
+		if err := nr.SetFlashback(ctx, sc[i], true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first, _ := f.r.CreateOne(ctx, NewInput{ProjectID: f.pID, FromID: f.a, ToID: f.b, Label: "동료"})
+	if _, err := f.r.Change(ctx, ChangeInput{ID: first.ID, AtNodeID: sc[1], Label: "적"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.r.CreateOne(ctx, NewInput{ProjectID: f.pID, FromID: f.b, ToID: f.a, Label: "제자", SinceNodeID: sc[2]}); err != nil {
+		t.Fatal(err)
+	}
+	rels, _ := f.r.ListByProject(ctx, f.pID)
+	all := f.nodes(t)
+	check := func(name string, order []string, want map[string]string) {
+		t.Helper()
+		for at, labels := range want {
+			got := []string{}
+			for _, r := range AsOf(rels, all, order, at) {
+				got = append(got, r.Label)
+			}
+			slices.Sort(got)
+			if strings.Join(got, ",") != labels {
+				t.Errorf("%s: at scene %d = %v, want %s", name, slices.Index(sc, at), got, labels)
+			}
+		}
+	}
+	check("dated", []string{sc[2], sc[3], sc[0], sc[1], sc[4]},
+		map[string]string{sc[0]: "동료", sc[1]: "적", sc[2]: "동료,제자", sc[3]: "동료,제자", sc[4]: "적", "": "적"})
+	check("undated", nil,
+		map[string]string{sc[1]: "적", sc[2]: "동료,제자", sc[3]: "동료", sc[4]: "적", "": "적"})
+	// Back between the first scene and the second is another time again.
+	check("apart", []string{sc[2], sc[0], sc[3], sc[1], sc[4]},
+		map[string]string{sc[2]: "동료,제자", sc[3]: "동료", sc[4]: "적"})
+}
+
+func TestChangeAfterAFlashbackChangeReplacesBoth(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	sc := f.scenes(t, 3)
+	if err := node.NewRepo(f.s).SetFlashback(ctx, sc[0], true); err != nil {
+		t.Fatal(err)
+	}
+	rel, _ := f.r.CreateOne(ctx, NewInput{ProjectID: f.pID, FromID: f.a, ToID: f.b, Label: "적"})
+	then, err := f.r.Change(ctx, ChangeInput{ID: rel.ID, AtNodeID: sc[0], Label: "친구"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.r.Change(ctx, ChangeInput{ID: then[0].ID, AtNodeID: sc[2], Label: "연인"}); err != nil {
+		t.Fatal(err)
+	}
+	rels, _ := f.r.ListByProject(ctx, f.pID)
+	all := f.nodes(t)
+	for at, label := range map[string]string{sc[0]: "친구", sc[1]: "적", sc[2]: "연인", "": "연인"} {
+		if got := labelsAt(rels, all, at); len(got) != 1 || got[0] != label {
+			t.Errorf("at %q = %v, want [%s]", at, got, label)
+		}
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/devlikebear/linetta/engine/internal/node"
 	"github.com/devlikebear/linetta/engine/internal/storycontext"
 )
 
@@ -38,6 +39,25 @@ func (r *Repo) AsOf(ctx context.Context, projectID, nodeID string) ([]Entry, err
 		return nil, err
 	}
 	return newChronology(t, entries).through(cur).current(entries), nil
+}
+
+// StoryOrder lists the scenes of a work in the order they happen, flashbacks
+// whose time is unknown left out. all is the work's nodes. It is nil when
+// nothing is marked a flashback: the scenes then happen as they are read.
+func (r *Repo) StoryOrder(ctx context.Context, projectID string, all []node.Node) ([]string, error) {
+	if !slices.ContainsFunc(all, func(n node.Node) bool { return n.Flashback }) {
+		return nil, nil
+	}
+	entries, err := r.List(ctx, Filter{ProjectID: projectID, Status: StatusOpen})
+	if err != nil {
+		return nil, err
+	}
+	t := newTree(all)
+	order := []string{}
+	for _, i := range newChronology(t, entries).order {
+		order = append(order, t.leaves[i].ID)
+	}
+	return order, nil
 }
 
 const (

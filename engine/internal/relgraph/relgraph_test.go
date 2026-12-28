@@ -117,3 +117,11 @@ func TestBuildOnAnUnwrittenEpisodeKeepsTheLastRelationships(t *testing.T) {
 		t.Fatalf("episode 3 = as of %d, edges %+v", g.AsOf, g.Edges)
 	}
 }
+
+func TestAnEpisodeEndingOnAFlashbackShowsThePresent(t *testing.T) {
+	in := input(2)
+	in.Nodes = append(in.Nodes, node.Node{ID: "s2b", ParentID: ptr("ep2"), Kind: node.KindLeaf, Label: "씬 2", Ordinal: 2, WordCount: 100, Flashback: true})
+	if g := Build(in); len(g.Edges) != 1 || g.Edges[0].Label != "적" {
+		t.Fatalf("edges = %+v", g.Edges)
+	}
+}

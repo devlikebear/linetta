@@ -239,6 +239,9 @@ func (b *ContextBuilder) WithReferenceSource(s ReferenceSource) *ContextBuilder 
 // LedgerSource supplies the work's ledger for the brief. Optional.
 type LedgerSource interface {
 	ContextLedger(ctx context.Context, projectID, nodeID string) (LedgerBrief, error)
+	// StoryOrder lists the scenes in the order they happen, as
+	// relationship.AsOf takes it.
+	StoryOrder(ctx context.Context, projectID string, all []node.Node) ([]string, error)
 }
 
 // StyleAnchorSource gives the scene the writer set as the style to match, with
@@ -1158,7 +1161,13 @@ func (b *ContextBuilder) loadRelationships(ctx context.Context, projectID, nodeI
 	if err != nil {
 		return nil, err
 	}
-	rels = relationship.AsOf(rels, all, nodeID)
+	var order []string
+	if b.ledgerSource != nil {
+		if order, err = b.ledgerSource.StoryOrder(ctx, projectID, all); err != nil {
+			return nil, err
+		}
+	}
+	rels = relationship.AsOf(rels, all, order, nodeID)
 	nameByID := make(map[string]string, len(ents))
 	present := make(map[string]bool, len(ents))
 	for _, e := range ents {

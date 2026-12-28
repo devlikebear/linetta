@@ -9,11 +9,16 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/devlikebear/linetta/engine/internal/node"
 	"github.com/devlikebear/linetta/engine/internal/project"
 	"github.com/devlikebear/linetta/engine/internal/storycontext"
 )
 
 const toolResultCap = 24000
+
+func (capacityLedger) StoryOrder(context.Context, string, []node.Node) ([]string, error) {
+	return nil, nil
+}
 
 type capacityLedger struct{}
 

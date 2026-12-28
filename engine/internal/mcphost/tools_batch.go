@@ -27,6 +27,7 @@ type applyStoryOpsOutput struct {
 	Applied      int               `json:"applied"`
 	Created      map[string]string `json:"created,omitempty"`
 	Deleted      any               `json:"deleted,omitempty" jsonschema:"world records removed and what went with them; tell the writer"`
+	Similar      any               `json:"similar,omitempty" jsonschema:"elements a new one may duplicate; tell the writer"`
 	Failures     []opFailure       `json:"failures,omitempty"`
 	RolledBack   bool              `json:"rolled_back,omitempty"`
 	UndoBatchID  string            `json:"undo_batch_id,omitempty"`
@@ -75,7 +76,7 @@ func (d ToolDeps) registerBatchTools(s *mcp.Server) {
 		Name: "linetta_apply_story_ops",
 		Description: "Apply a batch of story and Story World changes. Outline batches are all-or-nothing; " +
 			"they and deletes return undo_batch_id. Other world changes are NOT undoable: revert with " +
-			"follow-up ops. Scene prose is NOT written here; use linetta_write_scene, which checks the version first.",
+			"follow-up ops. Scene prose is NOT written here; use linetta_write_scene.",
 	}, record(d, "linetta_apply_story_ops", d.applyStoryOps))
 
 	mcp.AddTool(s, &mcp.Tool{
@@ -133,6 +134,9 @@ func (d ToolDeps) applyStoryOps(ctx context.Context, _ *mcp.CallToolRequest, in 
 	}
 	if len(result.Deleted) > 0 {
 		out.Deleted = result.Deleted
+	}
+	if len(result.Similar) > 0 {
+		out.Similar = result.Similar
 	}
 	for _, ch := range result.ChangedNodes {
 		out.ChangedNodes = append(out.ChangedNodes, ch.NodeID)

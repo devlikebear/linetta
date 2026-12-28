@@ -62,7 +62,7 @@ type Op struct {
 	// Aliases: create_entity sets them; update_entity only ADDS to the
 	// existing list and never removes an alias (story-assist Phase 3, same
 	// rule context edit Phase 3 follows for its own alias field).
-	Aliases []string `json:"aliases,omitempty" jsonschema:"create_entity: sets aliases; update_entity: adds to existing aliases, never removing one"`
+	Aliases []string `json:"aliases,omitempty" jsonschema:"update_entity: adds, never removing one"`
 	// RemoveAliases and RemoveAttributes are update_entity's only way to take
 	// something off a record, named one by one so an add can never do it.
 	RemoveAliases    []string `json:"remove_aliases,omitempty"`
