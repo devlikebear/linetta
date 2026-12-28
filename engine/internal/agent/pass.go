@@ -50,6 +50,72 @@ type passBudget struct {
 	reads         *readLog // what the pass has read
 	impactNote    string   // a targeted review leaves unrelated observations open
 	wasTurnedAway bool
+	failure       error // what the provider refused the pass with
+
+	// own is the one tool a pass brings itself, answered here instead of by
+	// the tool session: how a pass whose result the app is waiting for hands
+	// it over. Its calls are set aside like reports; one that is taken ends
+	// the pass.
+	own      *passTool
+	ownCalls int
+	ownTaken bool
+}
+
+// passTool is a pass's own tool. run answers a call; ok says it was taken.
+type passTool struct {
+	schema llm.ToolSchema
+	run    func(ctx context.Context, arguments string) (reply string, ok bool)
+}
+
+// ownToolTries is how often a pass may try its own tool: once, and a few more
+// for what the reply says to put right.
+const ownToolTries = 4
+
+// answerOwn answers a call to the pass's own tool; mine is false for any other.
+func (b *passBudget) answerOwn(ctx context.Context, name, arguments string) (reply string, mine, ok bool) {
+	if b.own == nil || name != b.own.schema.Function.Name {
+		return "", false, false
+	}
+	b.mu.Lock()
+	refused := ""
+	switch {
+	case ctx.Err() != nil:
+		refused = "not run: this pass was stopped."
+	case b.ownTaken:
+		refused = "not run: your result was already taken. Stop here."
+	case b.ownCalls >= ownToolTries:
+		b.wasTurnedAway = true
+		refused = "not run: this pass has used all its tries. Stop here."
+	default:
+		b.ownCalls++
+	}
+	b.mu.Unlock()
+	if refused != "" {
+		return refused, true, false
+	}
+	reply, ok = b.own.run(ctx, arguments)
+	if ok {
+		b.mu.Lock()
+		b.ownTaken = true
+		b.mu.Unlock()
+	}
+	return reply, true, ok
+}
+
+// taken says the pass handed its result over.
+func (b *passBudget) taken() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.ownTaken
+}
+
+// tools is what the pass is offered: the allowed ones and its own.
+func (b *passBudget) tools(schemas []llm.ToolSchema, allowed map[string]bool) []llm.ToolSchema {
+	out := onlyTools(schemas, allowed)
+	if b.own != nil {
+		out = append(out, b.own.schema)
+	}
+	return out
 }
 
 func newPassBudget(calls, reports int) *passBudget {
@@ -57,7 +123,12 @@ func newPassBudget(calls, reports int) *passBudget {
 }
 
 // total is the most calls the pass can make.
-func (b *passBudget) total() int { return b.calls + b.reports }
+func (b *passBudget) total() int {
+	if b.own != nil {
+		return b.calls + b.reports + ownToolTries
+	}
+	return b.calls + b.reports
+}
 
 // admit counts a call, or says why it is not run.
 func (b *passBudget) admit(name, arguments string) (refusal string) {
@@ -111,7 +182,7 @@ func (b *passBudget) used() int {
 func (b *passBudget) spent() bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return b.made >= b.calls && b.sent >= b.reports
+	return b.made >= b.calls && b.sent >= b.reports && (b.own == nil || b.ownCalls >= ownToolTries)
 }
 
 // turnedAway says the pass asked for a call it had no budget for.
@@ -157,6 +228,9 @@ func (t *passTurn) call(name string, arguments json.RawMessage) *mcp.CallToolRes
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	args := strings.TrimSpace(string(arguments))
+	if reply, mine, ok := t.budget.answerOwn(t.ctx, name, args); mine {
+		return toolText(!ok, reply)
+	}
 	if refusal := t.budget.admit(name, args); refusal != "" {
 		return toolText(true, refusal)
 	}
@@ -169,7 +243,7 @@ func (t *passTurn) call(name string, arguments json.RawMessage) *mcp.CallToolRes
 // allowed tools and nothing else, so the model cannot name its way past them.
 func (s *Service) cliPass(ctx context.Context, st loopState, name string, msgs []llm.ChatMessage, allowed map[string]bool, budget *passBudget) string {
 	turn := &passTurn{ctx: ctx, st: st, budget: budget}
-	bridge, err := startCLIBridge(turn, onlyTools(st.schemas, allowed))
+	bridge, err := startCLIBridge(turn, budget.tools(st.schemas, allowed))
 	if err != nil {
 		logf("%s after turn %s: %v", name, st.runID, err)
 		return passFailed
@@ -182,6 +256,7 @@ func (s *Service) cliPass(ctx context.Context, st loopState, name string, msgs [
 	})
 	s.recordUsage(ctx, st, usageKind(name), st.passerModel(), spentUsage(resp, err))
 	if err != nil {
+		budget.failure = err
 		// As in boundedPass: the writer is not waiting on this, so it is a log
 		// line, never an agent.error under a turn they have moved on from.
 		logf("%s after turn %s: %v", name, st.runID, err)

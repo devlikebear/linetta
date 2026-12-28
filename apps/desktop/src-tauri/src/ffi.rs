@@ -237,6 +237,7 @@ fn notification_event(method: &str) -> Option<&'static str> {
         // failed. The agent panel's status line under a reply reads it.
         "agent.review" => Some("agent-review"),
         "agent.impact" => Some("agent-impact"),
+        "agent.world" => Some("agent-world"),
         // How far an upload or a download of a work has got.
         "vault.progress" => Some("vault-progress"),
         "sync.status" => Some("sync-status"),
@@ -466,6 +467,7 @@ mod tests {
         assert_eq!(notification_event("agent.cancelled"), Some("agent-cancelled"));
         assert_eq!(notification_event("agent.history_cut"), Some("agent-history-cut"));
         assert_eq!(notification_event("agent.review"), Some("agent-review"));
+        assert_eq!(notification_event("agent.world"), Some("agent-world"));
         // The removed companion's names must never come back.
         assert_eq!(notification_event("ai.delta"), None);
     }

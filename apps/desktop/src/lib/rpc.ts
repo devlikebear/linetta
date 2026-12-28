@@ -113,6 +113,8 @@ import type {
   UpdateRelationshipInput,
   SemanticStatus,
   OrganizeResult,
+  WorldAction,
+  WorldEditStart,
   ChangeRelationshipInput,
   RelationshipGraph,
   UpdateThreadInput,
@@ -747,6 +749,11 @@ export const agent = {
    *  engine runs only when the writer switched organizing on for it. */
   organize: (projectId: string, nodeId: string, force = false, trigger?: "leave" | "idle") =>
     rpcCall<OrganizeResult>("agent.organize", { project_id: projectId, node_id: nodeId, force, trigger }),
+  /** Story World's AI button: one element's sheet, or without entityId the
+   *  list. Runs in the background and only proposes; agent.world says how it
+   *  ended. cancel(run_id) stops it. */
+  worldEdit: (projectId: string, entityId: string | undefined, action: WorldAction, instruction?: string) =>
+    rpcCall<WorldEditStart>("agent.world_edit", { project_id: projectId, entity_id: entityId, action, instruction }),
   // Exactly one of batchId/snapshotId is expected — an outline batch from
   // linetta_apply_story_ops, or a scene write/revise's pre-write snapshot
   // (#112). rpcCall drops the other since it stringifies as undefined.
@@ -1050,6 +1057,10 @@ export const proposals = {
    *  beat an add_beat item added onto a scene the batch created. */
   undo: (projectId: string, batchId: string) =>
     rpcCall<{ ok: boolean }>("proposals.undo", { project_id: projectId, batch_id: batchId }),
+  /** Puts accepted field changes back, and the items back in the inbox. One
+   *  whose field was edited since stays as it is, with the reason. */
+  revertFields: (projectId: string, itemIds: string[]) =>
+    rpcCall<AcceptSuggestionsResult>("proposals.revert_fields", { project_id: projectId, item_ids: itemIds }),
   /** Names the writer turned down, which a tidy-up may not propose (#387). */
   dismissed: (projectId: string) => rpcCall<{ names: DismissedName[] }>("proposals.dismissed", { project_id: projectId }),
   forgetDismissed: (projectId: string, kind: string, name: string) =>

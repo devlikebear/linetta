@@ -18,6 +18,7 @@ const KIND_KEYS: Record<string, MessageKey> = {
   impact_review: "settings.agentUsage.kind.impact_review",
   sample_check: "settings.agentUsage.kind.sample_check",
   organize: "settings.agentUsage.kind.organize",
+  world_edit: "settings.agentUsage.kind.world_edit",
 };
 
 /** The share of prompt tokens the provider served from its cache. Works for

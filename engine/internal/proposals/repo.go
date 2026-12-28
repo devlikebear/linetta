@@ -7,6 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/devlikebear/linetta/engine/internal/entity"
+	"github.com/devlikebear/linetta/engine/internal/storyops"
 )
 
 // ErrNotFound is returned when a proposal or item id does not exist.
@@ -84,7 +87,7 @@ func (s *Service) getProposal(ctx context.Context, tx dbTx, id string) (Proposal
 }
 
 func (s *Service) insertItem(ctx context.Context, tx dbTx, it Item) error {
-	opJSON, err := json.Marshal(it.Op)
+	opJSON, err := json.Marshal(storedOp{Op: it.Op, Before: it.Before})
 	if err != nil {
 		return err
 	}
@@ -406,6 +409,13 @@ type rowScanner interface {
 	Scan(dest ...any) error
 }
 
+// storedOp is what op_json holds: the op and, on a field change, what the
+// field held before.
+type storedOp struct {
+	storyops.Op
+	Before *entity.FieldValue `json:"before,omitempty"`
+}
+
 func scanItem(row rowScanner) (Item, error) {
 	var it Item
 	var opJSON, dependsJSON, evidenceJSON, fromNodesJSON, dupesJSON, resultJSON, ledgerJSON string
@@ -421,9 +431,11 @@ func scanItem(row rowScanner) (Item, error) {
 		}
 	}
 	it.UndoBatchID = undoBatchID.String
-	if err := json.Unmarshal([]byte(opJSON), &it.Op); err != nil {
+	var op storedOp
+	if err := json.Unmarshal([]byte(opJSON), &op); err != nil {
 		return Item{}, fmt.Errorf("decode op: %w", err)
 	}
+	it.Op, it.Before = op.Op, op.Before
 	deps, err := unmarshalStringSlice(dependsJSON)
 	if err != nil {
 		return Item{}, fmt.Errorf("decode depends_on: %w", err)

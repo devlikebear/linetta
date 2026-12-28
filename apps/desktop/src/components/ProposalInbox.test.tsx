@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   accept: vi.fn(),
   reject: vi.fn(),
   undo: vi.fn(),
+  revertFields: vi.fn(),
   extractionProgress: vi.fn(),
   settingsGet: vi.fn(),
   dismissed: vi.fn(),
@@ -32,6 +33,7 @@ vi.mock("../lib/rpc", () => ({
     accept: mocks.accept,
     reject: mocks.reject,
     undo: mocks.undo,
+    revertFields: mocks.revertFields,
     pendingCount: vi.fn().mockResolvedValue({ count: 0 }),
     extractionEstimate: vi.fn(),
     extractionProgress: mocks.extractionProgress,
@@ -105,6 +107,25 @@ describe("ProposalInbox", () => {
     renderInbox();
     expect(await screen.findByText("비슷한 이름: 강민준(인물)")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /강민준/ })).toBeInTheDocument();
+  });
+
+  it("shows a field change before and after, and puts it back", async () => {
+    const field = item({
+      op_type: "update_entity", op: { op: "update_entity", entity_id: "e1", summary: "짧은 요약" },
+      before: { field: "summary", value: "긴 요약", exists: true }, target_name: "청운관", target_kind: "place",
+    });
+    mocks.list.mockResolvedValue({ proposals: [batch([field], { purpose: "world_edit", summary: "" })] });
+    renderInbox();
+    expect(await screen.findByText("청운관 · 요약")).toBeInTheDocument();
+    expect(screen.getByText("장소")).toBeInTheDocument();
+    expect(screen.getByText("긴 요약")).toBeInTheDocument();
+    expect(screen.getByText("짧은 요약")).toBeInTheDocument();
+    mocks.accept.mockResolvedValue({ items: [{ ...field, status: "accepted", result: { applied: "짧은 요약" } }] });
+    await userEvent.click(screen.getByRole("checkbox"));
+    await userEvent.click(screen.getByRole("button", { name: "선택 항목 적용" }));
+    mocks.revertFields.mockResolvedValue({ items: [field] });
+    await userEvent.click(await screen.findByRole("button", { name: "되돌리기" }));
+    expect(mocks.revertFields).toHaveBeenCalledWith("project-1", ["item-1"]);
   });
 
   it("lists the names turned down, even with an empty inbox, and lets one back in", async () => {

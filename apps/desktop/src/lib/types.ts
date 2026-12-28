@@ -2349,7 +2349,7 @@ export interface ContinuityChangedPayload {
 // storyops.Op mirror linetta_apply_story_ops' own pending-approval preview
 // uses) rather than a second copy of the same 30-odd fields.
 
-export type SuggestionPurpose = "general" | "import_extraction" | "forecast" | "organize";
+export type SuggestionPurpose = "general" | "import_extraction" | "forecast" | "organize" | "world_edit";
 export type SuggestionSource = "agent" | "external";
 /** "reverting" means proposals.Undo has committed to revert this item but
  *  has not yet confirmed the outcome — the engine's own StatusReverting.
@@ -2390,7 +2390,54 @@ export interface SuggestionItemResult {
   linked_existing?: boolean;
   error?: string;
   /** Set on a failure the inbox words itself. */
-  code?: "dependency_missing" | "name_taken";
+  code?: "dependency_missing" | "name_taken" | "field_changed";
+  /** What an accepted field change wrote: it can be put back while this is set. */
+  applied?: string;
+}
+
+/** One field of an element, as proposals.list sends it with a change to it. */
+export interface EntityFieldValue {
+  field: "role" | "summary" | "attribute";
+  /** The attribute's name. */
+  key?: string;
+  value: string;
+  /** False when the element had no such attribute. */
+  exists: boolean;
+}
+
+/** What Story World's AI button can be asked for. */
+export type WorldAction = "fill" | "shorten" | "similar" | "ask";
+
+/** agent.world_edit's reply: a run, or why there is none to make. */
+export interface WorldEditStart {
+  started: boolean;
+  run_id?: string;
+  nothing?: "not_in_manuscript" | "no_long_summary" | "no_elements";
+}
+
+/** Two elements that may be one. */
+export interface SimilarPair {
+  a: string;
+  a_name: string;
+  b: string;
+  b_name: string;
+  reason: string;
+}
+
+/** agent.world, once a run of the AI button is over. */
+export interface WorldEditDonePayload {
+  project_id: string;
+  entity_id?: string;
+  run_id: string;
+  action: WorldAction;
+  outcome: "done" | "cancelled" | "timeout" | "failed";
+  /** Why the provider refused a run that failed. */
+  reason?: string;
+  item_ids: string[];
+  note?: string;
+  similar?: SimilarPair[];
+  /** Elements this run did not get to. */
+  omitted?: number;
 }
 
 /** One stored proposal item, from proposals.list. */
@@ -2402,6 +2449,10 @@ export interface SuggestionItem {
   op: ProposalOp;
   /** Set on a ledger item (op_type "ledger_entry"). */
   ledger?: ProposalLedgerItem;
+  /** Set on a change to one field of one element: what the field held. */
+  before?: EntityFieldValue;
+  target_name?: string;
+  target_kind?: EntityKind;
   /** Human-readable headline, e.g. "새 인물: 하린 — 검술 사범". */
   summary: string;
   depends_on: string[];

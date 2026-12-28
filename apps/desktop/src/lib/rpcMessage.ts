@@ -101,6 +101,8 @@ const REASON_MESSAGE_KEYS: Record<string, MessageKey> = {
   organize_trial: "errors.organizeTrial",
   organize_unavailable: "errors.organizeUnavailable",
   organize_not_in_episode: "errors.organizeNotInEpisode",
+  world_edit_trial: "worldAi.blocked.trial",
+  world_edit_unavailable: "worldAi.blocked.off",
   agent_iteration_limit: "errors.agentIterationLimit",
   // A panic inside the turn goroutine (#93 fix round 1). The engine's English
   // Message carries the raw Go panic value for logs — this mapping is what

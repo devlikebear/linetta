@@ -409,6 +409,23 @@ func (c *agentController) StartOrganize(ctx context.Context, req handlers.Organi
 	return err
 }
 
+// StartWorldEdit passes a press of Story World's AI button on, with the same
+// refusals as organizing.
+func (c *agentController) StartWorldEdit(ctx context.Context, req handlers.WorldEditStart, done func(ctx context.Context, runID, outcome, reason string)) (string, error) {
+	runID, err := c.svc.StartWorldEdit(ctx, agent.WorldEditRequest{
+		ProjectID: req.ProjectID, Prompt: req.Prompt, Read: req.Read, Similar: req.Similar, Take: req.Take,
+	}, done)
+	switch {
+	case errors.Is(err, agent.ErrWorldEditTrial):
+		return "", &rpc.ReasonError{Reason: rpc.ReasonWorldEditTrial, Err: err}
+	case errors.Is(err, agent.ErrWorldEditUnavailable):
+		return "", &rpc.ReasonError{Reason: rpc.ReasonWorldEditUnavailable, Err: err}
+	case errors.Is(err, agent.ErrTurnRunning):
+		return "", &rpc.ReasonError{Reason: rpc.ReasonAgentBusy, Err: err}
+	}
+	return runID, err
+}
+
 func (c *agentController) Clear(ctx context.Context, projectID string) error {
 	return c.svc.Clear(ctx, projectID)
 }

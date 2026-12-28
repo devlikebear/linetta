@@ -324,6 +324,24 @@ func (s *Service) Accept(ctx context.Context, now int64, projectID string, itemI
 				continue
 			}
 
+			if it.Before != nil {
+				var edited *storyops.Op
+				if op, ok := edits[it.ID]; ok {
+					edited = &op
+				}
+				it.Result, it.Status = s.applyField(ctx, now, it, edited)
+				if it.Status == StatusAccepted {
+					kinds["entity"] = true
+				}
+				it.StatusAt = now
+				if werr := s.updateItemStatus(ctx, s.store.DB(), it.ID, it.Status, it.Result, now); werr != nil {
+					return AcceptResult{}, fmt.Errorf("persist item %s status: %w", it.ID, werr)
+				}
+				outcomes[it.ID] = it
+				changed = true
+				continue
+			}
+
 			op := it.Op
 			if edited, ok := edits[it.ID]; ok {
 				validated, err := s.validateEditedOp(lookup, seeded, edited)

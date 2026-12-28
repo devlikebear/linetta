@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -17,6 +17,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 
 const mocks = vi.hoisted(() => ({
   settingsGet: vi.fn(),
+  worldEdit: vi.fn(),
   entitiesList: vi.fn(),
   entitiesCreate: vi.fn(),
   continuityList: vi.fn(),
@@ -25,6 +26,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("../lib/rpc", () => ({
+  agent: { worldEdit: mocks.worldEdit, cancel: vi.fn() },
   ledger: {
     list: vi.fn().mockResolvedValue({ entries: [], parts: [], labels: {} }),
     pendingSettlement: mocks.pendingSettlement,
@@ -349,5 +351,29 @@ describe("CanonPanel", () => {
       await userEvent.click(await screen.findByRole("button", { name: "확인할 것" }));
       expect(screen.getByText("확인할 것이 없습니다.")).toBeTruthy();
     });
+  });
+
+  it("shows similar elements to review, and only points them out", async () => {
+    mocks.worldEdit.mockResolvedValue({ started: true, run_id: "r1" });
+    const onOpenEntity = vi.fn();
+    renderPanel({ ai: { blocked: null }, onOpenEntity });
+    await screen.findByText("해윤");
+    await userEvent.click(screen.getByRole("button", { name: "여러 요소를 AI로 정리하기" }));
+    await userEvent.click(screen.getByRole("button", { name: "비슷한 요소 찾기" }));
+    await screen.findByText("살펴보고 있습니다…");
+    act(() => events.listeners.get("agent-world")!({ payload: {
+      project_id: "project-1", run_id: "r1", action: "similar", outcome: "done", item_ids: [],
+      similar: [
+        { a: "e1", a_name: "해윤", b: "e2", b_name: "서린", reason: "같은 직책" },
+        { a: "e1", a_name: "해윤", b: "gone", b_name: "지운 요소", reason: "없는 요소" },
+      ],
+    } }));
+    await userEvent.click(screen.getByRole("button", { name: "보기" }));
+    expect(screen.getByText("같은 직책")).toBeInTheDocument();
+    expect(screen.queryByText("없는 요소")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "서린" }));
+    expect(onOpenEntity).toHaveBeenCalledWith("e2");
+    await userEvent.click(screen.getByRole("button", { name: "지우기" }));
+    expect(screen.getByText("확인할 것이 없습니다.")).toBeInTheDocument();
   });
 });
