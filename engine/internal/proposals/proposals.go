@@ -49,6 +49,10 @@ const (
 	// paid. Proposed like general, and kept apart so the inbox can show it as
 	// its own batch.
 	PurposeOrganize = "organize"
+	// PurposeWorldEdit is a run of Story World's AI button. Only SubmitFields
+	// stores one: its items are held to what the fields were when the run
+	// began, which no tool call carries.
+	PurposeWorldEdit = "world_edit"
 )
 
 // ValidPurpose reports whether v is a purpose this phase supports.
@@ -291,6 +295,9 @@ const (
 	// ErrorCodeNameTaken: another kind of story element already holds this
 	// name, and a work cannot have the same name twice.
 	ErrorCodeNameTaken = "name_taken"
+	// ErrorCodeFieldChanged: the field was edited after the change was
+	// proposed, or after it was applied, and the edit stands.
+	ErrorCodeFieldChanged = "field_changed"
 )
 
 // ItemResult is what Accept recorded for one item: a created id, or why it
@@ -305,23 +312,31 @@ type ItemResult struct {
 	// Code names a failure the app words itself, in the writer's language;
 	// Error stays the sentence an agent reads.
 	Code string `json:"code,omitempty"`
+	// Applied is what an accepted field change wrote, which RevertFields
+	// looks for before putting the old value back.
+	Applied *string `json:"applied,omitempty"`
 }
 
 // Item is one stored proposal item.
 type Item struct {
-	ID          string          `json:"id"`
-	ProposalID  string          `json:"proposal_id"`
-	ProjectID   string          `json:"project_id"`
-	Ordinal     int             `json:"ordinal"`
-	Op          storyops.Op     `json:"op"`
-	Ledger      *LedgerItem     `json:"ledger,omitempty"`
-	DependsOn   []string        `json:"depends_on"`
-	Evidence    []EvidenceInput `json:"evidence"`
-	FromNodeIDs []string        `json:"from_node_ids"`
-	Duplicates  []Duplicate     `json:"duplicates"`
-	Status      string          `json:"status"`
-	Result      ItemResult      `json:"result"`
-	StatusAt    int64           `json:"status_at"`
+	ID         string      `json:"id"`
+	ProposalID string      `json:"proposal_id"`
+	ProjectID  string      `json:"project_id"`
+	Ordinal    int         `json:"ordinal"`
+	Op         storyops.Op `json:"op"`
+	Ledger     *LedgerItem `json:"ledger,omitempty"`
+	// Before is what the one field this item changes held when its run began.
+	// Set on PurposeWorldEdit items only. Not in the JSON: the agent's tools
+	// describe this struct to every turn, and only the inbox shows it
+	// (rpc/handlers.ListProposals).
+	Before      *entity.FieldValue `json:"-"`
+	DependsOn   []string           `json:"depends_on"`
+	Evidence    []EvidenceInput    `json:"evidence"`
+	FromNodeIDs []string           `json:"from_node_ids"`
+	Duplicates  []Duplicate        `json:"duplicates"`
+	Status      string             `json:"status"`
+	Result      ItemResult         `json:"result"`
+	StatusAt    int64              `json:"status_at"`
 	// UndoBatchID is set on a purpose=forecast item once it is accepted as
 	// part of a structural batch (the create_outline_node/create_scene
 	// items applied together in one ApplyOpsWithRefs call) or as an

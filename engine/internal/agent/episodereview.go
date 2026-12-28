@@ -206,8 +206,13 @@ func (s *Service) maybeEpisodeReview(ctx context.Context, st loopState) {
 // startPasses runs passes in order in the background, holding the session.
 // It reports whether they were started: a closing service starts none.
 func (s *Service) startPasses(ctx context.Context, st loopState, passes []func(context.Context)) bool {
+	return s.startPassesAs(ctx, st, newRunID(), passes)
+}
+
+// startPassesAs is startPasses under an id the caller keeps, so that Cancel
+// can stop them.
+func (s *Service) startPassesAs(ctx context.Context, st loopState, id string, passes []func(context.Context)) bool {
 	passCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), episodeReviewTimeout)
-	id := newRunID()
 	s.runs.track(id, cancel)
 	if err := s.enter(); err != nil {
 		s.runs.untrack(id)

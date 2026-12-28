@@ -58,6 +58,7 @@ import (
 	"github.com/devlikebear/linetta/engine/internal/summarizer"
 	"github.com/devlikebear/linetta/engine/internal/thread"
 	"github.com/devlikebear/linetta/engine/internal/visual"
+	"github.com/devlikebear/linetta/engine/internal/worldedit"
 )
 
 const DefaultVersion = appversion.Version
@@ -660,6 +661,7 @@ func (a *App) register(ctx context.Context, home string, st *store.Store, secret
 	s.Handle("proposals.extraction_estimate", handlers.ExtractionEstimate(proposalsSvc))
 	s.Handle("proposals.extraction_progress", handlers.ExtractionProgress(proposalsSvc))
 	s.Handle("proposals.undo", handlers.UndoProposals(proposalsSvc, clock))
+	s.Handle("proposals.revert_fields", handlers.RevertFields(proposalsSvc, clock))
 	s.Handle("proposals.dismissed", handlers.ProposalsDismissed(proposalsSvc))
 	s.Handle("proposals.forget_dismissed", handlers.ProposalsForgetDismissed(proposalsSvc))
 
@@ -785,6 +787,8 @@ func (a *App) register(ctx context.Context, home string, st *store.Store, secret
 	s.Handle("writer_notes.list", handlers.ListWriterNotes(st.DB()))
 	s.Handle("agent.undo", handlers.AgentUndo(agentCtrl))
 	s.Handle("agent.organize", handlers.AgentOrganize(agentCtrl, organize.NewRepo(st, nodes, projects), settingsStore.AgentOrganize, settingsLanguage, clock))
+	s.Handle("agent.world_edit", handlers.AgentWorldEdit(agentCtrl, worldedit.New(entities, nodes, proposalsSvc), clock,
+		func(method string, params any) { _ = s.Notifier().Notify(method, params) }))
 	s.Handle("agent.review_status", handlers.AgentReviewStatus(episodeReviews))
 	s.Handle("agent.usage", handlers.AgentUsage(agentUsage, clock))
 	s.Handle("snapshots.list_for_node", handlers.ListSnapshotsForNode(snaps))

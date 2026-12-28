@@ -235,6 +235,20 @@ prose, a sentence repeated across scenes, and consecutive scenes that end the sa
 way. It only reports them. You can name one scene as the style to match, and keep
 a list of phrases to avoid in every work under Settings → Skills.
 
+### Editing Story World with AI
+
+The **AI** button on an element's sheet takes one line of what you want done.
+**Fill in from the manuscript** looks for what the record lacks and cites the
+line each fact comes from; when the manuscript does not say, it tells you
+instead of making something up. **Shorten** cuts a long summary down. The same
+button on the list tidies several elements, shortens the long summaries, and
+points out elements that may have been recorded twice — it never merges them.
+Every change is shown before and after. Nothing is written until you apply it,
+you can apply only some of it, and you can put it back. A field you edit in the
+meantime is left alone. It runs only when you press it, on your connected
+provider and not the trial, and needs **Check & propose** switched on. Its cost
+shows as "Story World AI" in Settings → Agent usage.
+
 ### Your direction
 
 A work has a **current focus** — what to concentrate on for the next few

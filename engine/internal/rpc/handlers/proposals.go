@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/devlikebear/linetta/engine/internal/entity"
 	"github.com/devlikebear/linetta/engine/internal/node"
 	"github.com/devlikebear/linetta/engine/internal/proposals"
 	"github.com/devlikebear/linetta/engine/internal/rpc"
@@ -37,7 +38,12 @@ type proposalItemOut struct {
 	Op         storyops.Op `json:"op"`
 	// Ledger is a ledger item's proposed entry or change (#387); OpType is
 	// then proposals.LedgerOpType.
-	Ledger            *proposals.LedgerItem `json:"ledger,omitempty"`
+	Ledger *proposals.LedgerItem `json:"ledger,omitempty"`
+	// Before is what the field held when the change was proposed; with it come
+	// the element's name and kind, which the op does not carry.
+	Before            *entity.FieldValue    `json:"before,omitempty"`
+	TargetName        string                `json:"target_name,omitempty"`
+	TargetKind        string                `json:"target_kind,omitempty"`
 	Summary           string                `json:"summary"`
 	DependsOn         []string              `json:"depends_on"`
 	BlockedByRejected bool                  `json:"blocked_by_rejected"`
@@ -101,9 +107,11 @@ func ListProposals(svc *proposals.Service, nodes *node.Repo) rpc.Handler {
 					}
 					evidence = append(evidence, proposalEvidenceOut{EvidenceInput: ev, Breadcrumb: breadcrumb})
 				}
+				targetName, targetKind := svc.FieldTarget(ctx, it)
 				items = append(items, proposalItemOut{
+					TargetName: targetName, TargetKind: targetKind,
 					ID: it.ID, ProposalID: it.ProposalID, Ordinal: it.Ordinal,
-					OpType: proposals.ItemOpType(it), Op: it.Op, Ledger: it.Ledger,
+					OpType: proposals.ItemOpType(it), Op: it.Op, Ledger: it.Ledger, Before: it.Before,
 					Summary:           svc.SummarizeItem(ctx, it, p.Items),
 					DependsOn:         it.DependsOn,
 					BlockedByRejected: proposals.DependencyRejected(it, p.Items),
@@ -167,6 +175,25 @@ func RejectProposals(svc *proposals.Service, now Clock) rpc.Handler {
 		return json.Marshal(struct {
 			OK bool `json:"ok"`
 		}{true})
+	}
+}
+
+// RevertFields returns a handler for proposals.revert_fields: accepted
+// changes of Story World's AI button, put back.
+func RevertFields(svc *proposals.Service, now Clock) rpc.Handler {
+	return func(ctx context.Context, params json.RawMessage) (json.RawMessage, error) {
+		var in struct {
+			ProjectID string   `json:"project_id"`
+			ItemIDs   []string `json:"item_ids"`
+		}
+		if err := json.Unmarshal(params, &in); err != nil || strings.TrimSpace(in.ProjectID) == "" || len(in.ItemIDs) == 0 {
+			return nil, &rpc.MethodError{Code: rpc.CodeInvalidParams, Message: errIDRequired}
+		}
+		res, err := svc.RevertFields(ctx, now(), in.ProjectID, in.ItemIDs)
+		if err != nil {
+			return nil, &rpc.MethodError{Code: rpc.CodeInternalError, Message: err.Error()}
+		}
+		return json.Marshal(res)
 	}
 }
 

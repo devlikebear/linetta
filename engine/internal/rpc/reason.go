@@ -187,6 +187,10 @@ const (
 	ReasonOrganizeTrial        = "organize_trial"
 	ReasonOrganizeUnavailable  = "organize_unavailable"
 	ReasonOrganizeNotInEpisode = "organize_not_in_episode"
+	// agent.world_edit: Story World's AI button, on the trial or with Check &
+	// propose off.
+	ReasonWorldEditTrial       = "world_edit_trial"
+	ReasonWorldEditUnavailable = "world_edit_unavailable"
 	// search.semantic_enable on a build that cannot run the model (#384).
 	ReasonSemanticUnsupported = "semantic_unsupported"
 

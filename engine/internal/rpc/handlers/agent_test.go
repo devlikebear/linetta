@@ -50,6 +50,9 @@ type fakeAgent struct {
 	undoneSnap string
 
 	organizeErr error
+	worldErr    error
+	world       *WorldEditStart
+	worldEnd    func(ctx context.Context, runID, outcome, reason string)
 	organized   *OrganizeStart
 	organizeEnd func(ctx context.Context, outcome string)
 }
@@ -89,6 +92,14 @@ func (f *fakeAgent) StartOrganize(_ context.Context, req OrganizeStart, done fun
 	}
 	f.organized, f.organizeEnd = &req, done
 	return nil
+}
+
+func (f *fakeAgent) StartWorldEdit(_ context.Context, req WorldEditStart, done func(ctx context.Context, runID, outcome, reason string)) (string, error) {
+	if f.worldErr != nil {
+		return "", f.worldErr
+	}
+	f.world, f.worldEnd = &req, done
+	return "world-run", nil
 }
 
 func (f *fakeAgent) StartFresh(_ context.Context, projectID string) error {

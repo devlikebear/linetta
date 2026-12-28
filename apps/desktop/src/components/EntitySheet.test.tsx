@@ -34,6 +34,7 @@ const mocks = vi.hoisted(() => ({
     change: vi.fn(),
   },
   factsAt: vi.fn(),
+  proposals: { list: vi.fn(), accept: vi.fn(), reject: vi.fn(), revertFields: vi.fn() },
   settingsGet: vi.fn(),
   illustrations: { list: vi.fn(), get: vi.fn() },
   publishApi: {
@@ -44,6 +45,8 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("../lib/rpc", () => ({
+  proposals: mocks.proposals,
+  agent: { worldEdit: vi.fn(), cancel: vi.fn() },
   visuals: mocks.visuals,
   entities: mocks.entities,
   ledger: { factsAt: mocks.factsAt },
@@ -113,6 +116,32 @@ describe("EntitySheet", () => {
     act(() => emit({ payload: { tool: "linetta_set_character_visuals" } }));
     await waitFor(() => expect(screen.getByLabelText("머리")).toHaveValue("silver"));
     expect(mocks.visuals.listImages.mock.calls.length).toBeGreaterThan(reads);
+  });
+
+  it("takes in an applied AI change without losing what is being typed", async () => {
+    const user = userEvent.setup();
+    const item = { id: "i1", op: { op: "update_entity", entity_id: "entity-1", role: "문하생" }, before: { field: "role", value: "", exists: true }, evidence: [], result: {}, status: "pending" };
+    mocks.proposals.list.mockResolvedValue({ proposals: [{ purpose: "world_edit", items: [item] }] });
+    mocks.proposals.accept.mockResolvedValue({ items: [{ ...item, status: "accepted", result: { applied: "문하생" } }] });
+    mocks.entities.get.mockResolvedValue(baseEntity);
+    renderSheet({ ai: { blocked: null } });
+    await press("요약 추가");
+    await user.type(screen.getByLabelText("요약"), "쓰던 글");
+    // The AI cannot be asked over unsaved words, but what is waiting can be taken.
+    await user.click(screen.getByRole("button", { name: "이 요소를 AI로 고치기" }));
+    expect(screen.getByRole("button", { name: "원고 보고 채우기" })).toBeDisabled();
+    mocks.entities.get.mockResolvedValue({ ...baseEntity, role: "문하생" });
+    mocks.proposals.list.mockResolvedValue({ proposals: [] });
+    await user.click(screen.getByRole("button", { name: "반영" }));
+    expect(await screen.findByRole("button", { name: "문하생" })).toBeInTheDocument();
+    expect(screen.getByLabelText("요약")).toHaveValue("쓰던 글");
+  });
+
+  it("has no AI button without an agent", async () => {
+    mocks.entities.get.mockResolvedValue(baseEntity);
+    renderSheet();
+    await screen.findByText("해진");
+    expect(screen.queryByRole("button", { name: "이 요소를 AI로 고치기" })).toBeNull();
   });
 
   it("saves visual fields with the entity", async () => {

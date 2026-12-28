@@ -193,7 +193,7 @@ func (s *Service) selfReview(ctx context.Context, st loopState, used []string) {
 // cap on tool calls and on round trips, and no output anywhere the writer's panel
 // can see it.
 func (s *Service) boundedPass(ctx context.Context, st loopState, name string, msgs []llm.ChatMessage, allowed map[string]bool, budget *passBudget) string {
-	tools := onlyTools(st.schemas, allowed)
+	tools := budget.tools(st.schemas, allowed)
 
 	rounds := 0
 	for {
@@ -215,6 +215,7 @@ func (s *Service) boundedPass(ctx context.Context, st loopState, name string, ms
 		resp, err := st.passer().Chat(ctx, msgs, llm.ChatOptions{Tools: tools, ReasoningEffort: st.effort, CacheKey: st.cacheKey(usageKind(name))})
 		s.recordUsage(ctx, st, usageKind(name), st.passerModel(), spentUsage(resp, err))
 		if err != nil {
+			budget.failure = err
 			// The writer asked for none of this and is not waiting on it, so a
 			// failed review is a log line, never an agent.error under a turn
 			// they have already read and moved on from.
@@ -243,6 +244,10 @@ func (s *Service) boundedPass(ctx context.Context, st loopState, name string, ms
 			if ctx.Err() != nil {
 				return passTimeout
 			}
+			if reply, mine, _ := budget.answerOwn(ctx, call.Name, call.Arguments); mine {
+				msgs = append(msgs, llm.ChatMessage{Role: "tool", ToolCallID: call.ID, Content: reply})
+				continue
+			}
 			if !allowed[call.Name] && call.Name != readRestTool {
 				// The model was handed only the skill tools; a call for
 				// anything else is answered rather than executed, so a review
@@ -270,6 +275,9 @@ func (s *Service) boundedPass(ctx context.Context, st loopState, name string, ms
 			msgs = append(msgs, llm.ChatMessage{
 				Role: "tool", ToolCallID: call.ID, Content: result.Text,
 			})
+		}
+		if budget.taken() {
+			return passDone
 		}
 	}
 }

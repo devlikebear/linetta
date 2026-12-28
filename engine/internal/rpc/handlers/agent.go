@@ -44,6 +44,10 @@ type AgentController interface {
 	// proposes what the record lacks into the suggestions inbox (#387). done
 	// gets how the pass ended.
 	StartOrganize(ctx context.Context, req OrganizeStart, done func(ctx context.Context, outcome string)) error
+	// StartWorldEdit runs one press of Story World's AI button in the
+	// background and returns its run id, which Cancel takes. done gets how it
+	// ended: "done", "cancelled", "timeout" or "failed".
+	StartWorldEdit(ctx context.Context, req WorldEditStart, done func(ctx context.Context, runID, outcome, reason string)) (string, error)
 	// Undo reverts a structural batch (batchID) or restores a scene's
 	// pre-write snapshot (snapshotID). Exactly one is non-empty; AgentUndo
 	// validates that before calling this (#112).

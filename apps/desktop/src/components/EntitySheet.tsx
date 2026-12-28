@@ -7,6 +7,9 @@ import { RelationshipPicker } from "./RelationshipPicker";
 import { relationshipChains, type RelationshipChain } from "../lib/relationshipHistory";
 import { MoreMenu } from "./MoreMenu";
 import { SheetPublishToggle } from "./SheetPublishToggle";
+import { WorldAiButton, WorldAiResults, WorldAiStrip, type WorldAiBlock } from "./WorldAi";
+import { fieldSlot, mergeAttributes } from "../lib/fieldChange";
+import { useWorldAi } from "../lib/worldAi";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { X, Plus, User, MapPin, Box, Lightbulb } from "../lib/icons";
 import { displayNodeLabel, entityAttributePresets, entityKindLabel, entityRolePresets, useI18n } from "../lib/i18n";
@@ -34,6 +37,8 @@ interface Props {
   /** Told whether something typed here is not saved yet, so that whatever
    *  else takes the panel's place can ask first. */
   onDirtyChange?: (dirty: boolean) => void;
+  /** The AI button; without it, there is no agent here to run it. */
+  ai?: { blocked: WorldAiBlock };
 }
 
 /** The attributes as they are stored: trimmed keys, no empty ones. */
@@ -59,7 +64,7 @@ const KIND_META: Record<EntityKind, { color: string; Icon: typeof User }> = {
   concept: { color: "var(--t-plum)", Icon: Lightbulb },
 };
 
-export function EntitySheet({ entityId, onClose, onSaved, onNavigate, onContextChange, confirm, onDeleted, currentSceneId, sceneLabel, onReveal, onOpenEntity, onDirtyChange }: Props) {
+export function EntitySheet({ entityId, onClose, onSaved, onNavigate, onContextChange, confirm, onDeleted, currentSceneId, sceneLabel, onReveal, onOpenEntity, onDirtyChange, ai }: Props) {
   const { language, t } = useI18n();
   const [entity, setEntity] = useState<Entity | null>(null);
   const [draft, setDraft] = useState<UpdateEntityInput | null>(null);
@@ -79,6 +84,12 @@ export function EntitySheet({ entityId, onClose, onSaved, onNavigate, onContextC
   // index. Everything else is read as text until it is pressed.
   const [editing, setEditing] = useState<ReadonlySet<string | number>>(new Set());
   const [visualsOpen, setVisualsOpen] = useState(false);
+
+  const { run: aiRun } = useWorldAi({ projectId: entity?.project_id ?? "", entityId: entity?.id });
+  const [aiOpen, setAiOpen] = useState(false);
+  // Coming back to a run still going, the writer sees it going.
+  const aiRunning = aiRun != null && aiRun.phase !== "over";
+  useEffect(() => { if (aiRunning) setAiOpen(true); }, [aiRunning]);
 
   const refreshRels = useCallback(async (eid: string) => {
     const list = await relationships.listByEntity(eid, true);
@@ -157,6 +168,34 @@ export function EntitySheet({ entityId, onClose, onSaved, onNavigate, onContextC
       || sorted(attributesOf(attrRows)) !== sorted(entity.attributes)
       || attrRows.some((row) => row.key.trim() === "" && row.value.trim() !== "");
   }, [entity, draft, attrRows, visualDirty]);
+  /** The fields typed in and not saved, which an AI change may not touch. */
+  const unsavedFields = useMemo(() => {
+    const out = new Set<string>();
+    if (!entity || !draft) return out;
+    if (draft.role !== entity.role) out.add("role");
+    if (draft.summary !== entity.summary) out.add("summary");
+    const now = attributesOf(attrRows);
+    for (const key of new Set([...Object.keys(now), ...Object.keys(entity.attributes)])) {
+      if (now[key] !== entity.attributes[key]) out.add(fieldSlot("attribute", key));
+    }
+    return out;
+  }, [entity, draft, attrRows]);
+
+  /** Reads the element again after an AI change, keeping what is being typed. */
+  const reread = async () => {
+    if (!entity) return;
+    const next = await entities.get(entity.id);
+    setEntity(next);
+    setDraft((cur) => cur && {
+      ...cur,
+      role: cur.role === entity.role ? next.role : cur.role,
+      summary: cur.summary === entity.summary ? next.summary : cur.summary,
+    });
+    setAttrRows((rows) => mergeAttributes(rows, entity.attributes, next.attributes));
+    // Rows may have moved: an open one closes, keeping what it holds.
+    setEditing((cur) => new Set([...cur].filter((f) => typeof f !== "number")));
+  };
+
   useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
   useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
@@ -262,6 +301,7 @@ export function EntitySheet({ entityId, onClose, onSaved, onNavigate, onContextC
         <span className="ttl">
           <span className="ic"><HeadIcon size={16} /></span> {t("entity.title")}
         </span>
+        {entity && ai && <WorldAiButton label={t("worldAi.button.sheet")} open={aiOpen} blocked={ai.blocked} onToggle={() => setAiOpen(!aiOpen)} />}
         {entity && (onContextChange || (confirm && onDeleted)) && (
           <MoreMenu>
             {(close) => <>
@@ -285,7 +325,17 @@ export function EntitySheet({ entityId, onClose, onSaved, onNavigate, onContextC
 
       {entity && draft && (
         <>
+          {ai && aiOpen && <WorldAiStrip projectId={entity.project_id} entityId={entity.id} blocked={ai.blocked} unsaved={dirty} />}
           <div className="panel-scroll">
+            {ai && (
+              <WorldAiResults
+                projectId={entity.project_id}
+                entityId={entity.id}
+                editing={unsavedFields}
+                onChanged={reread}
+                onOpenEvidence={onReveal && ((ev) => void leave(() => onReveal(ev.node_id, ev.quote)))}
+              />
+            )}
             <div className="sec es-top">
               {editing.has("name") ? (
                 <input

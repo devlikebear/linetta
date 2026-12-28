@@ -14,6 +14,10 @@
   will change first.
 - Added: add a character, place, item or concept straight from the list. A name
   that already exists offers to open its sheet.
+- Added: an AI button on an element's sheet and on the Story World list. Ask in
+  one line, fill in what the manuscript says, shorten long summaries, or look
+  for elements recorded twice. You see each change before and after, apply the
+  ones you want, and can undo them. It needs your own AI provider.
 - Fixed: leaving a sheet or the style notes with unsaved changes now asks
   first, whichever button you leave by.
 - Fixed: deleting a relationship that changed over the story removes its whole

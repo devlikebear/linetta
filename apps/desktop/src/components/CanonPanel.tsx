@@ -13,6 +13,8 @@ import { CanonAddForm, ENTITY_KINDS } from "./CanonAddForm";
 import { ContinuitySection } from "./ContinuitySection";
 import { LedgerSection, type AutoReview } from "./LedgerSection";
 import { SettlementPending } from "./SettlementPending";
+import { WorldAiButton, WorldAiStrip, type WorldAiBlock } from "./WorldAi";
+import { clearWorldRun, useWorldAi } from "../lib/worldAi";
 import "./CanonPanel.css";
 
 /** The work's own record: who is in it, where it happens, what its rules are.
@@ -70,12 +72,14 @@ interface Props {
    *  see ContinuitySection's own doc comment on focusRequest. */
   continuityFocusRequest?: number | null;
   memory?: MutableRefObject<CanonMemory | null>;
+  /** The AI button; without it, there is no agent here to run it. */
+  ai?: { blocked: WorldAiBlock };
 }
 
 export function CanonPanel({
   projectId, onOpenEntity, onClose, refreshKey = 0, nodeId, onOpenNode, onOpenFact, autoReview,
   impactTarget, impactBusy, onFindImpact, onOpenProposals, continuityFocusRequest = null, onRevealPassage,
-  onOpenForeshadowMap, onOpenRelationshipGraph, memory,
+  onOpenForeshadowMap, onOpenRelationshipGraph, memory, ai,
 }: Readonly<Props>) {
   const { t } = useI18n();
   const kept = memory?.current?.projectId === projectId ? memory.current : null;
@@ -131,7 +135,12 @@ export function CanonPanel({
     return () => { cancelled = true; };
   }, [projectId, refreshKey, reviewRevision]);
   const proposalCount = onOpenProposals ? pendingProposals : 0;
-  const waiting = proposalCount + contradictions;
+  const { run: aiRun } = useWorldAi({ projectId });
+  const aiRunning = aiRun != null && aiRun.phase !== "over";
+  const [aiOpen, setAiOpen] = useState(aiRunning);
+  // A pair is only worth showing while both of it are still there.
+  const similar = (aiRun?.similar ?? []).filter((p) => [p.a, p.b].every((id) => all?.some((e) => e.id === id)));
+  const waiting = proposalCount + contradictions + similar.length;
 
   const shown = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -189,6 +198,9 @@ export function CanonPanel({
           </button>
         )}
         <h2 className="ttl" tabIndex={-1} ref={heading}>{titles[screen]}</h2>
+        {screen === "list" && ai && (
+          <WorldAiButton label={t("worldAi.button.list")} open={aiOpen} blocked={ai.blocked} onToggle={() => setAiOpen(!aiOpen)} />
+        )}
         {screen === "list" && (
           <button type="button" className="panel-close" onClick={() => setAdding(!adding)} aria-expanded={adding} aria-label={t("canon.add")} title={t("canon.add")}>
             <Plus size={17} />
@@ -200,6 +212,7 @@ export function CanonPanel({
       </div>
 
       {screen === "list" && <>
+        {ai && aiOpen && <WorldAiStrip projectId={projectId} blocked={ai.blocked} onShowResults={() => setScreen("review")} />}
         <div className="canon-controls">
           {adding && (
             <CanonAddForm
@@ -281,6 +294,25 @@ export function CanonPanel({
             </button>
           )}
           {waiting === 0 && <p className="canon-empty">{t("canon.review.empty")}</p>}
+          {similar.length > 0 && (
+            <section aria-label={t("worldAi.similar.title")}>
+              <div className="wai-pair-head">
+                <h3>{t("worldAi.similar.title")}</h3>
+                <span className="wai-note">{t("worldAi.similar.hint")}</span>
+                <button type="button" className="link-btn" onClick={() => clearWorldRun({ projectId })}>{t("worldAi.similar.dismiss")}</button>
+              </div>
+              {similar.map((p) => (
+                <div className="wai-pair" key={p.a + p.b}>
+                  <span>
+                    <button type="button" className="link-btn" onClick={() => onOpenEntity(p.a)}>{p.a_name}</button>
+                    {" · "}
+                    <button type="button" className="link-btn" onClick={() => onOpenEntity(p.b)}>{p.b_name}</button>
+                  </span>
+                  <p>{p.reason}</p>
+                </div>
+              ))}
+            </section>
+          )}
           {contradictions > 0 && (
             <ContinuitySection
               contradictionsOnly

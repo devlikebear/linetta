@@ -34,6 +34,7 @@ const RENDERER_ENGINE_METHODS: &[&str] = &[
     "agent.steer",
     "agent.undo",
     "agent.usage",
+    "agent.world_edit",
     "backup.create_recovery",
     "backup.list",
     "backup.peek",
@@ -175,6 +176,7 @@ const RENDERER_ENGINE_METHODS: &[&str] = &[
     "proposals.list",
     "proposals.pending_count",
     "proposals.reject",
+    "proposals.revert_fields",
     "proposals.undo",
     "providers.list",
     "providers.list_models",
@@ -1105,6 +1107,7 @@ mod security_boundary_tests {
             "agent.usage",
             "agent.organize",
             "agent.review_status",
+            "agent.world_edit",
         ] {
             assert!(
                 is_renderer_engine_method(method),

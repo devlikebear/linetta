@@ -14,6 +14,8 @@ import { useI18n } from "../lib/i18n";
 import { useToast } from "./ToastProvider";
 import { rpcErrorMessage } from "../lib/rpcMessage";
 import { X } from "../lib/icons";
+import { fieldLabel, isFieldChange } from "../lib/fieldChange";
+import { FieldDiff } from "./WorldAi";
 import "./ProposalInbox.css";
 
 /** The suggestions inbox (story-assist Phase 3): an agent's
@@ -68,8 +70,14 @@ function groupKindFor(opType: ProposalOpType, op: { kind?: string }): GroupKind 
 
 /** The field(s) a lightweight in-place edit offers, per op type — just
  *  enough to fix a name, role, summary or label without leaving the row. */
-function editableFields(opType: ProposalOpType): Array<{ key: keyof ProposalOp; labelKey: string; multiline?: boolean }> {
-  switch (opType) {
+function editableFields(item: SuggestionItem): Array<{ key: keyof ProposalOp; labelKey: string; multiline?: boolean }> {
+  // A change to one field can only be reworded; an attribute has no plain
+  // text of its own in the op to reword.
+  if (item.before) {
+    return item.before.field === "attribute" ? []
+      : [{ key: item.before.field, labelKey: `proposals.edit.${item.before.field}`, multiline: item.before.field === "summary" }];
+  }
+  switch (item.op_type) {
     case "create_entity":
     case "update_entity":
       return [
@@ -127,6 +135,8 @@ export function ProposalInbox({ projectId, onClose, onOpenNode }: Readonly<Props
   // accept/reject, so the buttons never offer to revert a batch the writer
   // already moved past.
   const [lastUndoBatchIds, setLastUndoBatchIds] = useState<string[]>([]);
+  // The same for changes to one field of an element, which are put back one by one.
+  const [lastFieldIds, setLastFieldIds] = useState<string[]>([]);
 
   useEngineEvent<McpChangedPayload>("mcp-changed", (event) => {
     if (event.project_id && event.project_id !== projectId) return;
@@ -223,7 +233,7 @@ export function ProposalInbox({ projectId, onClose, onOpenNode }: Readonly<Props
     for (const b of visibleBatches) {
       for (const it of b.items) {
         if (it.status !== "pending" && it.status !== "failed" && it.status !== "reverting") continue;
-        const k = groupKindFor(it.op_type, it.op);
+        const k = groupKindFor(it.op_type, it.target_kind ? { kind: it.target_kind } : it.op);
         const list = groups.get(k) ?? [];
         list.push(it);
         groups.set(k, list);
@@ -309,6 +319,7 @@ export function ProposalInbox({ projectId, onClose, onOpenNode }: Readonly<Props
       setSelected(new Set());
       setDrafts({});
       setLastUndoBatchIds(res.undo_batch_ids ?? []);
+      setLastFieldIds(res.items.filter((it) => it.result?.applied != null).map((it) => it.id));
       setRevision((n) => n + 1);
     } catch (e) {
       showToast(rpcErrorMessage(e, t));
@@ -325,6 +336,7 @@ export function ProposalInbox({ projectId, onClose, onOpenNode }: Readonly<Props
       showToast(t("proposals.toast.rejected", { count: selected.size }));
       setSelected(new Set());
       setLastUndoBatchIds([]);
+      setLastFieldIds([]);
       setRevision((n) => n + 1);
     } catch (e) {
       showToast(rpcErrorMessage(e, t));
@@ -354,6 +366,21 @@ export function ProposalInbox({ projectId, onClose, onOpenNode }: Readonly<Props
     }
   }
 
+  async function undoFields() {
+    setBusy(true);
+    try {
+      const res = await proposalsApi.revertFields(projectId, lastFieldIds);
+      const kept = res.items.filter((it) => it.status !== "pending").length;
+      showToast(kept > 0 ? t("worldAi.undo.kept", { count: kept }) : t("proposals.toast.fieldsUndone"));
+      setLastFieldIds([]);
+      setRevision((n) => n + 1);
+    } catch (e) {
+      showToast(rpcErrorMessage(e, t));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const groupLabel = (k: GroupKind) => t(`proposals.group.${k}`);
 
   return (
@@ -371,8 +398,10 @@ export function ProposalInbox({ projectId, onClose, onOpenNode }: Readonly<Props
             <option value="all">{t("proposals.filterAll")}</option>
             {(batches ?? []).map((b) => (
               <option key={b.id} value={b.id}>
-                {b.purpose === "organize" ? `${t("proposals.purpose.organize")} · ` : ""}
-                {b.summary || b.id}
+                {[
+                  b.purpose === "organize" ? t("proposals.purpose.organize") : b.purpose === "world_edit" ? t("worldAi.purpose") : "",
+                  b.summary || (b.purpose === "world_edit" ? "" : b.id),
+                ].filter(Boolean).join(" · ")}
               </option>
             ))}
           </select>
@@ -399,6 +428,12 @@ export function ProposalInbox({ projectId, onClose, onOpenNode }: Readonly<Props
               {t("proposals.undoBatch")}
             </button>
           ))}
+        </div>
+      )}
+
+      {lastFieldIds.length > 0 && (
+        <div className="pi-undo">
+          <button type="button" className="chip" disabled={busy} onClick={() => void undoFields()}>{t("proposals.undoBatch")}</button>
         </div>
       )}
 
@@ -440,8 +475,9 @@ export function ProposalInbox({ projectId, onClose, onOpenNode }: Readonly<Props
                           onChange={() => toggleSelect(item)}
                           aria-label={item.summary}
                         />
-                        <span className="pi-summary">{item.summary}</span>
+                        <span className="pi-summary">{isFieldChange(item) ? `${item.target_name ?? "?"} · ${fieldLabel(item.before, t)}` : item.summary}</span>
                       </label>
+                      {isFieldChange(item) && <FieldDiff item={item} />}
 
                       {item.status === "reverting" && (
                         <p className="pi-note pi-note-reverting" data-testid={`proposal-item-reverting-${item.id}`}>
@@ -514,7 +550,9 @@ export function ProposalInbox({ projectId, onClose, onOpenNode }: Readonly<Props
                         </div>
                       )}
 
-                      {item.result.code === "name_taken" ? (
+                      {item.result.code === "field_changed" ? (
+                        <p className="pi-note pi-note-error">{t("worldAi.changed")}</p>
+                      ) : item.result.code === "name_taken" ? (
                         <p className="pi-note pi-note-error">{t("proposals.item.nameTaken", { name: item.op.name ?? "" })}</p>
                       ) : (
                         // dependency_missing is the unmet-dependency note above, in the writer's language.
@@ -524,19 +562,21 @@ export function ProposalInbox({ projectId, onClose, onOpenNode }: Readonly<Props
                         )
                       )}
 
-                      <div className="pi-row-actions">
-                        <button
-                          type="button"
-                          className="pi-link"
-                          onClick={() => setEditing(isEditing ? null : item.id)}
-                        >
-                          {isEditing ? t("proposals.edit.close") : t("proposals.edit.open")}
-                        </button>
-                      </div>
+                      {editableFields(item).length > 0 && (
+                        <div className="pi-row-actions">
+                          <button
+                            type="button"
+                            className="pi-link"
+                            onClick={() => setEditing(isEditing ? null : item.id)}
+                          >
+                            {isEditing ? t("proposals.edit.close") : t("proposals.edit.open")}
+                          </button>
+                        </div>
+                      )}
 
                       {isEditing && (
                         <div className="pi-edit-form">
-                          {editableFields(item.op_type).map((f) => {
+                          {editableFields(item).map((f) => {
                             const value = (draft?.[f.key] as string | undefined) ?? (item.op[f.key] as string | undefined) ?? "";
                             return (
                               <label key={String(f.key)} className="pi-edit-field">

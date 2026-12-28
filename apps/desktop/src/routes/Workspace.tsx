@@ -29,6 +29,8 @@ import { ZenMode } from "../components/ZenMode";
 import { ContextPanel, SaveStatusPill, type SaveStatus } from "../components/ContextPanel";
 import { ViewPopover } from "../components/ViewPopover";
 import { BrandMark } from "../components/BrandMark";
+import { isTrial } from "../lib/providers";
+import type { ProviderID } from "../lib/types";
 import { CanonPanel, type CanonMemory } from "../components/CanonPanel";
 import { StylePanel } from "../components/StylePanel";
 import { useHeldSlot } from "../hooks/useHeldSlot";
@@ -351,6 +353,12 @@ export function Workspace() {
   const [syncStatus] = useSyncStatus(vaultAvailable);
   // A turn outlives the panel, so the toolbar says when one is running.
   const agentRunning = useAgentRunning(load?.project.id, agentAvailable);
+  // Story World's AI button: gone without an agent, and where it cannot run
+  // it stays to say why.
+  const worldAi = agentAvailable && settingsRow ? {
+    blocked: isTrial(settingsRow.provider as ProviderID) ? "trial" as const
+      : settingsRow.review_tools_enabled === false ? "off" as const : null,
+  } : undefined;
   const [tourOpen, setTourOpen] = useState(false);
   const [mentioned, setMentioned] = useState<Entity[]>([]);
   const [autoMentionBusy, setAutoMentionBusy] = useState(false);
@@ -3095,6 +3103,7 @@ export function Workspace() {
             key={slot.entitySheetId}
             entityId={slot.entitySheetId}
             onDirtyChange={setPanelDirty}
+            ai={worldAi}
             onOpenEntity={(entityId) => setEntitySheetId(entityId)}
             onClose={() => {
               setEntitySheetId(null);
@@ -3152,6 +3161,7 @@ export function Workspace() {
             nodeId={load.node.id}
             onOpenNode={(nodeId) => { void navigateToNode({ id: nodeId } as NodeRow); }}
             memory={canonMemory}
+            ai={worldAi}
             onFindImpact={impactBusy ? undefined : findImpact}
             impactTarget={continuityFocusRequest == null ? undefined : impactTarget}
             impactBusy={impactBusy}
