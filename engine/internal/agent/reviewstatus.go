@@ -80,6 +80,7 @@ const (
 	reasonNoReport  = "no_report"
 	reasonChanged   = "scene_changed"
 	reasonCap       = "cap"
+	reasonPartial   = "partial_read"
 )
 
 type reviewTarget struct {
@@ -215,11 +216,15 @@ func (r *reviewRun) execute(ctx context.Context) []sceneReview {
 			out = append(out, res)
 			continue
 		}
+		whole, _ := budget.reads.whole(t.id, t.scene.Version, false)
 		rep, found, err := l.Report(bg, t.id, t.scene.Version, r.started)
 		switch {
 		case err != nil:
 			logf("episode review after turn %s: reading the report of %s: %v", st.runID, t.id, err)
 			res.Status, res.Reason = reviewFailed, reasonProvider
+		case found && !whole:
+			// What it found stands, but the end of the scene went unread.
+			res.Status, res.Reason, res.Findings, res.Count = reviewFailed, reasonPartial, rep.Findings, len(rep.Findings)
 		case found:
 			res.Status, res.Findings, res.Count = reviewDone, rep.Findings, len(rep.Findings)
 		default:

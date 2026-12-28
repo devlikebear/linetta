@@ -266,6 +266,7 @@ func (s *Service) boundedPass(ctx context.Context, st loopState, name string, ms
 			// source=agent, so a skill that appears out of nowhere is at least
 			// traceable.
 			result := st.session.call(ctx, "", call.Name, call.Arguments)
+			budget.reads.note("", result.Read)
 			msgs = append(msgs, llm.ChatMessage{
 				Role: "tool", ToolCallID: call.ID, Content: result.Text,
 			})

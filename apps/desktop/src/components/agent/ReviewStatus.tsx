@@ -88,6 +88,8 @@ export function ReviewStatus({ projectId, nodeIds }: Readonly<{ projectId: strin
         return t("agentReview.reason.no_report");
       case "scene_changed":
         return t("agentReview.reason.scene_changed");
+      case "partial_read":
+        return t("agentReview.reason.partial_read");
       default:
         return t("agentReview.reason.other");
     }

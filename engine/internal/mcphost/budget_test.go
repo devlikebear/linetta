@@ -378,8 +378,11 @@ func TestThreeTrimmedToolsStayUnderTheirSharedCeiling(t *testing.T) {
 	// it to 29,662B.
 	// Meaning search on linetta_search_manuscript (#384 Phase 3: the mode
 	// input and the semantic flag on its output) took it to 29,770B.
-	if total > 29800 {
-		t.Errorf("the original tool budget (excluding linetta_report_continuity) is %dB, want <= 29800B "+
+	// Reading a long scene in pages (linetta_read_scene's cursor, the five
+	// fields that say which page came back, and the clause saying to follow
+	// them) took it to 30,119B.
+	if total > 30150 {
+		t.Errorf("the original tool budget (excluding linetta_report_continuity) is %dB, want <= 30150B "+
 			"(#132 trimmed it from 27687B to 26525B; story-assist raised it to 27100B, 27400B, then 27500B)", total)
 	}
 }
