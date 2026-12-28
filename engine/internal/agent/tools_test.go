@@ -73,8 +73,8 @@ func TestSchemas_carryNameDescriptionAndParameters(t *testing.T) {
 	if err != nil {
 		t.Fatalf("schemas: %v", err)
 	}
-	if len(got) != 1 {
-		t.Fatalf("got %d schemas, want 1", len(got))
+	if len(got) != 2 || got[1].Function.Name != readRestTool {
+		t.Fatalf("got %d schemas, want the tool and %s", len(got), readRestTool)
 	}
 	if got[0].Type != "function" {
 		t.Errorf("Type = %q, want function", got[0].Type)
@@ -136,22 +136,6 @@ func TestCall_toolErrorIsAResultNotAFailure(t *testing.T) {
 	}
 	if !strings.Contains(got.Text, "version conflict") {
 		t.Errorf("Text = %q, want the tool's own message", got.Text)
-	}
-}
-
-// linetta_read_scene legitimately returns long scenes, so the cap is generous
-// — but a loop that keeps pasting a novel into the context has to hit a wall.
-func TestCall_truncatesAnOversizedResult(t *testing.T) {
-	s := newSession(t, stubTools(nil))
-	got := s.call(context.Background(), "run-1", "echo", `{"text":"huge"}`)
-	if !got.Truncated {
-		t.Error("want Truncated")
-	}
-	if len([]rune(got.Text)) > maxToolResultChars+200 {
-		t.Errorf("text is %d runes, want it capped near %d", len([]rune(got.Text)), maxToolResultChars)
-	}
-	if !strings.Contains(got.Text, "truncated") {
-		t.Error("the model must be told the result was cut")
 	}
 }
 

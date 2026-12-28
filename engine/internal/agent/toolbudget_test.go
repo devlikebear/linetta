@@ -422,8 +422,8 @@ func TestRun_aTrialTurnIsOfferedTheTrialSetOnItsOwnSession(t *testing.T) {
 		t.Errorf("switching the trial on built %d tool servers in total, want %d", *registrations, built+1)
 	}
 	offered := offeredTools(c.options().Tools)
-	if len(offered) != len(mcphost.TrialToolNames)+1 || !offered[askWriterTool] {
-		t.Errorf("a trial turn was offered %d tools, want %d with %s", len(offered), len(mcphost.TrialToolNames)+1, askWriterTool)
+	if len(offered) != len(mcphost.TrialToolNames)+2 || !offered[askWriterTool] || !offered[readRestTool] {
+		t.Errorf("a trial turn was offered %d tools, want %d with %s and %s", len(offered), len(mcphost.TrialToolNames)+2, askWriterTool, readRestTool)
 	}
 	for _, n := range mcphost.TrialToolNames {
 		if !offered[n] {

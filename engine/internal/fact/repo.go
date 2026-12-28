@@ -78,14 +78,20 @@ func (r *Repo) Get(ctx context.Context, id string) (Card, error) {
 	return card, err
 }
 
+// MaxListLimit is the most cards one List returns: a page of 200, and one more
+// to tell whether another follows.
+const MaxListLimit = 201
+
 func (r *Repo) List(ctx context.Context, f ListFilter) ([]Card, error) {
 	if strings.TrimSpace(f.ProjectID) == "" {
 		return nil, fmt.Errorf("list facts: project_id required")
 	}
 	limit := f.Limit
-	if limit <= 0 || limit > 100 {
+	if limit <= 0 {
 		limit = 50
 	}
+	limit = min(limit, MaxListLimit)
+	offset := max(f.Offset, 0)
 	var (
 		rows *sql.Rows
 		err  error
@@ -93,13 +99,13 @@ func (r *Repo) List(ctx context.Context, f ListFilter) ([]Card, error) {
 	if f.NodeID != nil && strings.TrimSpace(*f.NodeID) != "" {
 		rows, err = r.s.DB().QueryContext(ctx, cardSelect+`
 WHERE project_id = ? AND (node_id = ? OR node_id IS NULL)
-ORDER BY updated_at DESC, created_at DESC
-LIMIT ?`, f.ProjectID, *f.NodeID, limit)
+ORDER BY updated_at DESC, created_at DESC, id
+LIMIT ? OFFSET ?`, f.ProjectID, *f.NodeID, limit, offset)
 	} else {
 		rows, err = r.s.DB().QueryContext(ctx, cardSelect+`
 WHERE project_id = ?
-ORDER BY updated_at DESC, created_at DESC
-LIMIT ?`, f.ProjectID, limit)
+ORDER BY updated_at DESC, created_at DESC, id
+LIMIT ? OFFSET ?`, f.ProjectID, limit, offset)
 	}
 	if err != nil {
 		return nil, err

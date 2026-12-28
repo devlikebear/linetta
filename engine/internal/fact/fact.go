@@ -112,6 +112,7 @@ type ListFilter struct {
 	ProjectID string  `json:"project_id"`
 	NodeID    *string `json:"node_id,omitempty"`
 	Limit     int     `json:"limit,omitempty"`
+	Offset    int     `json:"offset,omitempty"`
 }
 
 func ValidStatus(v string) bool {

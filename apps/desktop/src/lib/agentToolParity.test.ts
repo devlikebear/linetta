@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { parseToolEvent, readCitations } from "../components/agent/AgentPanel";
 import { readAppFile } from "../test/readSource";
-import { HISTORY_TOOL_NAMES, READ_TOOL_NAMES, WEB_TOOL_NAMES, WRITE_TOOL_NAMES, toolKind, toolLabelKey } from "./agentTools";
+import { AGENT_READ_TOOL_NAMES, HISTORY_TOOL_NAMES, READ_TOOL_NAMES, WEB_TOOL_NAMES, WRITE_TOOL_NAMES, toolKind, toolLabelKey } from "./agentTools";
 import { messageCatalogs } from "./i18n";
 import type { AppLanguage } from "./types";
 
@@ -60,6 +60,12 @@ describe("agent tool catalogue parity with the engine", () => {
     expect([...WEB_TOOL_NAMES].sort()).toEqual((await goWebNames()).sort());
   });
 
+  it("knows the read the agent answers itself", async () => {
+    const src = await readAppFile("../../engine/internal/agent/readrest.go");
+    expect(src).toContain(`readRestTool = "${AGENT_READ_TOOL_NAMES[0]}"`);
+    expect(toolKind(AGENT_READ_TOOL_NAMES[0])).toBe("read");
+  });
+
   it("never classifies an engine write tool as a read", async () => {
     for (const name of await goWriteNames()) {
       expect(toolKind(name), `${name} must not read as a read tool`).toBe("write");
@@ -67,7 +73,7 @@ describe("agent tool catalogue parity with the engine", () => {
   });
 
   it("has a short label for every engine tool, in every language", async () => {
-    const names = [...(await goReadNames()), ...(await goHistoryNames()), ...(await goWebNames()), ...(await goWriteNames())];
+    const names = [...(await goReadNames()), ...(await goHistoryNames()), ...(await goWebNames()), ...(await goWriteNames()), ...AGENT_READ_TOOL_NAMES];
     expect(names.length).toBeGreaterThan(10);
     for (const name of names) {
       const key = toolLabelKey(name);
@@ -82,7 +88,7 @@ describe("agent tool catalogue parity with the engine", () => {
   });
 
   it("carries no label for a tool the engine does not have", async () => {
-    const names = new Set([...(await goReadNames()), ...(await goHistoryNames()), ...(await goWebNames()), ...(await goWriteNames())]);
+    const names = new Set([...(await goReadNames()), ...(await goHistoryNames()), ...(await goWebNames()), ...(await goWriteNames()), ...AGENT_READ_TOOL_NAMES]);
     const stale = Object.keys(messageCatalogs.ko)
       .filter((key) => key.startsWith("agentPanel.toolName."))
       .map((key) => key.slice("agentPanel.toolName.".length))

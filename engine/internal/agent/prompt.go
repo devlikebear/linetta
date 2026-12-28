@@ -24,7 +24,7 @@ import (
 // Runes, not bytes: Linetta's writers work mostly in Korean and Japanese, and
 // 40,000 bytes of Hangul is about 13,300 characters — a third of the budget
 // the spec asks for, so a Korean conversation would lose its earlier turns
-// three times sooner than an English one. tools.go's capText and loop.go's
+// three times sooner than an English one. readrest.go's fit and loop.go's
 // summarize already count runes for the same reason.
 const historyBudget = 40000
 

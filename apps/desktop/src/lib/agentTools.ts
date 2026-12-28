@@ -57,6 +57,9 @@ export const HISTORY_TOOL_NAMES = [
  *  WebToolNames. A lookup, so the panel calls it a read. */
 export const WEB_TOOL_NAMES = ["linetta_web_search"] as const;
 
+/** Reads the agent answers itself: engine/internal/agent/readrest.go. */
+export const AGENT_READ_TOOL_NAMES = ["linetta_read_rest"] as const;
+
 export const WRITE_TOOL_NAMES = [
   "linetta_set_character_visuals",
   "linetta_set_art_style",
@@ -91,7 +94,7 @@ export const WRITE_TOOL_NAMES = [
   "linetta_set_part_arc",
 ] as const;
 
-const READS: ReadonlySet<string> = new Set([...READ_TOOL_NAMES, ...HISTORY_TOOL_NAMES, ...WEB_TOOL_NAMES]);
+const READS: ReadonlySet<string> = new Set([...READ_TOOL_NAMES, ...HISTORY_TOOL_NAMES, ...WEB_TOOL_NAMES, ...AGENT_READ_TOOL_NAMES]);
 const WRITES: ReadonlySet<string> = new Set(WRITE_TOOL_NAMES);
 
 /** The tools that change what the continuity list shows. */

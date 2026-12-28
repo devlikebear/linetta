@@ -341,7 +341,8 @@ func TestSampleCheckCarriesNoConversationAndOnlyReadsAndReports(t *testing.T) {
 	if len(c.lastMessages) != 2 {
 		t.Fatalf("messages = %d: nothing of the conversation may come along", len(c.lastMessages))
 	}
-	if got := strings.Join(c.offered[1], ","); got != "linetta_read_scene,linetta_report_continuity" && got != "linetta_report_continuity,linetta_read_scene" {
+	offered := slices.Sorted(slices.Values(c.offered[1]))
+	if got := strings.Join(offered, ","); got != "linetta_read_rest,linetta_read_scene,linetta_report_continuity" {
 		t.Fatalf("offered %q", got)
 	}
 }

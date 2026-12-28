@@ -352,7 +352,8 @@ type getPlotOutput struct {
 type getFactCardsInput struct {
 	ProjectID string `json:"project_id" jsonschema:"id of the work"`
 	NodeID    string `json:"node_id,omitempty" jsonschema:"restrict to cards attached to this scene"`
-	Limit     int    `json:"limit,omitempty"`
+	Limit     int    `json:"limit,omitempty" jsonschema:"at most 200; default 50"`
+	Offset    int    `json:"offset,omitempty" jsonschema:"next_offset from the previous page"`
 }
 
 func (in getFactCardsInput) scope() (string, string) { return in.ProjectID, in.NodeID }
@@ -368,6 +369,9 @@ type factRow struct {
 
 type getFactCardsOutput struct {
 	Cards []factRow `json:"cards"`
+	// NextOffset is set when there are more cards. The list used to stop at its
+	// limit without a word.
+	NextOffset int `json:"next_offset,omitempty"`
 }
 
 // registerReadTools installs every read tool, each wrapped so the call lands
@@ -1123,10 +1127,12 @@ func (d ToolDeps) getFactCards(ctx context.Context, _ *mcp.CallToolRequest, in g
 	if d.Facts == nil {
 		return toolErr("the Fact Book is unavailable in this build"), getFactCardsOutput{}, nil
 	}
-	filter := fact.ListFilter{ProjectID: p.ID, Limit: in.Limit}
-	if filter.Limit <= 0 || filter.Limit > 200 {
-		filter.Limit = 50
+	limit := in.Limit
+	if limit <= 0 {
+		limit = 50
 	}
+	limit = min(limit, fact.MaxListLimit-1)
+	filter := fact.ListFilter{ProjectID: p.ID, Limit: limit + 1, Offset: max(in.Offset, 0)}
 	if nodeID := strings.TrimSpace(in.NodeID); nodeID != "" {
 		if _, errResult := d.requireNode(ctx, nodeID); errResult != nil {
 			return errResult, getFactCardsOutput{}, nil
@@ -1138,6 +1144,10 @@ func (d ToolDeps) getFactCards(ctx context.Context, _ *mcp.CallToolRequest, in g
 		return toolErr("could not read the Fact Book: %v", err), getFactCardsOutput{}, nil
 	}
 	out := getFactCardsOutput{Cards: []factRow{}}
+	if len(cards) > limit {
+		cards = cards[:limit]
+		out.NextOffset = filter.Offset + limit
+	}
 	for _, c := range cards {
 		row := factRow{
 			FactID:   c.ID,
