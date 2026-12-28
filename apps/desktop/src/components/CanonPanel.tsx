@@ -1,4 +1,4 @@
-import type { FindImpact } from "../lib/writerTools";
+import type { FindImpact, ImpactTarget } from "../lib/writerTools";
 import { ArtStyleSection } from "./ArtStyleSection";
 import { StyleSection } from "./StyleSection";
 import { ContinuitySection } from "./ContinuitySection";
@@ -27,7 +27,7 @@ import "./CanonPanel.css";
 const KINDS: EntityKind[] = ["character", "place", "item", "concept"];
 
 interface Props {
-  impactTarget?: string;
+  impactTarget?: ImpactTarget;
   impactBusy?: boolean;
   reviewOptions?: React.ReactNode;
   onFindImpact?: FindImpact;

@@ -4,7 +4,7 @@ import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { Search, Maximize2, BookOpen, BookOpenText, Bookmark, Pencil, Library, ListTree, Replace, Keyboard, Bot, Cloud, Columns2, Highlighter, StickyNote, Image as ImageIcon } from "lucide-react";
 import { organizeEpisode } from "../lib/organizeEpisode";
 import { WriterNotes } from "../components/WriterNotes";
-import { idleBackup, parkSidePane, revertBlock, type FindImpact } from "../lib/writerTools";
+import { idleBackup, parkSidePane, revertBlock, type FindImpact, type ImpactTarget } from "../lib/writerTools";
 import { folderSyncNow, continuity, agent as agentApi, syncApi, nodes, projects, snapshots, entities as entitiesApi, mentions as mentionsApi, threads as threadsApi, beats as beatsApi, search as searchApi, settings as settingsApi, exportApi, gitSync, stats as statsApi, diagnostics as diagnosticsApi, publishApi, vaultApi, illustrations as illustrationsApi, illustrationRequests as illustrationRequestsApi } from "../lib/rpc";
 import { reasonMessage, rpcErrorMessage, saveErrorMessage } from "../lib/rpcMessage";
 import { McpToggle } from "../components/McpToggle";
@@ -1632,8 +1632,8 @@ export function Workspace() {
   // ContinuitySection (via CanonPanel) reacts even when canonOpen was
   // already true and a plain setCanonOpen(true) would be a no-op render.
   const [impactBusy, setImpactBusy] = useState(false);
-  const [impactTarget, setImpactTarget] = useState<string>();
-  const openContinuityForScene = useCallback((target?: string) => {
+  const [impactTarget, setImpactTarget] = useState<ImpactTarget>();
+  const openContinuityForScene = useCallback((target?: ImpactTarget) => {
     setImpactTarget(target);
     setFactBookSelectedClaimRequest(null);
     setFactBookHighlightId(null);
@@ -1658,8 +1658,9 @@ export function Workspace() {
     try {
       await flushPendingSave();
       if (unsavedScenesRef.current.size) throw new Error(t("writer.failed"));
+      const since = Date.now();
       await continuity.impactCheck(projectId, kind, id);
-      if (loadRef.current?.project.id === projectId) openContinuityForScene(`${kind}:${id}`);
+      if (loadRef.current?.project.id === projectId) openContinuityForScene({ key: `${kind}:${id}`, since });
     } catch (e) {
       setImpactBusy(false);
       showToast(rpcErrorMessage(e, t));

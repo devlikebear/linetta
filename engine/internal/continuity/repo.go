@@ -6,12 +6,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/google/uuid"
 
 	"github.com/devlikebear/linetta/engine/internal/store"
 )
+
+// Manual reviews end with a stable setting key even when the label changes.
+var impactKey = regexp.MustCompile(` \[(fact|ledger):[a-zA-Z0-9_-]+\]$`)
 
 // ErrNotFound is returned when an observation id does not exist.
 var ErrNotFound = errors.New("continuity observation not found")
@@ -74,8 +78,13 @@ func (r *Repo) Record(ctx context.Context, now int64, in ReportInput, source str
 	query := `UPDATE continuity_observations SET status=?,status_at=? WHERE node_id=? AND status=?`
 	args := []any{StatusReplaced, now, nodeID, StatusOpen}
 	if note := strings.TrimSpace(in.Note); strings.HasPrefix(note, "영향 검사:") {
-		query += ` AND check_id IN (SELECT id FROM continuity_checks WHERE node_id=? AND note=?)`
-		args = append(args, nodeID, note)
+		if key := impactKey.FindString(note); key != "" {
+			query += ` AND check_id IN (SELECT id FROM continuity_checks WHERE node_id=? AND note LIKE '영향 검사:%' AND substr(note,-length(?))=?)`
+			args = append(args, nodeID, key, key)
+		} else {
+			query += ` AND check_id IN (SELECT id FROM continuity_checks WHERE node_id=? AND note=?)`
+			args = append(args, nodeID, note)
+		}
 	}
 	if _, err := tx.ExecContext(ctx, query, args...); err != nil {
 		return Check{}, err

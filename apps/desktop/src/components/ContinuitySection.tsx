@@ -38,7 +38,7 @@ interface Props {
    *  them instead of leaving the section collapsed and scoped to the
    *  whole work. Any new value (not the initial one) re-triggers this;
    *  undefined/null never does. */
-  impactTarget?: string;
+  impactTarget?: import("../lib/writerTools").ImpactTarget;
   impactBusy?: boolean;
   focusRequest?: number | null;
 }
@@ -159,12 +159,12 @@ export function ContinuitySection({
     return () => {
       cancelled = true;
     };
-  }, [projectId, nodeId, scope, revision]);
+  }, [projectId, nodeId, scope, revision, impactBusy]);
 
   const filtered = onlyImpact && impactTarget;
   const groups = useMemo(() => {
     const rows = checks ?? [];
-    return groupByScene(filtered ? rows.filter(c => c.note?.endsWith(` [${filtered}]`)) : rows);
+    return groupByScene(filtered ? rows.filter(c => c.checked_at >= filtered.since && c.note?.endsWith(` [${filtered.key}]`)) : rows);
   }, [checks, filtered]);
 
   const setObservationStatus = useCallback(

@@ -3,6 +3,7 @@ import { paragraphRanges } from "./paragraphRanges";
 import type { DiffBlock } from "./textDiff";
 
 export type Change = Extract<DiffBlock, { kind: "change" }>;
+export type ImpactTarget = { key: string; since: number };
 export type FindImpact = (kind: "ledger" | "fact", id: string) => void;
 
 // Numbered prose excludes blanks and illustrations. Replace only the blocks
