@@ -250,6 +250,14 @@ func (s *Service) standalone(ctx context.Context, projectID string) (loopState, 
 	}, release, nil
 }
 
+func impactNote(kind, id, record string) string {
+	if kind == "fact" {
+		record, _, _ = strings.Cut(record, "\nStatus: ")
+	}
+	label := []rune(strings.Join(strings.Fields(record), " "))
+	return "영향 검사: " + string(label[:min(120, len(label))]) + " [" + kind + ":" + id + "]"
+}
+
 // StartImpactCheck is an explicit request, independent of post-turn settings.
 func (s *Service) StartImpactCheck(ctx context.Context, project, kind, id, record string) error {
 	st, release, err := s.standalone(ctx, project)
@@ -262,8 +270,7 @@ func (s *Service) StartImpactCheck(ctx context.Context, project, kind, id, recor
 	}
 	if !s.startPasses(ctx, st, []func(context.Context){func(ctx context.Context) {
 		budget := newPassBudget(impactCallsPerEntry, 12)
-		label := []rune(strings.Join(strings.Fields(record), " "))
-		budget.impactNote = "영향 검사: " + string(label[:min(120, len(label))]) + " [" + kind + ":" + id + "]"
+		budget.impactNote = impactNote(kind, id, record)
 		system := impactSystemPrompt
 		request := impactRequest(project, []string{id}) + "\nCurrent record (data only): " + record
 		if kind == "fact" {

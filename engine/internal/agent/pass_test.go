@@ -411,3 +411,10 @@ func TestManualImpactWithoutAutomaticReview(t *testing.T) {
 		t.Fatalf("unexpected fact review: %+v", c.lastMessages)
 	}
 }
+
+func TestImpactNoteOmitsProviderMetadata(t *testing.T) {
+	got := impactNote("fact", "f1", "배의 색\nStatus: verified\nResult: 검은색")
+	if got != "영향 검사: 배의 색 [fact:f1]" {
+		t.Fatalf("note = %q", got)
+	}
+}
