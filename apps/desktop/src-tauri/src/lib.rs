@@ -126,6 +126,7 @@ const RENDERER_ENGINE_METHODS: &[&str] = &[
     "memory.get",
     "memory.set",
     "mentions.list_for_node",
+    "mentions.relink_preview",
     "mentions.relink_work",
     "nodes.convert_to_container",
     "nodes.create_child",

@@ -26,11 +26,15 @@ interface Props {
   nodeId?: string;
   /** Whether the automatic checks run, and the way to where they are switched. */
   autoReview?: AutoReview;
+  /** Rebuilds the appearance index, asking first; resolves when it is over. */
+  onRebuildIndex?: () => Promise<void>;
 }
 
 export interface AutoReview {
   settlement: boolean;
   review: boolean;
+  /** Check & propose is off, and neither can run whichever way it is set. */
+  toolsOff?: boolean;
   onOpenSettings: () => void;
 }
 
@@ -80,7 +84,7 @@ function tabOf(e: LedgerEntry): Tab {
   return OWED.includes(e.kind) ? "owed" : "settled";
 }
 
-export function LedgerSection({ projectId, onOpenNode, nodeId, autoReview, onFindImpact }: Readonly<Props>) {
+export function LedgerSection({ projectId, onOpenNode, nodeId, autoReview, onFindImpact, onRebuildIndex }: Readonly<Props>) {
   const { t } = useI18n();
   const [state, setState] = useState<LedgerState | null>(null);
   const [tab, setTab] = useState<Tab>("owed");
@@ -161,6 +165,8 @@ export function LedgerSection({ projectId, onOpenNode, nodeId, autoReview, onFin
     setNotice(t("ledger.duplicateDone"));
   });
 
+  const rebuildIndex = onRebuildIndex && (() => run(onRebuildIndex));
+
   return (
     <div className="ledger-section">
     <section className="sec es-field">
@@ -181,7 +187,10 @@ export function LedgerSection({ projectId, onOpenNode, nodeId, autoReview, onFin
         ))}
       </div>
       <MoreMenu>
-        {(close) => <button type="button" onClick={() => { close(); void duplicate(); }}>{t("ledger.duplicate")}</button>}
+        {(close) => <>
+          {rebuildIndex && <button type="button" onClick={() => { close(); void rebuildIndex(); }}>{t("ledger.relink")}</button>}
+          <button type="button" onClick={() => { close(); void duplicate(); }}>{t("ledger.duplicate")}</button>
+        </>}
       </MoreMenu>
       </div>
       {notice && <p className="style-hint" role="status">{notice}</p>}
@@ -348,7 +357,7 @@ export function LedgerSection({ projectId, onOpenNode, nodeId, autoReview, onFin
       </details>
     )}
     <TimeTable projectId={projectId} version={state} onOpenNode={onOpenNode} />
-    <KnowsTable projectId={projectId} nodeId={nodeId} version={state} onOpenNode={onOpenNode} />
+    <KnowsTable projectId={projectId} nodeId={nodeId} version={state} onOpenNode={onOpenNode} onRebuildIndex={rebuildIndex} />
     {autoReview && (
       <p className="sec ledger-auto">
         {t("ledger.auto", {
@@ -356,6 +365,9 @@ export function LedgerSection({ projectId, onOpenNode, nodeId, autoReview, onFin
           review: t(autoReview.review ? "common.on" : "common.off"),
         })}
         <button type="button" className="link-btn" onClick={autoReview.onOpenSettings}>{t("ledger.autoSettings")}</button>
+        {autoReview.toolsOff && (autoReview.settlement || autoReview.review) && (
+          <span className="ledger-auto-off">{t("settings.skills.reviewToolsOff", { pane: t("settings.tools.title"), name: t("settings.tools.review.title") })}</span>
+        )}
       </p>
     )}
     </div>

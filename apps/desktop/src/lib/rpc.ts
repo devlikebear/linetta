@@ -97,6 +97,8 @@ import type {
   ResolveTargetInput,
   ReplacePlan,
   ApplyReplaceResult,
+  RelinkPreview,
+  RelinkResult,
   SceneMention,
   SearchResult,
   Settings,
@@ -820,8 +822,10 @@ export const entities = {
 
 export const mentions = {
   /** Links scenes written before their names were registered. */
-  relinkWork: (projectId: string) =>
-    rpcCall<{ scenes: number; links: number }>("mentions.relink_work", { project_id: projectId }),
+  relinkPreview: (projectId: string) =>
+    rpcCall<RelinkPreview>("mentions.relink_preview", { project_id: projectId }),
+  relinkWork: (projectId: string, versions: Record<string, number>) =>
+    rpcCall<RelinkResult>("mentions.relink_work", { project_id: projectId, versions }),
   listForNode: (nodeId: string) =>
     rpcCall<Entity[]>("mentions.list_for_node", { node_id: nodeId }),
 };

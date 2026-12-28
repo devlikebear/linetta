@@ -88,13 +88,25 @@ func GetEntity(repo *entity.Repo) rpc.Handler {
 
 func UpdateEntity(repo *entity.Repo, now Clock) rpc.Handler {
 	return func(ctx context.Context, params json.RawMessage) (json.RawMessage, error) {
-		var in entity.UpdateInput
+		var in struct {
+			entity.UpdateInput
+			// RenameFacts are the ledger entries that take the new name.
+			RenameFacts []string `json:"rename_facts"`
+		}
 		if err := json.Unmarshal(params, &in); err != nil || in.ID == "" {
 			return nil, &rpc.MethodError{Code: rpc.CodeInvalidParams, Message: "id required"}
 		}
-		if err := repo.Update(ctx, now(), in); err != nil {
+		if err := repo.Edit(ctx, now(), in.UpdateInput, in.RenameFacts); err != nil {
 			if errors.Is(err, entity.ErrNotFound) {
 				return nil, rpc.NotFound(rpc.ReasonEntityNotFound, "entity not found")
+			}
+			if errors.Is(err, entity.ErrNameRequired) {
+				return nil, rpc.NotFound(rpc.ReasonEntityNameRequired, err.Error())
+			}
+			var taken *entity.NameTakenError
+			if errors.As(err, &taken) {
+				data, _ := json.Marshal(map[string]string{"reason": rpc.ReasonEntityNameTaken, "term": taken.Term, "name": taken.Holder})
+				return nil, &rpc.MethodError{Code: rpc.CodeInvalidParams, Message: err.Error(), Data: data}
 			}
 			return nil, &rpc.MethodError{Code: rpc.CodeInternalError, Message: err.Error()}
 		}

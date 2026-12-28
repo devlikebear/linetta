@@ -16,9 +16,10 @@ interface Props {
   /** Changes whenever the ledger was reloaded, so the table follows edits. */
   version?: unknown;
   onOpenNode?: (nodeId: string) => void;
+  onRebuildIndex?: () => Promise<void>;
 }
 
-export function KnowsTable({ projectId, nodeId, version, onOpenNode }: Readonly<Props>) {
+export function KnowsTable({ projectId, nodeId, version, onOpenNode, onRebuildIndex }: Readonly<Props>) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [scene, setScene] = useState(nodeId ?? "");
@@ -104,7 +105,10 @@ export function KnowsTable({ projectId, nodeId, version, onOpenNode }: Readonly<
         )
       )}
       {picked !== "" && data != null && data.rows.length === 0 && (
-        <p className="style-hint">{t("knows.noCast")}</p>
+        <p className="style-hint">
+          {t("knows.noCast")}{" "}
+          {onRebuildIndex && <button type="button" className="link-btn" onClick={() => void onRebuildIndex()}>{t("ledger.relink")}</button>}
+        </p>
       )}
     </details>
   );

@@ -45,6 +45,8 @@ const REASON_MESSAGE_KEYS: Record<string, MessageKey> = {
   direction_item_too_long: "direction.limit.item",
   direction_not_scene: "direction.notScene",
   entity_not_found: "errors.entityNotFound",
+  entity_name_taken: "errors.entityNameTaken",
+  entity_name_required: "errors.entityNameRequired",
   thread_not_found: "errors.threadNotFound",
   beat_not_found: "errors.beatNotFound",
   relationship_not_found: "errors.relationshipNotFound",
@@ -223,7 +225,9 @@ export function rpcErrorMessage(error: unknown, t: Translate): string {
   const reason = reasonOf(error);
   if (reason) {
     const key = REASON_MESSAGE_KEYS[reason];
-    if (key) return t(key);
+    // The rest of the data, when there is any, names what the sentence is about.
+    const { reason: _, ...about } = (error as { data: Record<string, string> }).data;
+    if (key) return Object.keys(about).length > 0 ? t(key, about) : t(key);
   }
   return String(error);
 }

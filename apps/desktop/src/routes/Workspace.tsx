@@ -83,6 +83,7 @@ import { findEpisodeNode } from "../lib/outlineEpisode";
 import { planChapterCreation, type CreateNodeStep } from "../lib/outlineCreate";
 import { normalizePlatformProfile, transformPlatformText } from "../lib/platformProfiles";
 import { onBeforeRestart } from "../lib/beforeRestart";
+import { matchedAlias } from "../lib/entityAlias";
 import { SceneSaveQueue } from "../lib/sceneSaveQueue";
 import { useWorkNotes } from "../hooks/useWorkNotes";
 import { useMcpChanges } from "../hooks/useMcpChanges";
@@ -752,7 +753,7 @@ export function Workspace() {
     search: async (query) => {
       if (!projectId) return [];
       const results = await entitiesApi.search(projectId, query);
-      return results.map((e) => ({ id: e.id, name: e.name, role: e.role }));
+      return results.map((e) => ({ id: e.id, name: e.name, role: e.role, alias: matchedAlias(e, query) }));
     },
     onStateChange: setMentionState,
   })), [projectId]);
@@ -1557,6 +1558,48 @@ export function Workspace() {
       setAutoMentionBusy(false);
     }
   }, [debouncedSave, load, refreshMentioned, sceneSaveQueue, showToast, t]);
+
+  /** Links names in scenes written before they were registered. It writes into
+   *  the manuscript, so the writer sees how much first, nothing is left unsaved
+   *  under it, and the open scene cannot be typed in until it is reloaded. */
+  const rebuildAppearanceIndex = useCallback(async () => {
+    if (!projectId) return;
+    const saved = async () => {
+      await flushPendingSave();
+      if (unsavedScenesRef.current.size > 0) throw new Error(t("workspace.relink.unsaved"));
+    };
+    await saved();
+    const plan = await mentionsApi.relinkPreview(projectId);
+    if (plan.scenes === 0) {
+      showToast(t("workspace.relink.none"));
+      return;
+    }
+    if (!(await confirmDialog(t("workspace.relink.confirm", { scenes: plan.scenes, links: plan.links })))) return;
+    const editor = liveEditor()?.editor;
+    const wasEditable = editor?.isEditable ?? false;
+    editor?.setEditable(false, false);
+    try {
+      await saved();
+      const done = await mentionsApi.relinkWork(projectId, plan.versions);
+      const open = loadRef.current?.node.id;
+      if (open && done.node_ids.includes(open)) {
+        await reloadSceneFromEngine(open);
+        await refreshMentioned(open);
+        setAutoMentionFound(0);
+      }
+      if (done.scenes > 0) {
+        folderBackup.touch();
+        void syncApi.touch(projectId).catch(() => {});
+      }
+      setCanonRefreshKey((k) => k + 1);
+      showToast([
+        t("workspace.relink.done", { scenes: done.scenes, links: done.links }),
+        done.skipped > 0 ? t("workspace.relink.skipped", { count: done.skipped }) : "",
+      ].filter(Boolean).join(" "), { durationMs: 5000 });
+    } finally {
+      if (editor && !editor.isDestroyed) editor.setEditable(wasEditable, false);
+    }
+  }, [confirmDialog, flushPendingSave, folderBackup, liveEditor, projectId, refreshMentioned, reloadSceneFromEngine, showToast, t]);
 
   const handleSceneTitleCommit = useCallback(
     async (title: string) => {
@@ -3168,11 +3211,13 @@ export function Workspace() {
             autoReview={agentAvailable && settingsRow ? {
               settlement: Boolean(settingsRow.agent_settlement_enabled),
               review: Boolean(settingsRow.agent_episode_review_enabled),
+              toolsOff: settingsRow.review_tools_enabled === false,
               onOpenSettings: () => void leaveTo(() => {
                 rememberSettingsCategory("agent");
                 navigate("/settings");
               }),
             } : undefined}
+            onRebuildIndex={rebuildAppearanceIndex}
             onOpenEntity={(entityId) => setEntitySheetId(entityId)}
             onOpenFact={openFactFromContinuity}
             onRevealPassage={(target) => {

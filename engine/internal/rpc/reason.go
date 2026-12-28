@@ -29,6 +29,10 @@ const (
 	ReasonUnsupportedImageType = "unsupported_image_type"
 	ReasonTooManyImages        = "too_many_images"
 	ReasonEntityNotFound       = "entity_not_found"
+	// A name or alias another element of the work already goes by. The data
+	// carries the term and that element's name beside the reason.
+	ReasonEntityNameTaken    = "entity_name_taken"
+	ReasonEntityNameRequired = "entity_name_required"
 
 	// Style rules the writer typed that the engine will not store (#162).
 	// It refuses rather than trims, so these are things a writer meets and

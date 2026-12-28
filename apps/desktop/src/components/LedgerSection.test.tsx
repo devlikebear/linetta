@@ -98,11 +98,28 @@ describe("LedgerSection", () => {
     await waitFor(() => expect(mocks.save).toHaveBeenCalledWith({ id: "l1", reach: "work" }));
   });
 
-  it("duplicates the work from the menu, and offers no index rebuild for now", async () => {
+  it("rebuilds the appearance index from the menu, then reads the ledger again", async () => {
+    const onRebuildIndex = vi.fn().mockResolvedValue(undefined);
+    render(<I18nProvider><LedgerSection projectId="p" onRebuildIndex={onRebuildIndex} /></I18nProvider>);
+    await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    fireEvent.click(screen.getByRole("button", { name: "Rebuild the appearance index" }));
+    await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(2));
+    expect(onRebuildIndex).toHaveBeenCalledTimes(1);
+  });
+
+  it("says why the automatic checks do not run while Check & propose is off", async () => {
+    const auto = { settlement: true, review: false, onOpenSettings: vi.fn() };
+    const { rerender } = render(<I18nProvider><LedgerSection projectId="p" autoReview={{ ...auto, toolsOff: true }} /></I18nProvider>);
+    expect(await screen.findByText(/Not running now/)).toBeTruthy();
+    rerender(<I18nProvider><LedgerSection projectId="p" autoReview={{ ...auto, settlement: false, toolsOff: true }} /></I18nProvider>);
+    expect(screen.queryByText(/Not running now/)).toBeNull();
+  });
+
+  it("duplicates the work from the menu", async () => {
     mocks.duplicate.mockResolvedValue({ project_id: "copy" });
     await renderSection();
     fireEvent.click(screen.getByRole("button", { name: "More" }));
-    expect(screen.queryByRole("button", { name: /appearance index/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Duplicate this work" }));
     await waitFor(() => expect(mocks.duplicate).toHaveBeenCalledWith("p", " (copy)"));
     expect((await screen.findByRole("status")).textContent).toContain("Copy made");

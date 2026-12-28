@@ -8,6 +8,8 @@ export interface MentionItem {
   name: string;
   /** Optional role for hint display. */
   role?: string;
+  /** The alias the query matched, when the name did not. */
+  alias?: string;
   /** True for the "new entity" sentinel; the consumer creates it before insert. */
   isNew?: boolean;
 }
@@ -41,7 +43,7 @@ export function buildMentionExtension(opts: BuildOpts) {
       char: "@",
       items: async ({ query }: { query: string }) => {
         const matched = await opts.search(query);
-        if (query.trim().length > 0 && !matched.some((m) => !m.isNew && m.name === query)) {
+        if (query.trim().length > 0 && !matched.some((m) => !m.isNew && (m.name === query || m.alias === query))) {
           matched.push({ name: query, isNew: true });
         }
         return matched;

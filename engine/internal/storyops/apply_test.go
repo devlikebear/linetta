@@ -449,3 +449,26 @@ func TestDeletingAPlannedEpisodeReportsItsPlan(t *testing.T) {
 		t.Fatalf("undo lost the plan: %q", n.Plan)
 	}
 }
+
+// An agent's rename keeps the old name findable, and an alias another element
+// goes by is refused with that element's name, before anything is created.
+func TestApplyOpsRenameKeepsTheOldNameAndRefusesATakenAlias(t *testing.T) {
+	svc, _, _, projectID, _ := newTestService(t)
+	ctx := context.Background()
+	made := svc.ApplyOps(ctx, projectID, "", Proposal{Ops: []Op{{Type: "create_entity", Ref: "e1", Name: "하린"}}}, now())
+	id := made.Created["entity:e1"]
+	res := svc.ApplyOps(ctx, projectID, "", Proposal{Ops: []Op{
+		{Type: "update_entity", EntityID: id, Name: "서하린"},
+		{Type: "create_entity", Ref: "e2", Name: "도윤", Aliases: []string{"하린"}},
+	}}, now())
+	if len(res.Failures) != 1 || !strings.Contains(res.Failures[0].Error, "서하린") {
+		t.Fatalf("failures = %+v", res.Failures)
+	}
+	ent, err := svc.entities.Get(ctx, id)
+	if err != nil || ent.Name != "서하린" || len(ent.Aliases) != 1 || ent.Aliases[0] != "하린" {
+		t.Errorf("renamed = %+v, %v", ent, err)
+	}
+	if _, found, _ := svc.entities.FindByName(ctx, projectID, "도윤"); found {
+		t.Error("the refused element was created")
+	}
+}

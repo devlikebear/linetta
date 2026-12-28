@@ -10,6 +10,7 @@ import { SheetPublishToggle } from "./SheetPublishToggle";
 import { WorldAiButton, WorldAiResults, WorldAiStrip, type WorldAiBlock } from "./WorldAi";
 import { fieldSlot, mergeAttributes } from "../lib/fieldChange";
 import { useWorldAi } from "../lib/worldAi";
+import { parseAliases } from "../lib/entityAlias";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { X, Plus, User, MapPin, Box, Lightbulb } from "../lib/icons";
 import { displayNodeLabel, entityAttributePresets, entityKindLabel, entityRolePresets, useI18n } from "../lib/i18n";
@@ -57,6 +58,10 @@ const caretToEnd = (e: FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => {
 const sorted = (attributes: Record<string, string>) =>
   JSON.stringify(Object.entries(attributes).sort(([a], [b]) => (a < b ? -1 : 1)));
 
+/** What the ledger compares by subject. What the story owes and cut plans keep
+ *  the wording they were written in. */
+const FACT_KINDS = new Set<LedgerEntry["kind"]>(["decision", "number", "timeline", "knowledge"]);
+
 const KIND_META: Record<EntityKind, { color: string; Icon: typeof User }> = {
   character: { color: "var(--t-sienna)", Icon: User },
   place: { color: "var(--t-teal)", Icon: MapPin },
@@ -68,6 +73,9 @@ export function EntitySheet({ entityId, onClose, onSaved, onNavigate, onContextC
   const { language, t } = useI18n();
   const [entity, setEntity] = useState<Entity | null>(null);
   const [draft, setDraft] = useState<UpdateEntityInput | null>(null);
+  const [aliasText, setAliasText] = useState("");
+  // A rename waiting for which of the ledger's facts go along.
+  const [rename, setRename] = useState<{ facts: LedgerEntry[]; picked: ReadonlySet<string> } | null>(null);
   const [attrRows, setAttrRows] = useState<{ key: string; value: string }[]>([]);
   const [visualSheet, setVisualSheet] = useState<CharacterVisualSheet | null>(null);
   const [visualDirty, setVisualDirty] = useState(false);
@@ -118,6 +126,7 @@ export function EntitySheet({ entityId, onClose, onSaved, onNavigate, onContextC
     setEntity(null);
     setError(null);
     setRels([]);
+    setRename(null);
     setEditing(new Set());
     setVisualsOpen(false);
     let cancelled = false;
@@ -132,6 +141,7 @@ export function EntitySheet({ entityId, onClose, onSaved, onNavigate, onContextC
         summary: e.summary,
         attributes: e.attributes,
       });
+      setAliasText(e.aliases.join(", "));
       setAttrRows(Object.entries(e.attributes).map(([key, value]) => ({ key, value })));
     }).catch((e) => { if (!cancelled) setError(rpcErrorMessage(e, t)); });
     refreshRels(entityId).catch((e) => { if (!cancelled) setError(rpcErrorMessage(e, t)); });
@@ -160,14 +170,16 @@ export function EntitySheet({ entityId, onClose, onSaved, onNavigate, onContextC
     return () => { cancelled = true; };
   }, [entity, currentSceneId]);
 
+  const aliasesChanged = entity != null && aliasText !== entity.aliases.join(", ")
+    && JSON.stringify(parseAliases(aliasText)) !== JSON.stringify(entity.aliases);
   const dirty = useMemo(() => {
     if (!entity || !draft) return false;
-    return visualDirty
+    return visualDirty || aliasesChanged
       || draft.name !== entity.name || draft.kind !== entity.kind
       || draft.role !== entity.role || draft.summary !== entity.summary
       || sorted(attributesOf(attrRows)) !== sorted(entity.attributes)
       || attrRows.some((row) => row.key.trim() === "" && row.value.trim() !== "");
-  }, [entity, draft, attrRows, visualDirty]);
+  }, [entity, draft, attrRows, visualDirty, aliasesChanged]);
   /** The fields typed in and not saved, which an AI change may not touch. */
   const unsavedFields = useMemo(() => {
     const out = new Set<string>();
@@ -186,6 +198,7 @@ export function EntitySheet({ entityId, onClose, onSaved, onNavigate, onContextC
     if (!entity) return;
     const next = await entities.get(entity.id);
     setEntity(next);
+    if (!aliasesChanged) setAliasText(next.aliases.join(", "));
     setDraft((cur) => cur && {
       ...cur,
       role: cur.role === entity.role ? next.role : cur.role,
@@ -221,11 +234,26 @@ export function EntitySheet({ entityId, onClose, onSaved, onNavigate, onContextC
   const edit = (field: string | number) => setEditing((cur) => new Set(cur).add(field));
 
   const onSave = async () => {
-    if (!draft) return;
+    if (!draft || !entity) return;
     setSaving(true);
     setError(null);
     try {
-      const saved = await entities.update({ ...draft, attributes: attributesOf(attrRows) });
+      const { name, ...rest } = draft;
+      const renamed = name !== undefined && name.trim() !== entity.name;
+      if (renamed && !rename) {
+        const facts = (await ledger.list(entity.project_id)).entries.filter((f) => FACT_KINDS.has(f.kind) && f.subject === entity.name);
+        if (facts.length > 0) {
+          setRename({ facts, picked: new Set(facts.map((f) => f.id)) });
+          return;
+        }
+      }
+      // Only what was changed here: the rest may have moved on meanwhile.
+      const saved = await entities.update({
+        ...rest,
+        ...(renamed ? { name: name.trim(), rename_facts: [...(rename?.picked ?? [])] } : {}),
+        ...(aliasesChanged ? { aliases: parseAliases(aliasText) } : {}),
+        attributes: attributesOf(attrRows),
+      });
       if (draft.kind === "character" && visualDirty && visualSheet?.entity_id === draft.id) {
         await visuals.setSheet(visualSheet);
       }
@@ -344,7 +372,7 @@ export function EntitySheet({ entityId, onClose, onSaved, onNavigate, onContextC
                   onFocus={caretToEnd}
                   aria-label={t("entity.namePlaceholder")}
                   value={draft.name ?? ""}
-                  onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+                  onChange={(e) => { setDraft({ ...draft, name: e.target.value }); setRename(null); }}
                   placeholder={t("entity.namePlaceholder")}
                 />
               ) : (
@@ -395,7 +423,21 @@ export function EntitySheet({ entityId, onClose, onSaved, onNavigate, onContextC
                   ))}
                 </div>
               )}
-              {entity.aliases.length > 0 && <p className="es-aliases">{t("canon.aliases", { list: entity.aliases.join(", ") })}</p>}
+              {editing.has("aliases") ? (
+                <input
+                  className="es-aliases"
+                  autoFocus
+                  onFocus={caretToEnd}
+                  aria-label={t("entity.aliases")}
+                  value={aliasText}
+                  onChange={(e) => setAliasText(e.target.value)}
+                  placeholder={t("entity.aliasesPlaceholder")}
+                />
+              ) : (
+                <button type="button" className={"es-read es-aliases" + (aliasText ? "" : " is-empty")} title={t("entity.edit")} onClick={() => edit("aliases")}>
+                  {aliasText ? t("canon.aliases", { list: aliasText }) : t("entity.addAlias")}
+                </button>
+              )}
               <div className="es-field">
                 {editing.has("summary") ? (
                   <textarea
@@ -638,10 +680,44 @@ export function EntitySheet({ entityId, onClose, onSaved, onNavigate, onContextC
             )}
           </div>
 
+          {dirty && rename && (
+            <div className="es-rename" role="group" aria-labelledby="es-rename-title">
+              <p id="es-rename-title">{t("entity.rename.title", { count: rename.facts.length, name: entity.name })}</p>
+              <label>
+                <input
+                  type="checkbox"
+                  autoFocus
+                  checked={rename.picked.size === rename.facts.length}
+                  onChange={(e) => setRename({ ...rename, picked: new Set(e.target.checked ? rename.facts.map((f) => f.id) : []) })}
+                />
+                <span>{t("entity.rename.all")}</span>
+              </label>
+              <ul>
+                {rename.facts.map((f) => (
+                  <li key={f.id}>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={rename.picked.has(f.id)}
+                        onChange={(e) => {
+                          const picked = new Set(rename.picked);
+                          if (e.target.checked) picked.add(f.id);
+                          else picked.delete(f.id);
+                          setRename({ ...rename, picked });
+                        }}
+                      />
+                      <span>{[f.attribute, f.body].filter(Boolean).join(" · ")}</span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+              <p className="es-rename-hint">{t("entity.rename.hint")}</p>
+            </div>
+          )}
           {dirty && <div className="panel-foot">
             <span className="spacer" />
-            <button type="button" className="btn ghost sm" onClick={() => void leave(onClose)} disabled={saving}>{t("common.cancel")}</button>
-            <button type="button" className="btn accent sm" onClick={onSave} disabled={saving}>
+            <button type="button" className="btn ghost sm" onClick={() => (rename ? setRename(null) : void leave(onClose))} disabled={saving}>{t("common.cancel")}</button>
+            <button type="button" className="btn accent sm" onClick={onSave} disabled={saving || !draft.name?.trim()}>
               {saving ? t("common.saving") : t("common.save")}
             </button>
           </div>}

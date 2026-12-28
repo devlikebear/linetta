@@ -1,6 +1,7 @@
 package entity
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -8,6 +9,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/devlikebear/linetta/engine/internal/store"
 	"github.com/google/uuid"
@@ -82,12 +84,26 @@ func (r *Repo) CanonicalName(ctx context.Context, projectID, name string) string
 	if err != nil {
 		return name
 	}
-	for _, e := range all {
-		if e.Name == name || slices.Contains(e.Aliases, name) {
-			return e.Name
-		}
+	if e, ok := called(all, name); ok {
+		return e.Name
 	}
 	return name
+}
+
+// called is the element that goes by name. One it is the name of comes before
+// one it is an alias of: works from before aliases were checked may hold both.
+func called(all []Entity, name string) (Entity, bool) {
+	for _, e := range all {
+		if e.Name == name {
+			return e, true
+		}
+	}
+	for _, e := range all {
+		if slices.Contains(e.Aliases, name) {
+			return e, true
+		}
+	}
+	return Entity{}, false
 }
 
 // Names lists what a subject goes by: an element's name and aliases when name is
@@ -98,10 +114,8 @@ func (r *Repo) Names(ctx context.Context, projectID, name string) []string {
 	if err != nil {
 		return []string{name}
 	}
-	for _, e := range all {
-		if e.Name == name || slices.Contains(e.Aliases, name) {
-			return append([]string{e.Name}, e.Aliases...)
-		}
+	if e, ok := called(all, name); ok {
+		return append([]string{e.Name}, e.Aliases...)
 	}
 	return []string{name}
 }
@@ -122,6 +136,10 @@ func (r *Repo) AllNames(ctx context.Context, projectID string) [][]string {
 // Update applies a partial input. Non-nil pointers overwrite fields, including
 // clearing optional strings with an explicit empty value.
 func (r *Repo) Update(ctx context.Context, now int64, in UpdateInput) error {
+	return r.update(ctx, now, in, nil)
+}
+
+func (r *Repo) update(ctx context.Context, now int64, in UpdateInput, edit func(tx *sql.Tx, old, cur *Entity) error) error {
 	if in.ID == "" {
 		return fmt.Errorf("update entity: id required")
 	}
@@ -140,6 +158,7 @@ func (r *Repo) Update(ctx context.Context, now int64, in UpdateInput) error {
 		}
 		return err
 	}
+	old := cur
 
 	if in.Kind != nil {
 		cur.Kind = *in.Kind
@@ -158,6 +177,11 @@ func (r *Repo) Update(ctx context.Context, now int64, in UpdateInput) error {
 	}
 	if in.Attributes != nil {
 		cur.Attributes = *in.Attributes
+	}
+	if edit != nil {
+		if err := edit(tx, &old, &cur); err != nil {
+			return err
+		}
 	}
 
 	attrsJSON, err := json.Marshal(cur.Attributes)
@@ -205,43 +229,53 @@ func (r *Repo) Removal(ctx context.Context, id string) (store.RowSet, error) {
 	)
 }
 
-// Search returns entities whose name contains `query` (case-insensitive), shortest
-// name first; with an empty query it returns the project's most-recently-updated
-// entities. Limit is capped at 50.
+// Search returns the entities whose name or an alias contains query, whatever
+// the case. A name that matches comes before an alias that does, a match at the
+// start before one inside, then the shortest name. An empty query returns the
+// most recently updated. Limit is capped at 50.
 func (r *Repo) Search(ctx context.Context, projectID, query string, limit int) ([]Entity, error) {
 	if limit <= 0 || limit > 50 {
 		limit = 20
 	}
-	q := strings.ToLower(strings.TrimSpace(query))
-
-	var (
-		rows *sql.Rows
-		err  error
-	)
-	if q == "" {
-		rows, err = r.s.DB().QueryContext(ctx, baseSelect+`
-WHERE project_id = ?
-ORDER BY updated_at DESC
-LIMIT ?`, projectID, limit)
-	} else {
-		rows, err = r.s.DB().QueryContext(ctx, baseSelect+`
-WHERE project_id = ? AND LOWER(name) LIKE ?
-ORDER BY (LOWER(name) NOT LIKE ?) ASC, LENGTH(name) ASC, updated_at DESC
-LIMIT ?`, projectID, "%"+q+"%", q+"%", limit)
-	}
+	all, err := r.ListByProject(ctx, projectID)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	var out []Entity
-	for rows.Next() {
-		e, err := scan(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, e)
+	if q := strings.ToLower(strings.TrimSpace(query)); q != "" {
+		ranks := make(map[string]int, len(all))
+		all = slices.DeleteFunc(all, func(e Entity) bool {
+			rank, ok := searchRank(e, q)
+			ranks[e.ID] = rank
+			return !ok
+		})
+		slices.SortStableFunc(all, func(a, b Entity) int {
+			return cmp.Or(cmp.Compare(ranks[a.ID], ranks[b.ID]),
+				cmp.Compare(utf8.RuneCountInString(a.Name), utf8.RuneCountInString(b.Name)))
+		})
 	}
-	return out, rows.Err()
+	return all[:min(limit, len(all))], nil
+}
+
+// searchRank orders how q, in lower case, matches e; false when it does not.
+func searchRank(e Entity, q string) (int, bool) {
+	name := strings.ToLower(e.Name)
+	switch {
+	case strings.HasPrefix(name, q):
+		return 0, true
+	case strings.Contains(name, q):
+		return 1, true
+	}
+	rank, ok := 0, false
+	for _, alias := range e.Aliases {
+		alias = strings.ToLower(alias)
+		if strings.HasPrefix(alias, q) {
+			return 2, true
+		}
+		if strings.Contains(alias, q) {
+			rank, ok = 3, true
+		}
+	}
+	return rank, ok
 }
 
 func (r *Repo) ListByProject(ctx context.Context, projectID string) ([]Entity, error) {

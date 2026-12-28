@@ -10,8 +10,18 @@
 - Changed: style and illustration style moved from Story World to the scene
   panel's Work tab.
 - Changed: a ledger entry shows its text first; press it for its actions.
-- Changed: rebuilding the appearance index is hidden until it can show what it
-  will change first.
+- Changed: rebuilding the appearance index shows how many scenes and names it
+  will link and asks first. It keeps each scene's earlier text in version
+  history and skips scenes that changed meanwhile.
+- Added: edit aliases on an element's sheet. An alias another element already
+  uses is refused, and you are told whose it is. Typing `@` and picking the
+  other side of a relationship find elements by alias too.
+- Changed: renaming an element keeps the old name as an alias, and lets you pick
+  which ledger facts move to the new name.
+- Changed: Settings says everything Check & propose switches off, and why
+  settlement, independent review and suggestions do not run without it.
+- Fixed: rebuilding the appearance index turned AI summaries into ones marked as
+  written by hand, which stopped them from updating.
 - Added: add a character, place, item or concept straight from the list. A name
   that already exists offers to open its sheet.
 - Added: an AI button on an element's sheet and on the Story World list. Ask in

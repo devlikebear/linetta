@@ -254,7 +254,7 @@ export interface NodeRow {
 }
 
 // Mirrors engine/internal/snapshot Snapshot struct.
-export type SnapshotReason = "manual" | "autosave" | "companion-before" | "restore-before" | "replace-before";
+export type SnapshotReason = "manual" | "autosave" | "companion-before" | "restore-before" | "replace-before" | "relink-before";
 
 export interface Snapshot {
   id: string;
@@ -303,9 +303,28 @@ export interface UpdateEntityInput {
   id: string;
   kind?: EntityKind;
   name?: string;
+  aliases?: string[];
+  /** Ledger entries about the old name to carry over to the new one. */
+  rename_facts?: string[];
   role?: string;
   summary?: string;
   attributes?: Record<string, string>;
+}
+
+/** What rebuilding the appearance index would write, and the version each
+ *  scene was at when it was counted. */
+export interface RelinkPreview {
+  scenes: number;
+  links: number;
+  versions: Record<string, number>;
+}
+
+export interface RelinkResult {
+  scenes: number;
+  links: number;
+  /** Agreed scenes that had changed since and were left alone. */
+  skipped: number;
+  node_ids: string[];
 }
 
 export interface SceneMention {
