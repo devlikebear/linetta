@@ -896,7 +896,8 @@ export const relationships = {
     rpcCall<RelationshipGraph>("relationships.graph", { project_id: projectId, episode: at.episode, node_id: at.nodeId }),
   update: (input: UpdateRelationshipInput) =>
     rpcCall<Relationship>("relationships.update", input),
-  delete: (id: string) => rpcCall<{ ok: true }>("relationships.delete", { id }),
+  /** `history` takes the whole relationship: every row it changed from, and their pairs. */
+  delete: (id: string, history = false) => rpcCall<{ ok: true }>("relationships.delete", { id, history }),
 };
 
 export const plot = {
@@ -972,6 +973,10 @@ export const direction = {
 /** The work's ledger and part arcs (internal/ledger). */
 export const ledger = {
   list: (projectId: string) => rpcCall<LedgerState>("ledger.list", { project_id: projectId }),
+  /** What is true at a scene, by the rule the agent's brief uses; without a
+   *  scene, at the end of the story. */
+  factsAt: (projectId: string, nodeId = "") =>
+    rpcCall<LedgerState>("ledger.list", { project_id: projectId, current_at: nodeId }).then((state) => state.entries ?? []),
   /** The owed entries on the episode axis (#386 A); nodeId marks the open
    *  scene's episode. */
   timeline: (projectId: string, nodeId?: string, kinds?: LedgerKind[]) =>

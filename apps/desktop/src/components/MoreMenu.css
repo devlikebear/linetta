@@ -1,0 +1,15 @@
+.more-menu { position: relative; flex: none; }
+.more-menu-pop {
+  position: absolute; inset-inline-end: 0; top: calc(100% + 2px); z-index: 5;
+  width: max-content; min-width: 170px; max-width: 270px; padding: 5px;
+  border: 1px solid var(--line); border-radius: var(--r-md);
+  background: var(--paper); box-shadow: 0 10px 28px -10px rgb(var(--shade) / 0.35);
+}
+.more-menu-pop > button {
+  display: block; width: 100%; padding: 8px 10px; text-align: start;
+  border: 0; border-radius: var(--r-sm); background: transparent;
+  color: var(--ink); font: inherit; font-size: var(--text-sm);
+}
+.more-menu-pop > button:hover { background: var(--hover-wash); }
+.more-menu-pop > button.is-danger { color: var(--warn); }
+.more-menu-pop .sec { padding: 8px 10px; }

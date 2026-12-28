@@ -366,7 +366,7 @@ agent writes to none of the first two without the writer's approval.
 | Place | What it holds | Who writes it | Reaches the agent as |
 |---|---|---|---|
 | Writer's default style (Settings → Writing, `writer_style`) | Check rules and prose notes for every work | The writer; an agent can only propose notes (`scope: "writer"`) | The writer's direction, ahead of the work's, in every brief; rules merged into every check |
-| Work style (Story World → Style, `project_style_rules`, `projects.style_notes`) | This work's rules and notes, its anchor scene, and whether it follows the writer's default style | The writer; an agent can only propose notes | The writer's direction for this work; it wins where the two disagree |
+| Work style (scene panel → Work → Style, `project_style_rules`, `projects.style_notes`) | This work's rules and notes, its anchor scene, and whether it follows the writer's default style | The writer; an agent can only propose notes | The writer's direction for this work; it wins where the two disagree |
 | Writer profile (Settings → Memory) | How the writer works: habits, what to avoid while working | The writer and agents alike, without approval | A note recorded for this writer, not their instruction |
 | Skills (Settings → Skills) | How a kind of work is done (#98) | The writer and agents alike | Names and descriptions; bodies on request |
 

@@ -56,11 +56,20 @@ func ListLedger(repo *ledger.Repo, nodes *node.Repo) rpc.Handler {
 	return func(ctx context.Context, params json.RawMessage) (json.RawMessage, error) {
 		var in struct {
 			ProjectID string `json:"project_id"`
+			// CurrentAt narrows the entries to the facts true at that scene, by
+			// the brief's own rule; "" is the end of the story.
+			CurrentAt *string `json:"current_at,omitempty"`
 		}
 		if err := json.Unmarshal(params, &in); err != nil || strings.TrimSpace(in.ProjectID) == "" {
 			return nil, &rpc.MethodError{Code: rpc.CodeInvalidParams, Message: errIDRequired}
 		}
-		entries, err := repo.List(ctx, ledger.Filter{ProjectID: in.ProjectID})
+		var entries []ledger.Entry
+		var err error
+		if in.CurrentAt != nil {
+			entries, err = repo.AsOf(ctx, in.ProjectID, *in.CurrentAt)
+		} else {
+			entries, err = repo.List(ctx, ledger.Filter{ProjectID: in.ProjectID})
+		}
 		if err != nil {
 			return nil, ledgerError(err)
 		}

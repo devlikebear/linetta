@@ -12,7 +12,7 @@ const workspace = () => readSource("routes/Workspace.tsx");
 describe("Workspace story world panel", () => {
   it("mounts the panel", async () => {
     const src = await workspace();
-    expect(src).toContain('import { CanonPanel } from "../components/CanonPanel"');
+    expect(src).toContain('import { CanonPanel, type CanonMemory } from "../components/CanonPanel"');
     expect(src).toContain("<CanonPanel");
   });
 
@@ -22,7 +22,7 @@ describe("Workspace story world panel", () => {
     expect(src).toContain('id: "toggle-canon"');
     // The palette list is a useMemo; a callback missing from its deps freezes
     // the command on a stale closure.
-    expect(src).toContain("toggleCanon, gitSyncAvailable, toggleAgent, agentAvailable, flushPendingSave, publishAvailable, openPublish, vaultAvailable, openVault, organizeOpenEpisode, openHistory, openSidePane]");
+    expect(src).toContain("toggleCanon, gitSyncAvailable, toggleAgent, agentAvailable, publishAvailable, openPublish, vaultAvailable, openVault, organizeOpenEpisode, openHistory, openSidePane, leaveTo]");
   });
 
   it("shares the inspector slot instead of stacking", async () => {
@@ -35,7 +35,7 @@ describe("Workspace story world panel", () => {
     );
     expect(toggles.match(/setCanonOpen\(false\)/g)?.length).toBe(2);
     expect(src).toContain("canon: canonOpen");
-    expect(src).toContain("(factBookOpen || contextualEditOpen || canonOpen || agentOpen) ? \" right-wide\" : \"\"");
+    expect(src).toContain("(factBookOpen || contextualEditOpen || canonOpen || agentOpen || stylePanelOpen) ? \" right-wide\" : \"\"");
   });
 
   it("sits below the sheets, so opening a record does not blank the panel", async () => {
@@ -107,6 +107,19 @@ describe("Workspace story world panel", () => {
   it("forwards the continuity focus request into CanonPanel", async () => {
     const src = await workspace();
     expect(src).toContain("continuityFocusRequest={continuityFocusRequest}");
+  });
+
+  it("holds a panel with unsaved writing whatever asks for its place", async () => {
+    const src = await workspace();
+    // The render chain must read the held slot, not the raw state: one branch
+    // on the raw state would unmount the sheet before the writer is asked.
+    const chain = src.slice(src.indexOf("{slot.factBookOpen && load ? ("), src.indexOf(") : contextShown ? ("));
+    for (const flag of ["contextualEditOpen", "entitySheetId", "threadSheetId", "canonOpen", "proposalInboxOpen", "forecastSheetOpen", "agentOpen", "stylePanelOpen"]) {
+      expect(chain, flag).toContain(`) : slot.${flag}`);
+    }
+    expect(chain.match(/onDirtyChange=\{setPanelDirty\}/g)).toHaveLength(2);
+    // Leaving for another screen asks too.
+    expect(src).toContain('void leaveTo(() => navigate("/"))');
   });
 
   it("refreshes the cast when an external agent changes the work", async () => {

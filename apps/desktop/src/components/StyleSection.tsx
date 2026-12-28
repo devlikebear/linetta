@@ -30,6 +30,8 @@ interface Props {
   onBeforeCheck?: () => Promise<void>;
   /** Opens Settings at the writer's default style. */
   onOpenWriterStyle?: () => void;
+  /** Told whether something typed here is not saved yet. */
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 type Scope = "scene" | "work";
@@ -39,7 +41,7 @@ function toPhrases(text: string): string[] {
   return text.split("\n").map((line) => line.trim()).filter((line) => line !== "");
 }
 
-export function StyleSection({ projectId, nodeId, onOpenNode, onBeforeCheck, onOpenWriterStyle }: Readonly<Props>) {
+export function StyleSection({ projectId, nodeId, onOpenNode, onBeforeCheck, onOpenWriterStyle, onDirtyChange }: Readonly<Props>) {
   const { t } = useI18n();
   const [notes, setNotes] = useState<string | null>(null);
   const [phrases, setPhrases] = useState<string | null>(null);
@@ -66,6 +68,22 @@ export function StyleSection({ projectId, nodeId, onOpenNode, onBeforeCheck, onO
   const [busy, setBusy] = useState<"notes" | "rules" | "check" | "draft" | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [report, setReport] = useState<StyleCheckResult | null>(null);
+  // What the engine last answered with, to tell what is typed but not saved.
+  const [savedNotes, setSavedNotes] = useState("");
+  const [savedRules, setSavedRules] = useState("");
+  const rulesKey = JSON.stringify([toPhrases(phrases ?? ""), maxSentence.trim(), anchor, ownLimit]);
+  const dirty = notes != null && phrases != null && (
+    notes !== savedNotes || rulesKey !== savedRules || Boolean(draft?.pending && draftBody !== draft.draft.body)
+  );
+  useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
+  const keepRules = (rules: { avoid_phrases: string[]; max_sentence_chars: number; anchor_node_id?: string; own_sentence_limit?: boolean }) =>
+    setSavedRules(JSON.stringify([
+      toPhrases(rules.avoid_phrases.join("\n")),
+      rules.max_sentence_chars > 0 ? String(rules.max_sentence_chars) : "",
+      rules.anchor_node_id ?? "",
+      rules.own_sentence_limit === true,
+    ]));
 
   useEffect(() => {
     let cancelled = false;
@@ -73,6 +91,8 @@ export function StyleSection({ projectId, nodeId, onOpenNode, onBeforeCheck, onO
       if (cancelled) return;
       setScenes(tree.filter((n) => n.kind === "leaf" && n.word_count > 0));
       setNotes(project.style_notes ?? "");
+      setSavedNotes(project.style_notes ?? "");
+      keepRules(rules);
       setPhrases(rules.avoid_phrases.join("\n"));
       setMaxSentence(rules.max_sentence_chars > 0 ? String(rules.max_sentence_chars) : "");
       setAnchor(rules.anchor_node_id ?? "");
@@ -130,6 +150,7 @@ export function StyleSection({ projectId, nodeId, onOpenNode, onBeforeCheck, onO
   const saveNotes = () => run("notes", async () => {
     const saved = await projectsApi.update({ id: projectId, style_notes: notes ?? "" });
     setNotes(saved.style_notes ?? "");
+    setSavedNotes(saved.style_notes ?? "");
   });
 
   // Only a writer limit makes "this work's own" a choice. Without one, the
@@ -150,6 +171,7 @@ export function StyleSection({ projectId, nodeId, onOpenNode, onBeforeCheck, onO
       ignore_writer_style: !follow,
       anchor_node_id: anchor,
     });
+    keepRules(saved);
     setPhrases(saved.avoid_phrases.join("\n"));
     setMaxSentence(saved.max_sentence_chars > 0 ? String(saved.max_sentence_chars) : "");
     setFollowWriter(saved.ignore_writer_style !== true);
@@ -170,6 +192,7 @@ export function StyleSection({ projectId, nodeId, onOpenNode, onBeforeCheck, onO
   const approve = (mode: StyleApproveMode) => run("draft", async () => {
     const result = await styleApi.approveDraft(projectId, draftBody, mode);
     setNotes(result.style_notes);
+    setSavedNotes(result.style_notes);
     setDraft((prev) => (prev ? { ...prev, pending: false } : prev));
   });
 
@@ -181,11 +204,7 @@ export function StyleSection({ projectId, nodeId, onOpenNode, onBeforeCheck, onO
   const working = busy != null;
   const limit = draft?.limit ?? 0;
   return (
-    <details className="sec es-field style-section">
-      <summary>
-        {t("style.title")}
-        {draft?.pending && <span className="style-badge">{t("style.draftBadge")}</span>}
-      </summary>
+    <section className="sec es-field style-section">
       {error != null && <p role="alert">{rpcErrorMessage(error, t)}</p>}
 
       {draft?.pending && (
@@ -337,7 +356,7 @@ export function StyleSection({ projectId, nodeId, onOpenNode, onBeforeCheck, onO
       <CorrectionExamples projectId={projectId} scenes={scenes} proposedRevision={correctionRevision} />
       {busy === "check" && <p className="style-hint">{t("style.checking")}</p>}
       {report && busy !== "check" && <StyleReport report={report} onOpenNode={onOpenNode} />}
-    </details>
+    </section>
   );
 }
 

@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+- Changed: Story World opens as a plain list, so far more of it fits on screen.
+  Suggestions and contradictions are under To review; the ledger, continuity
+  checks, relationship map and foreshadowing map are under Records.
+- Changed: a sheet opens for reading. Press a part to edit it. It also shows
+  the settled facts the ledger holds about that character or place.
+- Changed: style and illustration style moved from Story World to the scene
+  panel's Work tab.
+- Changed: a ledger entry shows its text first; press it for its actions.
+- Changed: rebuilding the appearance index is hidden until it can show what it
+  will change first.
+- Added: add a character, place, item or concept straight from the list. A name
+  that already exists offers to open its sheet.
+- Fixed: leaving a sheet or the style notes with unsaved changes now asks
+  first, whichever button you leave by.
+- Fixed: deleting a relationship that changed over the story removes its whole
+  history at once, after asking.
+
 ## v1.38.1 - 2026-12-28
 
 - Added: from a ledger entry or fact card, ask the AI to find sentences

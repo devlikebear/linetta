@@ -152,7 +152,7 @@ type styleStatsOut struct {
 // The other half of #163. An agent can measure the writer's scenes and read
 // them, and from that describe the style in words — but what it writes is its
 // own reading, not the writer's wish. So it lands as a draft the writer sees
-// in Story World, and reaches the style notes only through the app's own
+// under the work's Style, and reaches the style notes only through the app's own
 // approve action. There is deliberately no MCP tool that approves.
 
 type proposeStyleProfileInput struct {

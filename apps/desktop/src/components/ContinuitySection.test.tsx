@@ -270,10 +270,10 @@ describe("ContinuitySection", () => {
     await waitFor(() => expect(mocks.list).toHaveBeenCalledWith("p", undefined));
   });
 
-  it("opens, scopes to the current scene and switches to the open tab when focusRequest changes", async () => {
+  it("scopes to the current scene and switches to the open tab when focusRequest changes", async () => {
     mocks.list.mockResolvedValue({ checks: [] });
     const user = userEvent.setup();
-    const { rerender, container } = render(
+    const { rerender } = render(
       <I18nProvider>
         <ContinuitySection projectId="p" nodeId="n1" focusRequest={null} />
       </I18nProvider>,
@@ -285,7 +285,6 @@ describe("ContinuitySection", () => {
     // already at their initial values.
     await user.click(screen.getByTestId("continuity-scope-work"));
     await user.click(screen.getByTestId("continuity-status-dismissed"));
-    expect(container.querySelector("details")?.open).toBe(false);
     mocks.list.mockClear();
 
     rerender(
@@ -294,35 +293,37 @@ describe("ContinuitySection", () => {
       </I18nProvider>,
     );
 
-    expect(container.querySelector("details")?.open).toBe(true);
     expect(screen.getByTestId("continuity-scope-scene")).toHaveAttribute("aria-selected", "true");
     expect(screen.getByTestId("continuity-status-open")).toHaveAttribute("aria-selected", "true");
     await waitFor(() => expect(mocks.list).toHaveBeenCalledWith("p", "n1"));
   });
 
-  it("ignores a focusRequest that has not changed, so it does not fight a writer who just closed the section", async () => {
+  it("ignores a focusRequest that has not changed, so it does not undo what the writer chose since", async () => {
     mocks.list.mockResolvedValue({ checks: [] });
-    const { rerender, container } = render(
+    const user = userEvent.setup();
+    const section = () => (
       <I18nProvider>
         <ContinuitySection projectId="p" nodeId="n1" focusRequest={1} />
-      </I18nProvider>,
+      </I18nProvider>
     );
-    await waitFor(() => expect(container.querySelector("details")?.open).toBe(true));
+    const { rerender } = render(section());
+    await user.click(await screen.findByTestId("continuity-status-dismissed"));
+    rerender(section());
+    expect(screen.getByTestId("continuity-status-dismissed")).toHaveAttribute("aria-selected", "true");
+  });
 
-    const details = container.querySelector("details") as HTMLDetailsElement;
-    act(() => {
-      details.open = false;
-      details.dispatchEvent(new Event("toggle", { bubbles: false }));
-    });
-    expect(container.querySelector("details")?.open).toBe(false);
-
-    // Same focusRequest value again — re-rendering must not reopen it.
-    rerender(
-      <I18nProvider>
-        <ContinuitySection projectId="p" nodeId="n1" focusRequest={1} />
-      </I18nProvider>,
-    );
-    expect(container.querySelector("details")?.open).toBe(false);
+  it("gathers only the work's open contradictions when asked to", async () => {
+    mocks.list.mockResolvedValue({ checks: [check({ observations: [
+      observation({ id: "a", kind: "contradiction", summary: "눈 색이 다르다" }),
+      observation({ id: "b", kind: "contradiction", status: "dismissed", summary: "무시한 모순" }),
+      observation({ id: "c", kind: "question", summary: "모호한 문장" }),
+      observation({ id: "d", kind: "contradiction", category: "pacing" as never, summary: "전개가 느리다" }),
+    ] })] });
+    render(<I18nProvider><ContinuitySection projectId="p" nodeId="n1" contradictionsOnly /></I18nProvider>);
+    expect(await screen.findByText("눈 색이 다르다")).toBeInTheDocument();
+    for (const other of ["무시한 모순", "모호한 문장", "전개가 느리다"]) expect(screen.queryByText(other)).toBeNull();
+    expect(screen.queryByTestId("continuity-status-open")).toBeNull();
+    expect(mocks.list).toHaveBeenCalledWith("p", undefined);
   });
 
   it("shows the empty-work message when nothing has ever been checked", async () => {

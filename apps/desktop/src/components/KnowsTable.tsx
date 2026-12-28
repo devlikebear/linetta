@@ -44,7 +44,7 @@ export function KnowsTable({ projectId, nodeId, version, onOpenNode }: Readonly<
 
   const picked = data?.node_id ?? "";
   return (
-    <details className="knows-table" onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
+    <details className="sec es-field knows-table" onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
       <summary>{t("knows.title")}</summary>
       <p className="style-hint">{t("knows.hint")}</p>
       {error != null && <p role="alert">{rpcErrorMessage(error, t)}</p>}

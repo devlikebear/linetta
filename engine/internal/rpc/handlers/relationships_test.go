@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"testing"
 
@@ -168,6 +169,28 @@ func TestDeleteRelationshipHandler_pair(t *testing.T) {
 	}
 	if _, err := f.rr.Get(context.Background(), rows[1].ID); err == nil {
 		t.Error("inverse row should be gone (atomic pair delete)")
+	}
+}
+
+func TestDeleteRelationshipHandler_historyTakesTheEndedRowsToo(t *testing.T) {
+	f := newRelFixture(t)
+	ctx := context.Background()
+	for params, want := range map[string]int{`{"id":%q}`: 1, `{"id":%q,"history":true}`: 0} {
+		rel, _ := f.rr.CreateOne(ctx, relationship.NewInput{ProjectID: f.pID, FromID: f.a, ToID: f.b, Label: "동료"})
+		next, err := f.rr.Change(ctx, relationship.ChangeInput{ID: rel.ID, AtNodeID: f.scene, Label: "적"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := DeleteRelationship(f.rr)(ctx, json.RawMessage(fmt.Sprintf(params, next[0].ID))); err != nil {
+			t.Fatal(err)
+		}
+		left, _ := f.rr.ListByProject(ctx, f.pID)
+		if len(left) != want {
+			t.Errorf("%s left %d rows, want %d", params, len(left), want)
+		}
+		for _, r := range left {
+			_ = f.rr.Delete(ctx, r.ID)
+		}
 	}
 }
 

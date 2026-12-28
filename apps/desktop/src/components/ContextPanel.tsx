@@ -15,6 +15,8 @@ import { EpisodeRuleOffer } from "./EpisodeRuleOffer";
 import { lengthRuleOf, validLengthRule } from "../lib/charCountPresets";
 import { localeForLanguage, useI18n } from "../lib/i18n";
 import type { EpisodeStatusCounts } from "../hooks/useFirstLeaf";
+import { ArtStyleSection } from "./ArtStyleSection";
+import { StyleRow } from "./StylePanel";
 import { ProseField } from "./ProseField";
 import { StatsSection } from "./StatsSection";
 import { SubmissionCheck } from "./SubmissionCheck";
@@ -54,6 +56,8 @@ interface Props {
    *  (story-assist Phase 2). Omitted entirely when the caller has not
    *  wired it, the same optional-prop convention onAutoMention follows. */
   onOpenContinuity?: () => void;
+  /** Opens the work's style on its own screen. */
+  onOpenStyle?: () => void;
   /** Opens a scene: a short episode in the submission check leads there. */
   onOpenScene?: (nodeId: string) => void;
   onClose?: () => void;
@@ -109,7 +113,7 @@ function readTab(): ContextTab {
   }
 }
 
-export function ContextPanel({ project, node, charCount, todayChars = null, episodeStock = null, statsRefreshKey = null, typewriter, onToggleTypewriter, saveStatus, mentionedEntities, onMentionClick, onAutoMention, autoMentionBusy, autoMentionFound = 0, onOpenThread, onProjectChanged, onProjectTitleChange, tourTarget, onOpenContinuity, onOpenScene, onClose }: Readonly<Props>) {
+export function ContextPanel({ project, node, charCount, todayChars = null, episodeStock = null, statsRefreshKey = null, typewriter, onToggleTypewriter, saveStatus, mentionedEntities, onMentionClick, onAutoMention, autoMentionBusy, autoMentionFound = 0, onOpenThread, onProjectChanged, onProjectTitleChange, tourTarget, onOpenContinuity, onOpenStyle, onOpenScene, onClose }: Readonly<Props>) {
   const { language, t } = useI18n();
   const locale = localeForLanguage(language);
   const target = TARGET_WORDS[project.length_target] ?? 90000;
@@ -508,6 +512,9 @@ export function ContextPanel({ project, node, charCount, todayChars = null, epis
           )}
           {synopsisError && <p className="char-preset-error" role="alert">{synopsisError}</p>}
         </ProseField>
+
+        {onOpenStyle && <StyleRow projectId={project.id} visible={tab === "work"} onOpen={onOpenStyle} />}
+        <ArtStyleSection key={`art:${project.id}`} projectId={project.id} />
 
         <StatsSection
           project={project}

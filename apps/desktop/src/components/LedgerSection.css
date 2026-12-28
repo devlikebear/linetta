@@ -1,10 +1,15 @@
-.ledger-parts { display: grid; gap: 6px; margin-bottom: 12px; }
-.ledger-parts-title { margin: 0; font-size: var(--text-xs); color: var(--ink-soft); }
+.ledger-parts { display: grid; gap: 6px; }
 .ledger-part { display: grid; grid-template-columns: minmax(64px, 1fr) minmax(48px, 1fr) minmax(0, 3fr) 56px; gap: 6px; align-items: center; }
 .ledger-part-label { font-size: var(--text-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ledger-part input, .ledger-add input, .ledger-add select { min-width: 0; width: 100%; font: inherit; font-size: var(--text-xs); }
-.ledger-list { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 8px; }
-.ledger-list li { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; border-bottom: 1px solid var(--line); padding-bottom: 6px; font-size: var(--text-sm); }
+.ledger-list { list-style: none; margin: 8px 0; padding: 0; display: grid; }
+.ledger-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ledger-list li { border-bottom: 1px solid var(--line-soft); font-size: var(--text-sm); }
+.ledger-entry { display: block; width: 100%; padding: 8px 0; border: 0; background: transparent; color: var(--ink); font: inherit; line-height: 1.5; text-align: start; }
+.ledger-entry:hover { background: var(--hover-wash); }
+.ledger-entry .ledger-subject { display: block; font-size: var(--text-xs); }
+.ledger-detail { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: baseline; padding: 0 0 10px; }
+.ledger-auto { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: var(--text-xs); color: var(--muted); }
 .ledger-kind { font-size: var(--text-2xs); color: var(--ink-soft); }
 .ledger-subject { font-weight: 600; }
 .ledger-body { flex-basis: 100%; white-space: pre-wrap; }
@@ -20,13 +25,9 @@ button.ledger-where { cursor: pointer; text-decoration: underline; }
 
 .ledger-list li.is-pinned { border-left: 2px solid var(--accent, var(--ink)); padding-left: 8px; }
 
-.ledger-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
-
 .ledger-answer { flex-basis: 100%; display: grid; gap: 4px; justify-items: start; }
 .ledger-answer textarea { width: 100%; min-width: 0; font: inherit; font-size: var(--text-xs); resize: vertical; }
 
-.knows-table { margin-top: 12px; }
-.knows-table summary { cursor: pointer; font-size: var(--text-sm); }
 .knows-scene { display: flex; gap: 6px; align-items: center; margin: 6px 0; font-size: var(--text-xs); }
 .knows-scene select { min-width: 0; flex: 1; font: inherit; font-size: var(--text-xs); }
 .knows-scroll { overflow-x: auto; }

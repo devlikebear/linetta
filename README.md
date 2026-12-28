@@ -182,7 +182,7 @@ as a character's reference and it saves it to that character's visual sheet.
 
 A long work needs more kept than a brief can quote. Each scene has a **plan**,
 separate from its summary, so writing the scene does not erase what it was meant
-to do. Under Story World → Story ledger, a work keeps what it owes the reader
+to do. Under Story World → Records → Story ledger, a work keeps what it owes the reader
 (foreshadowing, running gags, open questions) and what is settled (decisions,
 numbers, the timeline, who knows what). Agents record entries as they write, with
 `linetta_edit_ledger`; a quote has to be in the scene it names, or the entry is
@@ -377,16 +377,16 @@ skills folder matters to you, copy it yourself, or keep it in git.
 Character visual sheets hold appearance notes and up to eight reference images
 per character. Add images in the sheet's own reference area: pick several at
 once, drop them in, or take one from the work's gallery, such as the face an
-episode 1 illustration got right. Set the illustration style in Story World;
-sheets, images and style guides are included in library backups and restored
+episode 1 illustration got right. Set the illustration style in the scene
+panel's **Work** tab; sheets, images and style guides are included in library backups and restored
 works.
 `linetta_get_character_visuals` reads these designs and optional reference images;
 `linetta_build_illustration_prompt` builds a single illustration or four-panel
 prompt from them and your scene description.
 
 A work's **style rules** are the part of your style a machine can check:
-phrases to keep out and a sentence-length limit, kept under Story World →
-Style rules and check. The check lists each place a scene breaks a rule — the
+phrases to keep out and a sentence-length limit, kept in the
+scene panel under **Work → Style**. The check lists each place a scene breaks a rule — the
 scene, the paragraph, the phrase — and changes nothing; what to do about it is
 yours to decide. `linetta_analyze_style` runs the same check for an agent, so
 one that drafted a scene can hold it against your rules before handing it
@@ -407,7 +407,7 @@ measures them — sentence lengths, how much is dialogue, how your sentences
 tend to end — and `linetta_propose_style_profile` saves what the agent makes
 of that as a **draft**. A draft is the agent's reading, not your instruction,
 so it stays out of your style notes and out of every brief until you approve
-it under Story World → Style, where you can edit it first, add it after your
+it under **Work → Style**, where you can edit it first, add it after your
 notes, replace them with it, or discard it. A draft of your default style for
 every work waits under Settings → Writing the same way. No tool approves a
 draft; only you do.
@@ -449,7 +449,7 @@ what it needs against the scene, and settles the observations in bulk with
 and resolving can be reopened; a deleted observation is gone. If the scene's text has changed since the check, the group is flagged "본문이
 바뀜 · 다시 점검" so you know the finding may be stale. A badge in the
 right-hand scene panel shows how many open observations the current scene
-carries, with a click to Story World's continuity section.
+carries, with a click to those findings.
 
 Continuity checks are a judgement call the agent makes when asked, not a
 background pass. They are a different thing from the automatic consistency
@@ -494,8 +494,9 @@ few world elements at once, goes through a different tool,
 `linetta_propose_story_ops`: nothing is applied. Each candidate — a
 character, place, item, concept, relationship, fact card, storyline, or
 beat — lands in the **suggestions inbox** instead, grouped by kind, for you
-to accept, edit, or reject one at a time. A badge on Story World's header
-("제안함 N") shows how many are waiting; opening it, or running "제안함 열기"
+to accept, edit, or reject one at a time. **To review** at the foot of
+Story World counts what is waiting, along with open contradictions;
+opening the inbox from there, or running "제안함 열기"
 from the command palette, shows the inbox as a sheet beside the editor.
 
 Each candidate shows why the agent proposed it: the quote it cited from the
@@ -540,7 +541,7 @@ backup: a pending item's reference still names ids from the library it came
 from, and a suggestion costs nothing to make again by asking the agent.
 Turn the group off under **Settings → Tool budget → Check & propose**
 (`review_tools_enabled` in `settings.json`, on by default) to remove
-`linetta_propose_story_ops`, the inbox tools and the "Story World 채우기"
+`linetta_propose_story_ops`, the inbox tools and the "Fill Story World"
 starter chip for both the built-in agent and any MCP client — items already in the inbox
 stay exactly where they are.
 
