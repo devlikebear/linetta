@@ -15,6 +15,7 @@ type Snapshot struct {
 // Both sides are numbered paragraphs (style.Paragraphs), so paragraph n here is
 // the paragraph n an agent cites.
 type CurrentComparison struct {
+	BeforeDoc  string   `json:"before_doc"`
 	NodeID     string   `json:"node_id"`
 	SnapshotID string   `json:"snapshot_id"`
 	Reason     string   `json:"reason"`

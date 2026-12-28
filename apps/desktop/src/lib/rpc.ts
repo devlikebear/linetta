@@ -997,7 +997,15 @@ export const ledger = {
   }),
 };
 
+type WriterNoteValues = Record<string, string>;
+export const writerNotes = {
+  list: (project_id: string) => rpcCall<WriterNoteValues>("writer_notes.list", { project_id }),
+  set: (project_id: string, key: string, value: string) => rpcCall<{ ok: true }>("writer_notes.set", { project_id, key, value }),
+};
+
 export const continuity = {
+  impactCheck: (project_id: string, kind: "ledger" | "fact", id: string) =>
+    rpcCall<{ started: true }>("continuity.impact_check", { project_id, kind, id }),
   /** Compares scenes with no conversation behind them. Findings arrive in the list. */
   sampleCheck: (projectId: string, nodeId?: string) =>
     rpcCall<{ pairs: number }>("continuity.sample_check", { project_id: projectId, node_id: nodeId }),

@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { ledger as ledgerApi } from "../lib/rpc";
 import type { KnowsScene, StoryTime, TimeFact, TimeRow } from "../lib/types";
-import { useI18n } from "../lib/i18n";
+import { useWriterNotes } from "./WriterNotes";
+import { weekday } from "../lib/writerTools";
+import { localeForLanguage, useI18n } from "../lib/i18n";
 import { rpcErrorMessage } from "../lib/rpcMessage";
 
 /** How long it has been since each event, scene by scene (longform Phase 8).
@@ -18,7 +20,10 @@ interface Props {
 }
 
 export function TimeTable({ projectId, version, onOpenNode }: Readonly<Props>) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
+  const locale = localeForLanguage(language);
+  const notes = useWriterNotes();
+  const first = notes?.values.weekday ?? "";
   const [open, setOpen] = useState(false);
   const [data, setData] = useState<StoryTime | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -44,10 +49,14 @@ export function TimeTable({ projectId, version, onOpenNode }: Readonly<Props>) {
     return data.scenes.filter((s) => used.has(s.node_id));
   }, [data]);
 
-  const empty = data != null && data.events.length === 0 && data.ages.length === 0;
+  const empty = data != null && columns.length === 0 && data.events.length === 0 && data.ages.length === 0;
   return (
-    <details className="knows-table time-table" onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
+    <details className="sec es-field knows-table time-table" onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
       <summary>{t("time.title")}</summary>
+      {notes && <label>{t("writer.weekday")} <select value={first} onChange={e => notes.save("weekday", e.target.value)}>
+        <option value="">—</option>
+        {Array.from({ length: 7 }, (_, i) => <option key={i} value={i}>{weekday(1, String(i), locale)}</option>)}
+      </select></label>}
       <p className="style-hint">{t("time.hint")}</p>
       {error != null && <p role="alert">{rpcErrorMessage(error, t)}</p>}
       <button type="button" className="btn ghost sm" onClick={() => setReload((n) => n + 1)}>{t("time.refresh")}</button>
@@ -72,12 +81,12 @@ export function TimeTable({ projectId, version, onOpenNode }: Readonly<Props>) {
                   <th scope="row">{t("time.clock")}</th>
                   {columns.map((s) => {
                     const day = data.clocks[s.node_id];
-                    return <td key={s.node_id}>{day == null ? "" : t("time.day", { n: fmt(day) })}</td>;
+                    return <td key={s.node_id}>{day == null ? "" : t("time.day", { n: fmt(day) }) + suffix(day, first, locale)}</td>;
                   })}
                 </tr>
               )}
               {data.events.map((row) => (
-                <Row key={row.event?.id ?? row.subject} row={row} columns={columns} unit="days" />
+                <Row key={row.event?.id ?? row.subject} row={row} columns={columns} unit="days" first={first} />
               ))}
               {data.ages.length > 0 && (
                 <tr className="time-ages">
@@ -93,8 +102,14 @@ export function TimeTable({ projectId, version, onOpenNode }: Readonly<Props>) {
   );
 }
 
-function Row({ row, columns, unit }: Readonly<{ row: TimeRow; columns: KnowsScene[]; unit: "days" | "years" }>) {
-  const { t } = useI18n();
+function suffix(day: number, first: string, locale: string) {
+  const label = weekday(day, first, locale);
+  return label ? " · " + label : "";
+}
+
+function Row({ row, columns, unit, first = "" }: Readonly<{ first?: string; row: TimeRow; columns: KnowsScene[]; unit: "days" | "years" }>) {
+  const { t, language } = useI18n();
+  const locale = localeForLanguage(language);
   const at = new Map<string, TimeFact[]>();
   for (const f of row.facts) {
     const id = f.entry.planted_node_id ?? "";
@@ -105,19 +120,20 @@ function Row({ row, columns, unit }: Readonly<{ row: TimeRow; columns: KnowsScen
     <tr>
       <th scope="row">
         {row.subject}
-        {eventDay != null && <span className="ledger-where">{t("time.eventDay", { n: fmt(eventDay) })}</span>}
+        {eventDay != null && <span className="ledger-where">{t("time.eventDay", { n: fmt(eventDay) })}{suffix(eventDay, first, locale)}</span>}
       </th>
       {columns.map((s) => {
         const facts = at.get(s.node_id);
         if (!facts) return <td key={s.node_id} data-time="none" />;
-        return <Cell key={s.node_id} facts={facts} unit={unit} />;
+        return <Cell key={s.node_id} facts={facts} unit={unit} first={first} eventDay={eventDay} />;
       })}
     </tr>
   );
 }
 
-function Cell({ facts, unit }: Readonly<{ facts: TimeFact[]; unit: "days" | "years" }>) {
-  const { t } = useI18n();
+function Cell({ facts, unit, first, eventDay }: Readonly<{ first: string; eventDay?: number; facts: TimeFact[]; unit: "days" | "years" }>) {
+  const { t, language } = useI18n();
+  const locale = localeForLanguage(language);
   const conflicts = facts.flatMap((f) => f.conflicts ?? []);
   const jump = facts.find((f) => (f.previous?.jump_days ?? 0) > 0)?.previous;
   const state = conflicts.length > 0 ? "conflict" : jump ? "jump" : facts.every((f) => f.entry.value_num == null) ? "uncompared" : "ok";
@@ -132,7 +148,7 @@ function Cell({ facts, unit }: Readonly<{ facts: TimeFact[]; unit: "days" | "yea
         <span key={f.entry.id} className="time-value">
           {f.entry.body}
           {f.entry.value_num != null && (
-            <span className="time-num">{t(unit === "years" ? "time.years" : "time.day", { n: fmt(f.entry.value_num) })}</span>
+            <span className="time-num">{t(unit === "years" ? "time.years" : "time.day", { n: fmt(f.entry.value_num) })}{unit === "days" && eventDay != null && suffix(eventDay + f.entry.value_num, first, locale)}</span>
           )}
         </span>
       ))}

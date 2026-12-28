@@ -414,3 +414,7 @@ func TestAgentSteer_translatesControllerErrors(t *testing.T) {
 		t.Fatal("want error")
 	}
 }
+
+func (f *fakeAgent) StartImpactCheck(context.Context, string, string, string, string) error {
+	return nil
+}

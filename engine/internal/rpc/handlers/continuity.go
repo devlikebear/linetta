@@ -334,3 +334,40 @@ func SampleCheck(repo *continuity.Repo, entries *ledger.Repo, ctrl AgentControll
 		return json.Marshal(out)
 	}
 }
+
+// ImpactCheck resolves the current record here so a stale panel cannot submit
+// an old claim or a record from a different work.
+func ImpactCheck(entries *ledger.Repo, facts *fact.Repo, ctrl AgentController) rpc.Handler {
+	return func(ctx context.Context, params json.RawMessage) (json.RawMessage, error) {
+		var in struct {
+			Project string `json:"project_id"`
+			Kind    string `json:"kind"`
+			ID      string `json:"id"`
+		}
+		invalid := &rpc.MethodError{Code: rpc.CodeInvalidParams, Message: "invalid impact target"}
+		if json.Unmarshal(params, &in) != nil || in.Project == "" || in.ID == "" {
+			return nil, invalid
+		}
+		var record string
+		switch in.Kind {
+		case "ledger":
+			entry, err := entries.Get(ctx, in.ID)
+			if err != nil || entry.ProjectID != in.Project {
+				return nil, invalid
+			}
+			record = entry.Subject + " " + entry.Attribute + " " + entry.Body
+		case "fact":
+			card, err := facts.Get(ctx, in.ID)
+			if err != nil || card.ProjectID != in.Project {
+				return nil, invalid
+			}
+			record = card.Claim + "\nStatus: " + card.Status + "\nResult: " + card.Result
+		default:
+			return nil, invalid
+		}
+		if err := ctrl.StartImpactCheck(ctx, in.Project, in.Kind, in.ID, record); err != nil {
+			return nil, rpc.MethodErrorFrom(err)
+		}
+		return json.RawMessage(`{"started":true}`), nil
+	}
+}

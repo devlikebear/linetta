@@ -133,3 +133,13 @@ describe("HistoryView", () => {
     expect(await screen.findByText(/아직 저장된 버전이 없습니다/)).toBeInTheDocument();
   });
 });
+
+it("passes just the chosen change with the comparison it came from", async () => {
+  const onRevert = vi.fn().mockResolvedValue(undefined);
+  const { ui, props } = view({onRevert});
+  render(ui);
+  await userEvent.click(await screen.findByRole("button", {name:"이 변경 되돌리기"}));
+  expect(onRevert).toHaveBeenCalledWith(expect.objectContaining({snapshot_id:"agent"}), expect.objectContaining({at:2}));
+  expect(props.onRestored).not.toHaveBeenCalled();
+  expect(mocks.restore).not.toHaveBeenCalled();
+});

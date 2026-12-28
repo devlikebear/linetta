@@ -52,6 +52,7 @@ const RENDERER_ENGINE_METHODS: &[&str] = &[
     "contextual.plan_change",
     "contextual.resolve_target",
     "continuity.delete",
+    "continuity.impact_check",
     "continuity.list",
     "continuity.open_counts",
     "continuity.sample_check",
@@ -277,6 +278,8 @@ const RENDERER_ENGINE_METHODS: &[&str] = &[
     "visuals.update_image",
     "works.gallery",
     "works.gallery_cover",
+    "writer_notes.list",
+    "writer_notes.set",
 ];
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -360,8 +363,7 @@ pub fn run() {
                     tokio::time::sleep(std::time::Duration::from_secs(30)).await;
                     loop {
                         let state = timer_handle.state::<EngineState>();
-                        let _ =
-                            folder_sync::run_folder_sync_mas(&timer_handle, state.inner()).await;
+                        let _ = folder_sync::run_export(&timer_handle, state.inner()).await;
                         tokio::time::sleep(std::time::Duration::from_secs(86_400)).await;
                     }
                 });
@@ -403,8 +405,21 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while running tauri application")
         .run(|_app, _event| {
-            #[cfg(all(desktop, not(feature = "mas")))]
+            #[cfg(desktop)]
             if let tauri::RunEvent::Exit = _event {
+                // The webview is gone on a real quit. Finish the last export
+                // before the engine drops, including the MAS bookmark copy.
+                if let Some(state) = _app.try_state::<EngineState>() {
+                    tauri::async_runtime::block_on(async {
+                        let backup = folder_sync::backup_on_exit(_app, state.inner());
+                        match tokio::time::timeout(Duration::from_secs(15), backup).await {
+                            Ok(Ok(())) => {}
+                            Ok(Err(e)) => eprintln!("folder backup: {e}"),
+                            Err(_) => eprintln!("folder backup timed out"),
+                        }
+                    });
+                }
+                #[cfg(not(feature = "mas"))]
                 updater::apply_on_quit(_app);
             }
         });

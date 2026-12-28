@@ -7,6 +7,7 @@ import {
   settings as settingsApi,
   diagnostics as diagnosticsApi,
   backupApi,
+  folderSyncNow,
   openPath,
   proposals as proposalsApi,
   providers as providersApi,
@@ -277,6 +278,19 @@ export function Library() {
     }
   };
 
+  const [backingUp, setBackingUp] = useState(false);
+  const backupToFolder = async () => {
+    setBackingUp(true);
+    try {
+      const result = await folderSyncNow();
+      showToast(result.error || (result.skipped ? t("writer.setup") : t("writer.saved", { count: result.files_copied })));
+    } catch (e) {
+      showToast(String(e));
+    } finally {
+      setBackingUp(false);
+    }
+  };
+
   const openBackupFolder = async () => {
     setMenuOpen(false);
     setProjectMenuOpenId(null);
@@ -459,6 +473,8 @@ export function Library() {
           <Link to="/works" className="lib-nav-item" aria-label={t("library.works")} title={t("library.works")} data-testid="library-works">Linetta Works</Link>
         </nav>
         <div className="lib-top-actions">
+          {foldersAvailable && <button type="button" className="btn ghost sm folder-backup" aria-label={t("writer.backup")} title={t("writer.backup")} disabled={backingUp}
+            onClick={() => void backupToFolder()}><FolderOpen size={16} /> <span>{t("writer.backup")}</span></button>}
           <button className="find-field" aria-label={t("library.menu.search")} onClick={() => setSearchOpen(true)} data-tour="library-search">
             <Search size={17} /> <span>{t("library.find")}</span> <kbd className="lib-search-kbd">⌘F</kbd>
           </button>

@@ -354,3 +354,38 @@ func TestLongWorkMaintenanceRPCs(t *testing.T) {
 		t.Fatalf("duplicate = %s, %v", out, err)
 	}
 }
+
+func TestWriterNotes(t *testing.T) {
+	app := openApp(t)
+	out, e := call(t, app, "projects.create", `{"title":"memo","genres":[],"length_target":"novel","default_pov":"first"}`)
+	if e != nil {
+		t.Fatal(e)
+	}
+	var p struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(out, &p); err != nil {
+		t.Fatal(err)
+	}
+	args := `{"project_id":"` + p.ID + `"`
+	out, e = call(t, app, "ledger.save", args+`,"kind":"decision","body":"단서"}`)
+	var entry struct {
+		ID string `json:"id"`
+	}
+	if e != nil || json.Unmarshal(out, &entry) != nil || entry.ID == "" {
+		t.Fatalf("entry: %s %v", out, e)
+	}
+	if _, e := call(t, app, "writer_notes.set", args+`,"key":"ledger:x","value":"복선"}`); e == nil {
+		t.Fatal("missing entry accepted")
+	}
+	if _, e := call(t, app, "writer_notes.set", args+`,"key":"ledger:`+entry.ID+`","value":"복선"}`); e != nil {
+		t.Fatal(e)
+	}
+	out, e = call(t, app, "writer_notes.list", args+"}")
+	if e != nil || !strings.Contains(string(out), "복선") {
+		t.Fatalf("%s %v", out, e)
+	}
+	if _, e := call(t, app, "writer_notes.set", args+`,"key":"weekday","value":"9"}`); e == nil {
+		t.Fatal("bad weekday")
+	}
+}

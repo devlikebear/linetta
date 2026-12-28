@@ -78,6 +78,22 @@ describe("ContinuitySection", () => {
     mocks.delete.mockReset().mockResolvedValue({ ok: true });
   });
 
+  it("opens the selected setting across scenes and reveals the affected sentence", async () => {
+    mocks.list.mockResolvedValue({ checks: [
+      check({ note: "영향 검사: 손 [ledger:l1]", node_id: "n2", observations: [observation({ node_id: "n2" })] }),
+      check({ id: "other", observations: [observation({ id: "other", summary: "다른 지적" })] }),
+    ] });
+    const onRevealPassage = vi.fn();
+    renderSection({ focusRequest: 1, impactTarget: "ledger:l1", onRevealPassage });
+    const hit = await screen.findByRole("button", { name: /하린은 오른손으로/ });
+    expect(mocks.list).toHaveBeenCalledWith("p", undefined);
+    expect(screen.queryByText("다른 지적")).toBeNull();
+    await userEvent.click(hit);
+    expect(onRevealPassage).toHaveBeenCalledWith(expect.objectContaining({ nodeId: "n2", paragraphFrom: 1, quote: observation().quote }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "이 설정의 지적만 보기" }));
+    await screen.findByText("다른 지적");
+  });
+
   it("starts a sample check and says how many pairs it took", async () => {
     mocks.list.mockResolvedValue({ checks: [] });
     mocks.sampleCheck.mockResolvedValue({ pairs: 4 });

@@ -231,14 +231,48 @@ pub(crate) async fn folder_sync_now(
     state: tauri::State<'_, EngineState>,
     app: tauri::AppHandle,
 ) -> Result<serde_json::Value, String> {
+    run_export(&app, state.inner()).await
+}
+
+// Manual, idle, daily and last-chance copies share the MAS staging area.
+static EXPORT_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+#[cfg(desktop)]
+pub(crate) async fn backup_on_exit(
+    app: &tauri::AppHandle,
+    state: &EngineState,
+) -> Result<(), String> {
+    let engine = crate::engine_handle(state)?;
+    let settings = crate::call_engine(engine, "settings.get".into(), None).await?;
+    if settings["folder_sync_enabled"] != true
+        || settings["folder_sync_dir"]
+            .as_str()
+            .unwrap_or("")
+            .trim()
+            .is_empty()
+    {
+        return Ok(());
+    }
+    let result = run_export(app, state).await?;
+    match result["error"].as_str() {
+        Some(message) if !message.is_empty() => Err(message.to_owned()),
+        _ => Ok(()),
+    }
+}
+
+pub(crate) async fn run_export(
+    app: &tauri::AppHandle,
+    state: &EngineState,
+) -> Result<serde_json::Value, String> {
+    let _guard = EXPORT_LOCK.lock().await;
     #[cfg(all(target_os = "macos", feature = "mas"))]
     {
-        return run_folder_sync_mas(&app, state.inner()).await;
+        run_folder_sync_mas(app, state).await
     }
     #[cfg(not(all(target_os = "macos", feature = "mas")))]
     {
-        let _ = &app;
-        let engine = crate::engine_handle(state.inner())?;
+        let _ = app;
+        let engine = crate::engine_handle(state)?;
         crate::call_engine(engine, "folder_sync.run".to_string(), None).await
     }
 }

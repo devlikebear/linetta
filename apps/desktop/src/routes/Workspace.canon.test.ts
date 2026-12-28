@@ -85,7 +85,7 @@ describe("Workspace story world panel", () => {
     // from "open and show me this scene's open observations", including
     // when canonOpen was already true (a plain setCanonOpen(true) would be
     // a no-op re-render there).
-    expect(src).toContain("onOpenContinuity={openContinuityForScene}");
+    expect(src).toContain("onOpenContinuity={() => openContinuityForScene()}");
 
     const start = src.indexOf("const openContinuityForScene = ");
     expect(start).toBeGreaterThan(-1);

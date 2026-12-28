@@ -1,3 +1,5 @@
+import type { FindImpact } from "../lib/writerTools";
+import { ReasonNote } from "./WriterNotes";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BookOpen, ExternalLink, Search, Trash2, X } from "lucide-react";
 import { facts as factsApi } from "../lib/rpc";
@@ -15,6 +17,7 @@ import "./FactBookPanel.css";
  */
 
 interface Props {
+  onFindImpact?: FindImpact;
   projectId: string;
   nodeId: string;
   selectedClaimRequest?: { id: string; claim: string } | null;
@@ -54,6 +57,7 @@ export function FactBookPanel({
   onClose,
   onChanged,
   onImpactCheck,
+  onFindImpact,
 }: Props) {
   const { t } = useI18n();
   const [cards, setCards] = useState<FactCard[]>([]);
@@ -236,6 +240,8 @@ export function FactBookPanel({
             </div>
             <h3>{card.claim}</h3>
             <p>{card.result}</p>
+            <ReasonNote noteKey={`fact:${card.id}`} />
+            {onFindImpact && <button type="button" className="btn ghost sm" onClick={() => onFindImpact("fact", card.id)}>{t("writer.impact")}</button>}
             {card.category && <div className="fact-category">{card.category}</div>}
             {card.sources.length > 0 && (
               <div className="fact-sources">

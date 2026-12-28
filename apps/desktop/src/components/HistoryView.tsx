@@ -1,3 +1,5 @@
+import { ReasonNote, useWriterNotes } from "./WriterNotes";
+import type { Change } from "../lib/writerTools";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CornerDownLeft } from "lucide-react";
 
@@ -24,14 +26,16 @@ interface Props {
   confirm: (message: string) => Promise<boolean>;
   /** Shows a paragraph of the text now in the manuscript. */
   onReveal: (paragraph: number) => void;
+  onRevert?: (comparison: SnapshotCurrentComparison, change: Change) => Promise<void>;
   onRestored: (node: NodeRow) => void;
 }
 
 /** What changed in the open scene since one of its versions. The same view
  *  serves version history and what an agent's reply changed: both are an
  *  earlier text beside the one on screen. */
-export function HistoryView({ nodeId, versionsKey, savedAt, request, flush, confirm, onReveal, onRestored }: Props) {
+export function HistoryView({ nodeId, versionsKey, savedAt, request, flush, confirm, onReveal, onRestored, onRevert }: Props) {
   const { t, language } = useI18n();
+  const notes = useWriterNotes();
   const locale = localeForLanguage(language);
   const [entries, setEntries] = useState<SnapshotEntry[] | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -103,8 +107,8 @@ export function HistoryView({ nodeId, versionsKey, savedAt, request, flush, conf
 
   // A version that only repeats the one before it adds nothing to choose.
   const choices = useMemo(
-    () => (entries ?? []).filter((e) => !e.same_as_older || e.id === selectedId),
-    [entries, selectedId],
+    () => (entries ?? []).filter((e) => !e.same_as_older || e.id === selectedId || notes?.values[`version:${e.id}`]),
+    [entries, selectedId, notes],
   );
   const days = useMemo(() => {
     const out: { day: string; rows: SnapshotEntry[] }[] = [];
@@ -129,7 +133,7 @@ export function HistoryView({ nodeId, versionsKey, savedAt, request, flush, conf
       time: at.toDateString() === new Date().toDateString()
         ? at.toLocaleTimeString(locale, time)
         : at.toLocaleString(locale, { month: "short", day: "numeric", ...time }),
-      reason: t(`version.reason.${e.reason}`),
+      reason: [t(`version.reason.${e.reason}`), notes?.values[`version:${e.id}`]].filter(Boolean).join(" · "),
     });
   };
 
@@ -204,6 +208,7 @@ export function HistoryView({ nodeId, versionsKey, savedAt, request, flush, conf
           <ChevronRight size={16} />
         </button>
       </div>
+      {selectedId && <ReasonNote noteKey={`version:${selectedId}`} />}
       {shown && changeCount > 0 ? (
         <div className="hv-summary">
           <span className="hv-count" data-testid="history-count">{t("version.changes", { count: changeCount })}</span>
@@ -280,6 +285,19 @@ export function HistoryView({ nodeId, versionsKey, savedAt, request, flush, conf
                   ) : null}
                   {side(block.before, "removed")}
                   {side(block.after, "added")}
+                  {onRevert && <button type="button" className="btn ghost sm" disabled={restoring}
+                    onClick={async () => {
+                      setRestoring(true);
+                      setError(null);
+                      try {
+                        await onRevert(shown, block);
+                        setActiveChange(Math.max(0, index - 1));
+                      } catch (e) {
+                        setError(rpcErrorMessage(e, t));
+                      } finally {
+                        setRestoring(false);
+                      }
+                    }}>{t("writer.revert")}</button>}
                 </section>
               );
             })}

@@ -212,7 +212,7 @@ describe("LedgerSection", () => {
       await screen.findByText("하람은 누구인가");
       expect(mocks.knowsAt).not.toHaveBeenCalled();
 
-      const details = document.querySelector(".knows-table") as HTMLDetailsElement;
+      const details = document.querySelector(".ledger-section .knows-table") as HTMLDetailsElement;
       details.open = true;
       fireEvent(details, new Event("toggle"));
       await waitFor(() => expect(mocks.knowsAt).toHaveBeenCalledWith("p", "n1"));

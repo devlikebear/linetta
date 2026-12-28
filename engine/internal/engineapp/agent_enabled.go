@@ -483,3 +483,7 @@ func agentSettlements(s *ledger.Settlements) agent.SettlementLedger {
 	}
 	return s
 }
+
+func (c *agentController) StartImpactCheck(ctx context.Context, project, kind, id, record string) error {
+	return c.svc.StartImpactCheck(ctx, project, kind, id, record)
+}
