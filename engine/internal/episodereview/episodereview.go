@@ -31,6 +31,7 @@ const (
 	ReasonNoReport     = "no_report"
 	ReasonSceneChanged = "scene_changed"
 	ReasonCap          = "cap"
+	ReasonPartialRead  = "partial_read"
 )
 
 // Display states derived when a row is read.

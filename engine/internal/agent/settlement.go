@@ -60,9 +60,16 @@ func (s *Service) settle(ctx context.Context, st loopState, name string, scenes 
 		if !ok {
 			continue
 		}
+		// Done is never looked at again, so it is only for a scene the pass
+		// read to the end; the rest wait for another try.
+		ended := outcome
+		if whole, at := budget.reads.whole(id, v, false); ended == passDone && !whole {
+			ended = passTimeout
+			logf("%s after turn %s: %s was not read past %s; left unsettled", name, st.runID, id, at)
+		}
 		// Recorded even when the pass ran out of time: the record is what says
 		// it did, and an expired context must not lose it.
-		if err := s.deps.Settlements.Record(context.WithoutCancel(ctx), st.req.ProjectID, id, v, outcome, now); err != nil {
+		if err := s.deps.Settlements.Record(context.WithoutCancel(ctx), st.req.ProjectID, id, v, ended, now); err != nil {
 			logf("%s after turn %s: recording %s: %v", name, st.runID, id, err)
 		}
 	}

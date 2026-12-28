@@ -53,6 +53,7 @@ describe("ReviewStatus", () => {
     [{ state: "failed", reason: "timeout" }, "실패(시간 초과)"],
     [{ state: "failed", reason: "budget" }, "실패(도구 호출 한도 도달)"],
     [{ state: "failed", reason: "no_report" }, "실패(보고 없음)"],
+    [{ state: "failed", reason: "partial_read" }, "실패(장면을 일부만 읽음)"],
     [{ state: "stale" }, "재검수 필요"],
     [{ state: "skipped", reason: "cap" }, "제외(장면 수 상한)"],
   ] as const)("says %j as %s", async (over, text) => {

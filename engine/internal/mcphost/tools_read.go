@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -177,6 +178,10 @@ type readSceneInput struct {
 	// the ones a scene read actually showed — never a count the model
 	// reconstructs on its own from an unnumbered read.
 	Numbered bool `json:"numbered,omitempty" jsonschema:"plain text with each paragraph prefixed [n], counted the way linetta_analyze_style and linetta_report_continuity count them"`
+	// Cursor reads one page. The built-in agent gets a long scene in pages
+	// whether it asks or not; an external client gets the whole scene unless
+	// it passes one.
+	Cursor string `json:"cursor,omitempty" jsonschema:"next_cursor, or a paragraph number to start at"`
 }
 
 func (in readSceneInput) scope() (string, string) { return in.ProjectID, in.NodeID }
@@ -199,7 +204,14 @@ type readSceneOutput struct {
 	// Named text, matching linetta_write_scene's input and set_scene_text's
 	// field (#73): the natural read→edit→write round trip should never fail
 	// on a renamed key.
-	Text string `json:"text" jsonschema:"the scene's full prose"`
+	Text string `json:"text" jsonschema:"the scene's prose, or one page of it"`
+	// Set only on a page, so a whole read is what it was before pages existed.
+	// They count paragraphs in a numbered read and lines in any other.
+	Cursor         string `json:"cursor,omitempty"`
+	ParagraphFrom  int    `json:"paragraph_from,omitempty"`
+	ParagraphTo    int    `json:"paragraph_to,omitempty"`
+	ParagraphTotal int    `json:"paragraph_total,omitempty"`
+	NextCursor     string `json:"next_cursor,omitempty"`
 	// Set only for a markdown read, so a default read is byte-identical to
 	// what it was before the option existed (#161).
 	Format         string `json:"format,omitempty"`
@@ -397,7 +409,7 @@ func (d ToolDeps) registerReadTools(s *mcp.Server, groups ToolGroups) {
 			"this scene must pass the content_version you got here, so the writer's own edits are never " +
 			"silently overwritten. [[illustration:...]] lines are pictures. Pass numbered=true to get " +
 			"[n]-prefixed paragraphs for linetta_report_continuity's citations — not combinable with " +
-			"format=markdown.",
+			"format=markdown. A long scene comes in pages: when the result has next_cursor, read on from it.",
 	}, record(d, "linetta_read_scene", d.readScene))
 
 	mcp.AddTool(s, &mcp.Tool{
@@ -860,7 +872,7 @@ func (d ToolDeps) readScene(ctx context.Context, _ *mcp.CallToolRequest, in read
 		// paragraph_to is checked against.
 		text = numberedParagraphs(n.ContentDoc)
 	}
-	return nil, readSceneOutput{
+	out := readSceneOutput{
 		NodeID:         n.ID,
 		ProjectID:      n.ProjectID,
 		Label:          n.Label,
@@ -872,7 +884,40 @@ func (d ToolDeps) readScene(ctx context.Context, _ *mcp.CallToolRequest, in read
 		Format:         format,
 		Summary:        n.Summary,
 		SummaryIsStale: n.Summary == "" || n.SummaryForVersion != n.ContentVersion,
-	}, nil
+	}
+	if in.Cursor != "" || (d.Source == SourceAgent && jsonRunes(out) > sceneResultMaxRunes) {
+		pageSceneOutput(&out, n.ContentDoc, in)
+	}
+	return nil, out, nil
+}
+
+// pageSceneOutput cuts out.Text down to the page in.Cursor names. A cursor that
+// names no place in the scene starts over, as pageRows does.
+func pageSceneOutput(out *readSceneOutput, doc *string, in readSceneInput) {
+	units, sep := strings.Split(out.Text, "\n"), "\n"
+	render := func(_ int, unit string) string { return unit }
+	if in.Numbered {
+		units, sep, render = nil, "\n\n", numberedParagraph
+		if doc != nil {
+			units = style.Paragraphs(*doc)
+		}
+	}
+	if len(units) == 0 {
+		return
+	}
+	start, ok := ParseSceneCursor(in.Cursor)
+	if !ok || start.Unit > len(units) || (start.Offset > 0 && start.Offset >= utf8.RuneCountInString(units[start.Unit-1])) {
+		start = ScenePos{Unit: 1}
+	}
+	out.Text = ""
+	room := max(sceneResultMaxRunes-jsonRunes(*out)-scenePageFieldRunes, minScenePageRunes)
+	page := pageScene(units, start, room, sep, render)
+	out.Text = strings.Join(page.units, sep)
+	out.Cursor = start.String()
+	out.ParagraphFrom, out.ParagraphTo, out.ParagraphTotal = page.from, page.to, len(units)
+	if page.next != nil {
+		out.NextCursor = page.next.String()
+	}
 }
 
 // numberedParagraphs renders a scene's paragraphs as "[1] …\n\n[2] …", a
@@ -887,9 +932,13 @@ func numberedParagraphs(doc *string) string {
 		if i > 0 {
 			b.WriteString("\n\n")
 		}
-		fmt.Fprintf(&b, "[%d] %s", i+1, p)
+		b.WriteString(numberedParagraph(i+1, p))
 	}
 	return b.String()
+}
+
+func numberedParagraph(n int, paragraph string) string {
+	return fmt.Sprintf("[%d] %s", n, paragraph)
 }
 
 func (d ToolDeps) searchManuscript(ctx context.Context, _ *mcp.CallToolRequest, in searchManuscriptInput) (*mcp.CallToolResult, searchManuscriptOutput, error) {
