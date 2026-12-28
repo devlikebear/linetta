@@ -1,6 +1,21 @@
 # Changelog
 
-## Unreleased
+## v1.38.1 - 2026-12-28
+
+- Added: from a ledger entry or fact card, ask the AI to find sentences
+  that conflict with it. Open a finding to jump to the passage. The latest
+  review has its own filter so older findings stay available separately.
+- Added: undo one change at a time in version history and leave a short
+  reason on a version, ledger entry or fact card.
+- Added: choose a starting weekday to show weekdays in the story timeline.
+- Added: back up to the configured Markdown folder from the library. Local
+  folder backups also run after editing pauses and when you quit.
+- Changed: story time, settlement and independent review are easier to find.
+  On narrow windows the side pane keeps its state while another panel is open.
+  The fact card's text search is now labeled as a search for earlier wording.
+- Changed: removed an unused D-Bus dependency from the desktop app.
+- Upgrade: the library schema is now 69. Update all devices before syncing.
+  Keep a pre-upgrade backup to restore if you return to an older version.
 
 - Fixed: a picture the agent added to a scene could show as a line of
   `[[illustration:…]]` text instead of the picture.
