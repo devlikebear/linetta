@@ -24,7 +24,7 @@ it("edits a version reason separately from the story weekday and shows dates wit
   await waitFor(() => expect(writerNotes.set).toHaveBeenCalledWith("p", "version:x", "복선 회수"));
   await user.click(screen.getByText("작중 시간"));
   await screen.findByText("8일 · 월");
-  await user.selectOptions(screen.getByRole("combobox"), "2");
+  await user.selectOptions(screen.getByRole("combobox", { name: /요일/ }), "2");
   await screen.findByText("8일 · 화");
   expect(writerNotes.set).toHaveBeenCalledWith("p", "weekday", "2");
 });

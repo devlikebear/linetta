@@ -24,8 +24,10 @@ const (
 	// are the entries that must not lose out to anything else in the ledger.
 	briefPinnedRunes = 3000
 	// briefStateRunes bounds the current state, briefStateValueRunes one value.
-	briefStateRunes      = 2500
+	briefStateRunes      = 3200
 	briefStateValueRunes = 80
+	// briefChangesRunes bounds what the scene itself is on record as changing.
+	briefChangesRunes = 800
 	// briefSecretsRunes bounds the answers only the writer knows and who in
 	// the scene knows them. briefSecretNameRunes is how much of a question
 	// names it there: the question in full is under what the story owes, or
@@ -76,11 +78,27 @@ func (r *Repo) ContextLedger(ctx context.Context, projectID, nodeID string) (sto
 	if err != nil {
 		return out, err
 	}
-	out.State, out.Omitted = t.stateLines(entries, nodeID, cur)
-	var timeOmitted int
-	out.Time, timeOmitted = t.timeLines(entries, nodeID, cur)
-	out.Omitted += timeOmitted
-	known, err := r.knowsAt(ctx, t, cur, projectID, nil)
+	// The state a scene opens on, in story time. What the scene itself changed
+	// is apart: a rewrite that took it for the start would begin at the end.
+	opening := newChronology(t, entries).before(cur)
+	names := map[string][]string{}
+	if r.subjects != nil {
+		for _, group := range r.subjects.AllNames(ctx, projectID) {
+			for _, name := range group {
+				names[name] = group
+			}
+		}
+	}
+	var changesOmitted, timeOmitted int
+	out.State, out.Omitted = opening.stateLines(entries, nodeID, names)
+	out.Changes, changesOmitted = opening.changeLines(entries)
+	out.Time, timeOmitted = opening.timeLines(entries, nodeID)
+	out.Omitted += changesOmitted + timeOmitted
+	out.Undated = opening.lost()
+	if out.Unsettled, err = r.unsettled(ctx, opening, projectID); err != nil {
+		return out, err
+	}
+	known, err := r.knowsAt(ctx, opening, projectID, nil)
 	if err != nil {
 		return out, err
 	}
@@ -158,6 +176,36 @@ func (r *Repo) ContextLedger(ctx context.Context, projectID, nodeID string) (sto
 		if !retry() {
 			out.Omitted++
 		}
+	}
+	return out, nil
+}
+
+// unsettledShown is how many scenes the brief names as not yet settled.
+const unsettledShown = 5
+
+// unsettled names the scenes this one's opening state leans on whose changes
+// the ledger may not hold yet, the nearest in story time first.
+func (r *Repo) unsettled(ctx context.Context, v view, projectID string) ([]string, error) {
+	if r.settlements == nil || v.lost() {
+		return nil, nil
+	}
+	ids, err := r.settlements.Pending(ctx, projectID, "")
+	if err != nil {
+		return nil, err
+	}
+	var at []int
+	for _, id := range ids {
+		if i := v.t.index[id]; i != v.cur && v.at(i) < v.at(v.cur) {
+			at = append(at, i)
+		}
+	}
+	slices.SortFunc(at, func(a, b int) int { return v.at(b) - v.at(a) })
+	var out []string
+	for _, i := range at[:min(len(at), unsettledShown)] {
+		out = append(out, v.t.where(i))
+	}
+	if n := len(at) - len(out); n > 0 {
+		out = append(out, fmt.Sprintf("+%d", n))
 	}
 	return out, nil
 }

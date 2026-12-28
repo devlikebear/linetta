@@ -364,6 +364,9 @@ func buildUser(c Context) string {
 			}
 			if e.Summary != "" {
 				b.WriteString(": " + e.Summary)
+				if e.Shortened {
+					b.WriteString(langPick(lang, " (요약 줄임)", " (summary shortened)", " (要約を短縮)"))
+				}
 			}
 			if len(e.Attributes) > 0 {
 				b.WriteString(" (")
@@ -675,7 +678,35 @@ func renderLedger(l LedgerBrief, lang string) string {
 		b.WriteString("\n")
 	}
 	section(langPick(lang, "## 작품 규칙", "## Rules of This Work", "## 作品の規則"), l.Pinned)
-	section(langPick(lang, "## 현재 상태", "## Current State", "## 現在の状態"), l.State)
+	if len(l.State) > 0 || l.Undated || len(l.Unsettled) > 0 {
+		heading := langPick(lang, "## 현재 상태\n", "## Current State\n", "## 現在の状態\n")
+		if l.Undated {
+			heading += langPick(lang,
+				"이 씬은 회상이고 작중 시점을 모른다. 현재의 부상, 위치, 심리, 앎을 넣지 말고, 필요하면 작가에게 언제인지 묻는다.\n",
+				"This scene is a flashback and nothing says when it happens. Do not bring in present injuries, places, states of mind or knowledge; ask the writer when it is if it matters.\n",
+				"このシーンは回想で、作中の時点が分からない。現在の負傷、位置、心理、知識を持ち込まず、必要なら作家にいつのことか尋ねる。\n")
+		}
+		if len(l.State) > 0 {
+			heading += langPick(lang,
+				"작중 시간으로 이 씬이 시작되기 직전의 상태다. 인물 카드의 속성과 다르면 이쪽이 맞다. 심리는 설명하지 말고 행동과 말로 드러낸다.\n",
+				"How things stand in story time as this scene opens. Where a card's attributes differ, this is right. Show a state of mind in what people do and say; do not explain it.\n",
+				"作中の時間でこのシーンが始まる直前の状態。人物カードの属性と違うときはこちらが正しい。心理は説明せず、行動と言葉で表す。\n")
+		}
+		if len(l.Unsettled) > 0 {
+			heading += fmt.Sprintf(langPick(lang,
+				"아직 정산되지 않아 빠진 변화가 있을 수 있다. 본문을 확인할 것: %s\n",
+				"Not settled yet, so changes may be missing; check the prose of: %s\n",
+				"まだ精算されておらず、抜けた変化があり得る。本文を確認すること: %s\n"), strings.Join(l.Unsettled, ", "))
+		}
+		section(strings.TrimSuffix(heading, "\n"), l.State)
+		if len(l.State) == 0 {
+			b.WriteString(heading + "\n")
+		}
+	}
+	section(langPick(lang,
+		"## 이 씬에서 바뀌는 것\n이미 기록된 이 씬의 변화다. 씬이 시작될 때는 아직 일어나지 않았고, 뒤의 씬이 여기에 기댄다.",
+		"## What This Scene Changes\nAlready on record for this scene. None of it has happened as the scene opens, and later scenes lean on it.",
+		"## このシーンで変わること\nすでに記録されたこのシーンの変化。シーンの始まりではまだ起きておらず、後のシーンがこれに依拠する。"), l.Changes)
 	if len(l.Time) > 0 {
 		b.WriteString(langPick(lang,
 			"## 작중 시간\n같은 사건으로부터의 경과는 줄지 않고, 회차 사이에 흐른 만큼만 는다. 시간을 건너뛰면 본문이 그렇다고 말한다.\n",

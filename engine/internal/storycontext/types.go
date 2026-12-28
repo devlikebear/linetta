@@ -202,9 +202,17 @@ type LedgerBrief struct {
 	Arc *PartArcBrief `json:"arc,omitempty"`
 	// Pinned is what the writer holds fixed for the whole work.
 	Pinned []string `json:"pinned,omitempty"`
-	// State is what is true at this scene, one line a subject, worked out from
-	// the facts in the ledger rather than written by anyone.
+	// State is what is true as this scene opens, in story time, one line a
+	// subject, worked out from the facts in the ledger rather than written by
+	// anyone.
 	State []string `json:"state,omitempty"`
+	// Changes is what the ledger already holds as changed by this scene.
+	Changes []string `json:"changes,omitempty"`
+	// Undated says the scene is a flashback nothing dates, so its state is not
+	// known.
+	Undated bool `json:"undated,omitempty"`
+	// Unsettled names the earlier scenes the ledger may not have caught up with.
+	Unsettled []string `json:"unsettled,omitempty"`
 	// Time is the story time this scene is written at: the last story date
 	// known, and for each event, how long since it the ledger last said.
 	Time []string `json:"time,omitempty"`
@@ -228,7 +236,7 @@ type LedgerBrief struct {
 
 // Empty reports whether there is nothing to render.
 func (l LedgerBrief) Empty() bool {
-	return l.Part == nil && l.Arc == nil && len(l.Pinned) == 0 && len(l.State) == 0 && len(l.Time) == 0 && len(l.Secrets) == 0 && len(l.Knows) == 0 && len(l.Due) == 0 && len(l.Open) == 0 && len(l.Settled) == 0 && l.Omitted == 0
+	return l.Part == nil && l.Arc == nil && len(l.Pinned) == 0 && len(l.State) == 0 && len(l.Changes) == 0 && !l.Undated && len(l.Unsettled) == 0 && len(l.Time) == 0 && len(l.Secrets) == 0 && len(l.Knows) == 0 && len(l.Due) == 0 && len(l.Open) == 0 && len(l.Settled) == 0 && l.Omitted == 0
 }
 
 // PartArcBrief is the current part's job in the whole work.
@@ -447,7 +455,9 @@ type EntityBrief struct {
 	Role       string            `json:"role"`
 	Summary    string            `json:"summary"`
 	Attributes map[string]string `json:"attributes"`
-	Recent     []string          `json:"recent"` // Plan 16 layer 2 dossier — first lines of the nearest earlier scenes, "[label] line"
+	// Shortened says the summary was cut to fit; the element has more of it.
+	Shortened bool     `json:"shortened,omitempty"`
+	Recent    []string `json:"recent"` // Plan 16 layer 2 dossier — first lines of the nearest earlier scenes, "[label] line"
 }
 
 // FactBrief is one Fact Book card slice for the brief: the claim, its

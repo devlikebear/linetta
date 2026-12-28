@@ -474,7 +474,7 @@ func TestBriefStoryTimeStaysInItsBudget(t *testing.T) {
 	}
 	tr := newTree(nodes)
 	last := fmt.Sprintf("s%d", episodes-1)
-	lines, omitted := tr.timeLines(entries, last, tr.index[last])
+	lines, omitted := newChronology(tr, entries).before(tr.index[last]).timeLines(entries, last)
 	n := 0
 	for _, line := range lines {
 		n += utf8.RuneCountInString(line)

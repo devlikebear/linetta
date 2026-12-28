@@ -208,6 +208,7 @@ func (a *App) register(ctx context.Context, home string, st *store.Store, secret
 	// Which version of each scene was last settled into the ledger, counted
 	// from the moment the writer switched settlement on (longform Phase 6).
 	settlements := ledger.NewSettlements(st, nodes, settingsStore.AgentSettlementSince)
+	ledgerRepo.WithSettlements(settlements)
 
 	// The reader's language, for the handful of places the engine writes text a
 	// person reads. An unreadable setting falls back to the default rather than

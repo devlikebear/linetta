@@ -25,6 +25,7 @@ export function TimeTable({ projectId, version, onOpenNode }: Readonly<Props>) {
   const notes = useWriterNotes();
   const first = notes?.values.weekday ?? "";
   const [open, setOpen] = useState(false);
+  const [byStory, setByStory] = useState(false);
   const [data, setData] = useState<StoryTime | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [reload, setReload] = useState(0);
@@ -42,12 +43,19 @@ export function TimeTable({ projectId, version, onOpenNode }: Readonly<Props>) {
   // Only the scenes something was recorded in: a long work has hundreds.
   const columns = useMemo(() => {
     if (!data) return [];
-    const used = new Set<string>(Object.keys(data.clocks ?? {}));
+    const used = new Set<string>([...Object.keys(data.clocks ?? {}), ...Object.keys(data.moments ?? {})]);
     for (const row of [...data.events, ...data.ages]) {
       for (const f of row.facts) if (f.entry.planted_node_id) used.add(f.entry.planted_node_id);
     }
-    return data.scenes.filter((s) => used.has(s.node_id));
-  }, [data]);
+    const shown = data.scenes.filter((s) => used.has(s.node_id));
+    if (!byStory) return shown;
+    // The flashbacks nothing dates come last: they have no place in story time.
+    const at = new Map((data.order ?? []).map((id, i) => [id, i]));
+    const place = (s: KnowsScene) => at.get(s.node_id) ?? Infinity;
+    return [...shown].sort((a, b) => (place(a) === place(b) ? 0 : place(a) - place(b)));
+  }, [data, byStory]);
+  const undated = new Set(data?.undated ?? []);
+  const hasTimes = data != null && Object.keys({ ...data.clocks, ...data.moments }).length > 0;
 
   const empty = data != null && columns.length === 0 && data.events.length === 0 && data.ages.length === 0;
   return (
@@ -59,6 +67,10 @@ export function TimeTable({ projectId, version, onOpenNode }: Readonly<Props>) {
       </select></label>}
       <p className="style-hint">{t("time.hint")}</p>
       {error != null && <p role="alert">{rpcErrorMessage(error, t)}</p>}
+      <label>{t("time.order")} <select value={byStory ? "story" : "reading"} onChange={(e) => setByStory(e.target.value === "story")}>
+        <option value="reading">{t("time.orderReading")}</option>
+        <option value="story">{t("time.orderStory")}</option>
+      </select></label>
       <button type="button" className="btn ghost sm" onClick={() => setReload((n) => n + 1)}>{t("time.refresh")}</button>
       {empty && <p className="style-hint">{t("time.empty")}</p>}
       {data != null && !empty && (
@@ -70,18 +82,24 @@ export function TimeTable({ projectId, version, onOpenNode }: Readonly<Props>) {
                 {columns.map((s) => (
                   <th key={s.node_id} scope="col" data-flashback={s.flashback ? "yes" : undefined}>
                     <button type="button" className="ledger-where" onClick={() => onOpenNode?.(s.node_id)}>{sceneLabel(s)}</button>
-                    {s.flashback && <span className="time-flashback" title={t("time.flashbackHint")}>{t("time.flashback")}</span>}
+                    {s.flashback && <span className="time-flashback" title={t("time.flashbackHint")}>{t(undated.has(s.node_id) ? "time.flashbackUndated" : "time.flashback")}</span>}
                   </th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {Object.keys(data.clocks ?? {}).length > 0 && (
+              {hasTimes && (
                 <tr className="knows-reader">
                   <th scope="row">{t("time.clock")}</th>
                   {columns.map((s) => {
                     const day = data.clocks[s.node_id];
-                    return <td key={s.node_id}>{day == null ? "" : t("time.day", { n: fmt(day) }) + suffix(day, first, locale)}</td>;
+                    const moment = data.moments?.[s.node_id];
+                    return (
+                      <td key={s.node_id}>
+                        {day == null ? "" : t("time.day", { n: fmt(day) }) + suffix(day, first, locale)}
+                        {moment && <span className="time-num">{moment}</span>}
+                      </td>
+                    );
                   })}
                 </tr>
               )}
