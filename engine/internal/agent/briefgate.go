@@ -95,6 +95,9 @@ func (s *Service) briefRefusal(ctx context.Context, st loopState, call llm.ToolC
 		refusal += "\n" + noPlan
 		s.recordGate(ctx, GateEvent{Kind: GatePlan, ProjectID: st.projectID, NodeID: nodeID, RunID: st.runID, Detail: "refused: no plan"})
 	}
+	if unread := s.readRefusal(ctx, st, call); unread != "" {
+		refusal += "\n" + unread
+	}
 	return refusal + brief
 }
 

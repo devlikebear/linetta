@@ -46,12 +46,12 @@ type passBudget struct {
 
 	mu            sync.Mutex
 	made, sent    int
-	read          map[string]bool // scenes the pass has read
+	reads         *readLog // what the pass has read
 	wasTurnedAway bool
 }
 
 func newPassBudget(calls, reports int) *passBudget {
-	return &passBudget{calls: calls, reports: reports, read: map[string]bool{}}
+	return &passBudget{calls: calls, reports: reports, reads: &readLog{}}
 }
 
 // total is the most calls the pass can make.
@@ -65,12 +65,19 @@ func (b *passBudget) admit(name, arguments string) (refusal string) {
 		NodeID string `json:"node_id"`
 	}
 	_ = json.Unmarshal([]byte(arguments), &in)
+	if refusal := b.reads.reportRefusal(name, arguments); refusal != "" && b.reads.any(in.NodeID) {
+		if b.made >= b.calls {
+			b.wasTurnedAway = true
+			return "not run: this pass has not read that scene to the end and has no calls left to. Leave it unreported."
+		}
+		return refusal
+	}
 	if b.reports > 0 && name == passReportTool {
 		switch {
 		case b.sent >= b.reports:
 			b.wasTurnedAway = true
 			return "not run: this pass has used all its reports. Stop here."
-		case b.made >= b.calls && !b.read[in.NodeID]:
+		case b.made >= b.calls && !b.reads.any(in.NodeID):
 			// A clean report on a scene nobody read would tell the writer it
 			// was reviewed.
 			b.wasTurnedAway = true
@@ -88,17 +95,7 @@ func (b *passBudget) admit(name, arguments string) (refusal string) {
 		return "not run: this pass has used all its tool calls. Stop here."
 	}
 	b.made++
-	if name == "linetta_read_scene" {
-		b.read[in.NodeID] = true
-	}
 	return ""
-}
-
-// markRead records a scene the pass was given without asking for it.
-func (b *passBudget) markRead(nodeID string) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.read[nodeID] = true
 }
 
 // used is how many calls ran.
@@ -148,6 +145,7 @@ func (t *passTurn) call(name string, arguments json.RawMessage) *mcp.CallToolRes
 		return toolText(true, refusal)
 	}
 	result := t.st.session.call(t.ctx, "", name, args)
+	t.budget.reads.note("", result.Read)
 	return toolText(result.IsError, result.Text)
 }
 

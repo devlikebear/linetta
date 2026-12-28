@@ -235,6 +235,7 @@ func TestPassBudgetKeepsCallsForTheReport(t *testing.T) {
 		if refusal := b.admit(read, `{"node_id":"`+id+`"}`); refusal != "" {
 			t.Fatalf("read %s: %s", id, refusal)
 		}
+		b.reads.note("", &sceneRead{nodeID: id, version: anyVersion, from: sceneStart, to: sceneEnd})
 	}
 	if refusal := b.admit("linetta_search_manuscript", `{}`); !strings.Contains(refusal, report) {
 		t.Fatalf("a spent reader was not sent to report: %q", refusal)

@@ -227,6 +227,7 @@ func (s *Service) Run(ctx context.Context, req RunRequest) (string, error) {
 		historyBudget: s.replayBudget(resolved.ID),
 		brief:         newBriefGate(schemas),
 		plan:          newPlanGate(s.deps.Plans, schemas),
+		reads:         &readLog{},
 		caughtUp:      &catchUpOnce{},
 	}
 
@@ -357,6 +358,9 @@ type loopState struct {
 	// plan holds the first prose of an empty scene back until something says
 	// what the scene is for (plangate.go).
 	plan *planGate
+	// reads is which scenes this turn has read, and how much of each
+	// (readlog.go).
+	reads *readLog
 	// caughtUp marks that this turn's first prose write already ran the
 	// settlement catch-up (settlement.go). A pointer for the same reason as
 	// brief: the loop and the CLI bridge pass copies of the state around.
@@ -519,7 +523,7 @@ func (s *Service) loop(ctx context.Context, st loopState) {
 		// tool_use of the previous response already has its tool_result, and
 		// the next request has not been built.
 		msgs = s.drainSteers(ctx, st, msgs)
-		clearOldToolResults(msgs)
+		st.reads.forget(clearOldToolResults(msgs))
 		resp, err := st.client.Chat(ctx, msgs, llm.ChatOptions{
 			Tools:           st.schemas,
 			OnDelta:         func(text string) { s.streamDelta(st, text) },
@@ -868,8 +872,10 @@ func (s *Service) runTool(ctx context.Context, st loopState, call llm.ToolCall) 
 	} else if refusal, nodeID := st.plan.refusal(ctx, call.Name, call.Arguments); refusal != "" {
 		result = toolResult{IsError: true, Text: refusal}
 		s.recordGate(ctx, GateEvent{Kind: GatePlan, ProjectID: st.projectID, NodeID: nodeID, RunID: st.runID, Detail: "refused: no plan"})
+	} else if refusal := s.readRefusal(ctx, st, call); refusal != "" {
+		result = toolResult{IsError: true, Text: refusal}
 	} else {
-		// Past both gates, the turn's first prose write settles the earlier
+		// Past the gates, the turn's first prose write settles the earlier
 		// scenes the ledger has not caught up with, and names what is left.
 		// The target comes first: a write with none (a revise sweeping the
 		// whole work) must not use up the turn's one catch-up.
@@ -881,6 +887,10 @@ func (s *Service) runTool(ctx context.Context, st loopState, call llm.ToolCall) 
 		}
 		result = st.session.call(ctx, st.runID, call.Name, call.Arguments)
 		st.brief.ran(call.Name, !result.IsError)
+		st.reads.note(call.ID, result.Read)
+		if call.Name == writeSceneTool && !result.IsError {
+			st.reads.noteWritten(call.Arguments, result.Text)
+		}
 		if notice != "" {
 			result.Text += "\n" + notice
 		}
@@ -909,6 +919,21 @@ func (s *Service) runTool(ctx context.Context, st loopState, call llm.ToolCall) 
 		logf("transcript: %v", err)
 	}
 	return result
+}
+
+// readRefusal is the error to return instead of a call that takes a scene as
+// read to the end when this turn has not read it so, or "".
+func (s *Service) readRefusal(ctx context.Context, st loopState, call llm.ToolCall) string {
+	if refusal := st.reads.reportRefusal(call.Name, call.Arguments); refusal != "" {
+		return refusal
+	}
+	return st.reads.writeRefusal(call.Name, call.Arguments, func(nodeID string) (bool, bool) {
+		if s.deps.Plans == nil {
+			return false, false
+		}
+		empty, _, err := s.deps.Plans.PlanState(ctx, nodeID)
+		return empty, err == nil
+	})
 }
 
 // endAtWall ends a turn that ran into one of the loop's own limits — the

@@ -292,6 +292,8 @@ type toolResult struct {
 	// to draw under the reply (#385).
 	Citations []mcphost.CitedSource
 	Truncated bool
+	// Read is the stretch of a scene linetta_read_scene returned.
+	Read *sceneRead
 }
 
 // call runs one tool. Every failure the model could have caused — a bad name,
@@ -324,6 +326,12 @@ func (s *toolSession) call(ctx context.Context, runID, name, arguments string) t
 
 	out := toolResult{IsError: res.IsError}
 	out.Text, out.Truncated = capText(textOf(res))
+	if out.Truncated {
+		// Tools are meant to page before this. One that did not lost its end.
+		logf("tool %s: result cut at %d characters", name, maxToolResultChars)
+	} else if name == readSceneTool && !res.IsError {
+		out.Read = sceneReadOf(args, res)
+	}
 	out.BatchID, out.SnapshotID, out.NodeIDs, out.RequestID = writeMetadata(res)
 	if !res.IsError {
 		out.SnapshotIDs = sceneSnapshots(res)
@@ -386,8 +394,9 @@ func capText(s string) (string, bool) {
 // newest first, once it has passed toolResultBudget+toolResultHeadroom. Only
 // the content goes: the call and its result stay paired, which every provider
 // requires. Results after the last assistant message always stay, however
-// large, because the model has not read them yet.
-func clearOldToolResults(msgs []llm.ChatMessage) {
+// large, because the model has not read them yet. It returns the ids of the
+// calls whose results are gone.
+func clearOldToolResults(msgs []llm.ChatMessage) []string {
 	total, unread := 0, 0
 	for i, m := range msgs {
 		if m.Role == "tool" {
@@ -398,8 +407,9 @@ func clearOldToolResults(msgs []llm.ChatMessage) {
 		}
 	}
 	if total <= toolResultBudget+toolResultHeadroom {
-		return
+		return nil
 	}
+	var cleared []string
 	used, full := 0, false
 	for i := len(msgs) - 1; i >= 0; i-- {
 		if msgs[i].Role != "tool" {
@@ -415,7 +425,9 @@ func clearOldToolResults(msgs []llm.ChatMessage) {
 		// the end of the turn.
 		full = true
 		msgs[i].Content = clearedToolResult
+		cleared = append(cleared, msgs[i].ToolCallID)
 	}
+	return cleared
 }
 
 // writeMetadata pulls the undo batch, the pre-write snapshot, and the touched
