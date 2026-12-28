@@ -410,3 +410,19 @@ func TestRepo_deleteMany_keepsACleanCheck(t *testing.T) {
 		t.Fatalf("clean check = %+v (%v)", checks, err)
 	}
 }
+
+func TestImpactReviewPreservesUnrelatedOpenFindings(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	for i, note := range []string{"full review", "영향 검사: A [fact:1]", "영향 검사: B [ledger:1]", "영향 검사: A edited [fact:1]"} {
+		in := f.reportInput(cleanObservation())
+		in.Note = note
+		if _, err := f.repo.Record(ctx, int64(2000+i), in, SourceAgent); err != nil {
+			t.Fatal(err)
+		}
+	}
+	counts, err := f.repo.OpenCounts(ctx, f.p.ID)
+	if err != nil || counts[f.node] != 3 {
+		t.Fatalf("open=%v err=%v", counts, err)
+	}
+}

@@ -6,12 +6,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/google/uuid"
 
 	"github.com/devlikebear/linetta/engine/internal/store"
 )
+
+// Manual reviews end with a stable setting key even when the label changes.
+var impactKey = regexp.MustCompile(` \[(fact|ledger):[a-zA-Z0-9_-]+\]$`)
 
 // ErrNotFound is returned when an observation id does not exist.
 var ErrNotFound = errors.New("continuity observation not found")
@@ -40,7 +44,8 @@ func NewRepo(s *store.Store) *Repo { return &Repo{s: s} }
 
 // Record stores one scene's continuity reading: the check row and its
 // observations (an empty slice is a clean check, not an error), in a single
-// transaction. Any still-OPEN observation from an earlier check of the SAME
+// transaction. A targeted impact check only supersedes the same check.
+// For a full review, any still-OPEN observation from an earlier check of the SAME
 // scene is marked replaced first — dismissed and resolved observations are
 // left exactly where the writer put them, because a judgement the writer
 // already made is not something a new check gets to undo.
@@ -69,14 +74,19 @@ func (r *Repo) Record(ctx context.Context, now int64, in ReportInput, source str
 	}
 	defer tx.Rollback()
 
-	// Replace this scene's still-open observations before the new check
-	// lands, so a reader querying in between never sees two checks both
-	// "current" for the same scene.
-	if _, err := tx.ExecContext(ctx,
-		`UPDATE continuity_observations
-		    SET status = ?, status_at = ?
-		  WHERE node_id = ? AND status = ?`,
-		StatusReplaced, now, nodeID, StatusOpen); err != nil {
+	// A pass looking at one setting says nothing about other open issues.
+	query := `UPDATE continuity_observations SET status=?,status_at=? WHERE node_id=? AND status=?`
+	args := []any{StatusReplaced, now, nodeID, StatusOpen}
+	if note := strings.TrimSpace(in.Note); strings.HasPrefix(note, "영향 검사:") {
+		if key := impactKey.FindString(note); key != "" {
+			query += ` AND check_id IN (SELECT id FROM continuity_checks WHERE node_id=? AND note LIKE '영향 검사:%' AND substr(note,-length(?))=?)`
+			args = append(args, nodeID, key, key)
+		} else {
+			query += ` AND check_id IN (SELECT id FROM continuity_checks WHERE node_id=? AND note=?)`
+			args = append(args, nodeID, note)
+		}
+	}
+	if _, err := tx.ExecContext(ctx, query, args...); err != nil {
 		return Check{}, err
 	}
 

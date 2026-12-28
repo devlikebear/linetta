@@ -5,7 +5,7 @@ import (
 	"database/sql"
 )
 
-// Thin enforces autosave retention. Manual and companion-before snapshots are
+// Thin enforces autosave retention. Annotated, manual and companion-before snapshots are
 // never touched. Autosaves:
 //   - < 24h ago: keep all
 //   - 24h–30d: one per (node_id, hour bucket)
@@ -21,7 +21,7 @@ func Thin(ctx context.Context, db *sql.DB, nowMillis int64) error {
 	// Phase 1: bucket = 24h..30d, hour-grouped, keep most recent per (node, hour).
 	if _, err := db.ExecContext(ctx, `
 DELETE FROM node_snapshots
- WHERE reason = 'autosave'
+ WHERE reason = 'autosave' AND reason_note = ''
    AND created_at <= ?
    AND created_at >  ?
    AND id NOT IN (
@@ -44,7 +44,7 @@ DELETE FROM node_snapshots
 	// Phase 2: bucket = > 30d, day-grouped.
 	if _, err := db.ExecContext(ctx, `
 DELETE FROM node_snapshots
- WHERE reason = 'autosave'
+ WHERE reason = 'autosave' AND reason_note = ''
    AND created_at <= ?
    AND id NOT IN (
      SELECT id FROM (

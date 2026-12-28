@@ -52,6 +52,7 @@ const RENDERER_ENGINE_METHODS: &[&str] = &[
     "contextual.plan_change",
     "contextual.resolve_target",
     "continuity.delete",
+    "continuity.impact_check",
     "continuity.list",
     "continuity.open_counts",
     "continuity.sample_check",
@@ -277,6 +278,8 @@ const RENDERER_ENGINE_METHODS: &[&str] = &[
     "visuals.update_image",
     "works.gallery",
     "works.gallery_cover",
+    "writer_notes.list",
+    "writer_notes.set",
 ];
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -284,8 +287,7 @@ pub fn run() {
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_fs::init())
-        .plugin(tauri_plugin_opener::init());
+        .plugin(tauri_plugin_fs::init());
     #[cfg(desktop)]
     let builder = builder
         .plugin(tauri_plugin_autostart::init(
@@ -360,8 +362,7 @@ pub fn run() {
                     tokio::time::sleep(std::time::Duration::from_secs(30)).await;
                     loop {
                         let state = timer_handle.state::<EngineState>();
-                        let _ =
-                            folder_sync::run_folder_sync_mas(&timer_handle, state.inner()).await;
+                        let _ = folder_sync::run_export(&timer_handle, state.inner()).await;
                         tokio::time::sleep(std::time::Duration::from_secs(86_400)).await;
                     }
                 });
@@ -403,8 +404,21 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while running tauri application")
         .run(|_app, _event| {
-            #[cfg(all(desktop, not(feature = "mas")))]
+            #[cfg(desktop)]
             if let tauri::RunEvent::Exit = _event {
+                // The webview is gone on a real quit. Finish the last export
+                // before the engine drops, including the MAS bookmark copy.
+                if let Some(state) = _app.try_state::<EngineState>() {
+                    tauri::async_runtime::block_on(async {
+                        let backup = folder_sync::backup_on_exit(_app, state.inner());
+                        match tokio::time::timeout(Duration::from_secs(15), backup).await {
+                            Ok(Ok(())) => {}
+                            Ok(Err(e)) => eprintln!("folder backup: {e}"),
+                            Err(_) => eprintln!("folder backup timed out"),
+                        }
+                    });
+                }
+                #[cfg(not(feature = "mas"))]
                 updater::apply_on_quit(_app);
             }
         });
@@ -579,16 +593,13 @@ async fn open_recovery_folder(
     app: tauri::AppHandle,
     state: tauri::State<'_, EngineState>,
 ) -> Result<(), String> {
-    use tauri_plugin_opener::OpenerExt;
     let home = state
         .recovery_home
         .as_ref()
         .ok_or_else(|| "recovery folder is unavailable".to_string())?;
     let backups = home.join("backups");
     let target = if backups.is_dir() { &backups } else { home };
-    app.opener()
-        .open_path(target.to_string_lossy(), None::<&str>)
-        .map_err(|e| e.to_string())
+    open_validated(&app, &target.to_string_lossy())
 }
 
 #[derive(serde::Serialize)]
@@ -622,15 +633,12 @@ async fn open_path(
     state: tauri::State<'_, EngineState>,
     path: String,
 ) -> Result<(), String> {
-    use tauri_plugin_opener::OpenerExt;
     let home = state
         .recovery_home
         .as_ref()
         .ok_or_else(|| "app data folder is unavailable".to_string())?;
     let path = validate_open_path(Path::new(path.trim()), home)?;
-    app.opener()
-        .open_path(path.to_string_lossy(), None::<&str>)
-        .map_err(|e| e.to_string())
+    open_validated(&app, &path.to_string_lossy())
 }
 
 /// Hosts the renderer may ask the OS browser to open, each with whether its
@@ -684,17 +692,29 @@ fn validate_external_url(raw: &str) -> Result<String, String> {
     Ok(parsed.to_string())
 }
 
+// Only the commands below and the recovery folder may supply a target.
+// No generic open command is exposed to the webview.
+#[cfg(desktop)]
+fn open_validated(_app: &tauri::AppHandle, target: &str) -> Result<(), String> {
+    open::that_detached(target).map_err(|e| e.to_string())
+}
+
+#[cfg(mobile)]
+fn open_validated(app: &tauri::AppHandle, target: &str) -> Result<(), String> {
+    use tauri_plugin_shell::ShellExt;
+    // The shell plugin forwards this to the native URL handler on mobile.
+    #[allow(deprecated)]
+    app.shell().open(target, None).map_err(|e| e.to_string())
+}
+
 /// Open an external URL in the OS browser.
 ///
 /// `window.open` does not reach the system browser from the webview, so the
-/// OAuth flow has to go through the opener plugin on the Rust side.
+/// OAuth flow has to go through the Rust allowlist.
 #[tauri::command]
 async fn open_external_url(app: tauri::AppHandle, url: String) -> Result<(), String> {
-    use tauri_plugin_opener::OpenerExt;
     let url = validate_external_url(&url)?;
-    app.opener()
-        .open_url(url, None::<&str>)
-        .map_err(|e| e.to_string())
+    open_validated(&app, &url)
 }
 
 fn is_renderer_engine_method(method: &str) -> bool {

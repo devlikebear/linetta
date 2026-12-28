@@ -99,12 +99,15 @@ describe("FactBookPanel", () => {
   it("opens impact check for a saved fact card", async () => {
     const user = userEvent.setup();
     const onImpactCheck = vi.fn();
-    renderPanel({ onImpactCheck });
+    const onFindImpact = vi.fn();
+    renderPanel({ onImpactCheck, onFindImpact });
 
     await screen.findByText("런던 일반 경찰은 항상 총기를 휴대한다");
-    await user.click(screen.getByRole("button", { name: "영향 확인" }));
+    await user.click(screen.getByRole("button", { name: "이전 표현 검색" }));
 
     expect(onImpactCheck).toHaveBeenCalledWith(expect.stringContaining("런던 일반 경찰은 항상 총기를 휴대한다"));
+    await user.click(screen.getByRole("button", {name: "영향받는 문장 찾기"}));
+    expect(onFindImpact).toHaveBeenCalledWith("fact", "fact-1");
     expect(onImpactCheck).toHaveBeenCalledWith(expect.stringContaining("일반 경찰은 통상 비무장 근무"));
   });
 

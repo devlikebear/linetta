@@ -265,7 +265,7 @@ func (s *Service) boundedPass(ctx context.Context, st loopState, name string, ms
 			// the turn the writer read. The row is still written, with
 			// source=agent, so a skill that appears out of nowhere is at least
 			// traceable.
-			result := st.session.call(ctx, "", call.Name, call.Arguments)
+			result := st.session.call(ctx, "", call.Name, budget.reportArgs(call.Name, call.Arguments))
 			budget.reads.note("", result.Read)
 			msgs = append(msgs, llm.ChatMessage{
 				Role: "tool", ToolCallID: call.ID, Content: result.Text,

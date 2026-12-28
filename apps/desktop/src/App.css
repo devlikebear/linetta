@@ -2096,3 +2096,22 @@ details.sec[open] > summary { margin-bottom: 10px; }
   background: var(--paper);
   font-size: var(--text-sm);
 }
+
+.reason-note {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  margin: 5px 0;
+  padding: 5px 8px;
+  font: inherit;
+  font-size: var(--text-xs);
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--line, #8885);
+  border-radius: 6px;
+}
+.writer-note-error { position: fixed; bottom: 16px; left: 16px; z-index: 200; background: Canvas; color: CanvasText; padding: 10px; }
+.writer-review-options { display: grid; gap: 6px; font-size: var(--text-xs); padding: 8px 0; }
+.ws-body.side-parked > .side-pane { display: none; }
+@media (max-width: 960px) { .lib-top .folder-backup span { display: none; } }

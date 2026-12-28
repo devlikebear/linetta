@@ -395,3 +395,26 @@ func TestImpactPassFollowsATurnThatChangedADecision(t *testing.T) {
 		t.Fatalf("offered %v", c.offered[1])
 	}
 }
+
+func TestManualImpactWithoutAutomaticReview(t *testing.T) {
+	var reads, writes atomic.Int32
+	c := &passClaudeCode{systems: []string{"turn"}, offered: [][]string{nil}}
+	svc := newPassService(t, c, &recorder{}, false, false, passTools(&reads, &writes))
+	if err := svc.StartImpactCheck(context.Background(), "p1", "fact", "f1", "new fact"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "manual impact", func() bool { return c.passes() == 1 })
+	if err := svc.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(c.systems[1], "linetta_search_manuscript") || !strings.Contains(c.lastMessages[1].Content, "new fact") || writes.Load() != 0 {
+		t.Fatalf("unexpected fact review: %+v", c.lastMessages)
+	}
+}
+
+func TestImpactNoteOmitsProviderMetadata(t *testing.T) {
+	got := impactNote("fact", "f1", "배의 색\nStatus: verified\nResult: 검은색")
+	if got != "영향 검사: 배의 색 [fact:f1]" {
+		t.Fatalf("note = %q", got)
+	}
+}

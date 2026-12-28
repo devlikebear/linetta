@@ -267,6 +267,7 @@ export interface Snapshot {
 /** One version of a scene beside its text as it stands now, as numbered
  *  paragraphs. Mirrors snapshot.CurrentComparison. */
 export interface SnapshotCurrentComparison {
+  before_doc?: string;
   node_id: string;
   snapshot_id: string;
   reason: SnapshotReason;

@@ -1,3 +1,5 @@
+import type { FindImpact } from "../lib/writerTools";
+import { ReasonNote } from "./WriterNotes";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useEngineEvent } from "../hooks/useEngineEvent";
 import type { McpChangedPayload } from "../hooks/useMcpChanges";
@@ -15,6 +17,7 @@ import "./LedgerSection.css";
  *  the last word. Nothing in this section touches the manuscript. */
 
 interface Props {
+  onFindImpact?: FindImpact;
   projectId: string;
   /** Opens a scene an entry was planted in or paid in. */
   onOpenNode?: (nodeId: string) => void;
@@ -70,7 +73,7 @@ function tabOf(e: LedgerEntry): Tab {
   return OWED.includes(e.kind) ? "owed" : "settled";
 }
 
-export function LedgerSection({ projectId, onOpenNode, nodeId, onOpenMap }: Readonly<Props>) {
+export function LedgerSection({ projectId, onOpenNode, nodeId, onOpenMap, onFindImpact }: Readonly<Props>) {
   const { t } = useI18n();
   const [state, setState] = useState<LedgerState | null>(null);
   const [tab, setTab] = useState<Tab>("owed");
@@ -155,6 +158,8 @@ export function LedgerSection({ projectId, onOpenNode, nodeId, onOpenMap }: Read
   });
 
   return (
+    <>
+    <TimeTable projectId={projectId} version={state} onOpenNode={onOpenNode} />
     <details className="sec es-field ledger-section">
       <summary>
         {t("ledger.title")}
@@ -209,6 +214,8 @@ export function LedgerSection({ projectId, onOpenNode, nodeId, onOpenMap }: Read
               {e.superseded_by && <span className="ledger-kind">{t("ledger.supersededTag")}</span>}
               {e.kind === "question" && (e.answer ?? "") !== "" && <span className="ledger-kind">{t("ledger.answeredTag")}</span>}
               <span className="ledger-body">{e.body}</span>
+              <ReasonNote noteKey={`ledger:${e.id}`} />
+              {onFindImpact && <button type="button" className="btn ghost sm" onClick={() => onFindImpact("ledger", e.id)}>{t("writer.impact")}</button>}
               {e.kind === "question" && (
                 <AnswerField entry={e} onSave={(answer) => run(() => ledgerApi.save({ id: e.id, answer }))} />
               )}
@@ -335,8 +342,9 @@ export function LedgerSection({ projectId, onOpenNode, nodeId, onOpenMap }: Read
         {notice && <span className="style-hint" role="status">{notice}</span>}
       </div>
       <KnowsTable projectId={projectId} nodeId={nodeId} version={state} onOpenNode={onOpenNode} />
-      <TimeTable projectId={projectId} version={state} onOpenNode={onOpenNode} />
+
     </details>
+    </>
   );
 }
 

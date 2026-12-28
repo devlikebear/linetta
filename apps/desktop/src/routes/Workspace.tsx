@@ -3,7 +3,9 @@ import type { CSSProperties, MouseEvent as ReactMouseEvent } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { Search, Maximize2, BookOpen, BookOpenText, Bookmark, Pencil, Library, ListTree, Replace, Keyboard, Bot, Cloud, Columns2, Highlighter, StickyNote, Image as ImageIcon } from "lucide-react";
 import { organizeEpisode } from "../lib/organizeEpisode";
-import { agent as agentApi, syncApi, nodes, projects, snapshots, entities as entitiesApi, mentions as mentionsApi, threads as threadsApi, beats as beatsApi, search as searchApi, settings as settingsApi, exportApi, gitSync, stats as statsApi, diagnostics as diagnosticsApi, publishApi, vaultApi, illustrations as illustrationsApi, illustrationRequests as illustrationRequestsApi } from "../lib/rpc";
+import { WriterNotes } from "../components/WriterNotes";
+import { idleBackup, parkSidePane, revertBlock, type FindImpact, type ImpactTarget } from "../lib/writerTools";
+import { folderSyncNow, continuity, agent as agentApi, syncApi, nodes, projects, snapshots, entities as entitiesApi, mentions as mentionsApi, threads as threadsApi, beats as beatsApi, search as searchApi, settings as settingsApi, exportApi, gitSync, stats as statsApi, diagnostics as diagnosticsApi, publishApi, vaultApi, illustrations as illustrationsApi, illustrationRequests as illustrationRequestsApi } from "../lib/rpc";
 import { reasonMessage, rpcErrorMessage, saveErrorMessage } from "../lib/rpcMessage";
 import { McpToggle } from "../components/McpToggle";
 import { sceneEditorExtensions } from "../components/editor/sceneExtensions";
@@ -219,10 +221,11 @@ export function Workspace() {
   // writer still presses send (story-assist 3.D.3). Read once, lazily, so
   // navigating away and the state clearing afterward does not lose it.
   const [agentInitialDraft] = useState(() => (location.state as { fillStoryWorldPrompt?: string } | null)?.fillStoryWorldPrompt ?? "");
+  const wide = useMediaQuery(THREE_COLUMN_QUERY) && sizeClass === "desktop";
   const paneWidths = usePaneWidths(
     (factBookOpen || contextualEditOpen || canonOpen || agentOpen) ? "wide" : "context",
     railCollapsed,
-    sidePane !== null && window.matchMedia(THREE_COLUMN_QUERY).matches,
+    sidePane !== null && wide,
   );
   const [proposalInboxOpen, setProposalInboxOpen] = useState(false);
   // "Where the story could go" (story-assist Phase 4).
@@ -1222,6 +1225,21 @@ export function Workspace() {
   // Scenes whose last save failed: their newest text is only on screen.
   const unsavedScenesRef = useRef(new Set<string>());
 
+  const folderEnabled = useRef(false);
+  folderEnabled.current = Boolean(settingsRow?.folder_sync_enabled && settingsRow.folder_sync_dir);
+  const folderBackup = useMemo(() => idleBackup(async () => {
+    if (!folderEnabled.current) return;
+    try {
+      const result = await folderSyncNow();
+      if (result.error) showToast(result.error);
+    } catch (e) {
+      showToast(String(e));
+    }
+  }), [showToast]);
+
+  useEngineEvent<McpChangedPayload>("mcp-changed", event => {
+    if (event.project_id === projectId && event.node_ids?.length) folderBackup.touch();
+  });
   const saveNow = useCallback(
     async (nodeId: string, doc: object) => {
       const isActive = () => loadRef.current?.node.id === nodeId;
@@ -1236,6 +1254,7 @@ export function Workspace() {
       try {
         await sceneSaveQueue.save(nodeId, JSON.stringify(doc));
         unsavedScenesRef.current.delete(nodeId);
+        folderBackup.touch();
         moveNotes(notePositions);
         if (projectId) void syncApi.touch(projectId).catch(() => {});
         if (isActive()) {
@@ -1252,7 +1271,7 @@ export function Workspace() {
         }
       }
     },
-    [liveEditor, moveNotes, projectId, refreshMentioned, sceneSaveQueue, t],
+    [folderBackup, liveEditor, moveNotes, projectId, refreshMentioned, sceneSaveQueue, t],
   );
   const debouncedSave = useKeyedDebouncedCallback(saveNow, SAVE_DEBOUNCE_MS);
   // Flushes any pending debounced save and waits for every in-flight/queued
@@ -1270,9 +1289,10 @@ export function Workspace() {
     () =>
       onBeforeRestart(async () => {
         await flushPendingSave();
+        await folderBackup.flush();
         return unsavedScenesRef.current.size === 0;
       }),
-    [flushPendingSave],
+    [flushPendingSave, folderBackup],
   );
 
   // Organizing on its own (#387): the engine runs it only when the writer
@@ -1310,7 +1330,7 @@ export function Workspace() {
   useEffect(() => {
     if (!projectId) return undefined;
     const hide = () => {
-      void flushRef.current().finally(() => syncApi.runNow(projectId).catch(() => {}));
+      void flushRef.current().finally(() => { void folderBackup.flush(); void syncApi.runNow(projectId).catch(() => {}); });
     };
     const show = () => {
       void syncApi.runNow().catch(() => {});
@@ -1327,9 +1347,9 @@ export function Workspace() {
       window.removeEventListener("blur", hide);
       window.removeEventListener("focus", show);
       document.removeEventListener("visibilitychange", visibility);
-      void flushRef.current().finally(() => syncApi.setActive(projectId, false).catch(() => {}));
+      void flushRef.current().finally(() => { void folderBackup.flush(); void syncApi.setActive(projectId, false).catch(() => {}); });
     };
-  }, [projectId]);
+  }, [projectId, folderBackup]);
   // The dialog publishes what is saved, so the last keystrokes are saved
   // first — otherwise the site would get the text from a second ago.
   const openPublish = useCallback(async (nodeId: string) => {
@@ -1426,6 +1446,7 @@ export function Workspace() {
       try {
         const notePositions = liveEditor()?.notePositions() ?? [];
         await sceneSaveQueue.save(load.node.id, JSON.stringify(doc));
+        folderBackup.touch();
         unsavedScenesRef.current.delete(load.node.id);
         moveNotes(notePositions);
         await snapshots.createManual(load.node.id, JSON.stringify(doc));
@@ -1440,7 +1461,7 @@ export function Workspace() {
         setSaveStatus({ kind: "error", message: saveErrorMessage(e, t) });
       }
     },
-    [debouncedSave, liveEditor, load, moveNotes, sceneSaveQueue, showToast, t],
+    [debouncedSave, folderBackup, liveEditor, load, moveNotes, sceneSaveQueue, showToast, t],
   );
 
   // Re-count after the writer stops typing, and after an agent or a scene
@@ -1610,7 +1631,10 @@ export function Workspace() {
   // shape every toggle above follows, then bumps continuityFocusRequest so
   // ContinuitySection (via CanonPanel) reacts even when canonOpen was
   // already true and a plain setCanonOpen(true) would be a no-op render.
-  const openContinuityForScene = useCallback(() => {
+  const [impactBusy, setImpactBusy] = useState(false);
+  const [impactTarget, setImpactTarget] = useState<ImpactTarget>();
+  const openContinuityForScene = useCallback((target?: ImpactTarget) => {
+    setImpactTarget(target);
     setFactBookSelectedClaimRequest(null);
     setFactBookHighlightId(null);
     setFactBookOpen(false);
@@ -1621,6 +1645,27 @@ export function Workspace() {
     setCanonOpen(true);
     setContinuityFocusRequest((n) => (n ?? 0) + 1);
   }, []);
+
+  useEffect(() => { setImpactBusy(false); setImpactTarget(undefined); }, [projectId]);
+  useEngineEvent<{ project_id: string; outcome: string }>("agent-impact", event => {
+    if (event.project_id !== projectId) return;
+    setImpactBusy(false);
+    showToast(t(event.outcome === "done" ? "writer.done" : "writer.failed"));
+  });
+  const findImpact: FindImpact = async (kind, id) => {
+    if (!projectId || impactBusy || !await confirmDialog(t("writer.confirm"))) return;
+    setImpactBusy(true);
+    try {
+      await flushPendingSave();
+      if (unsavedScenesRef.current.size) throw new Error(t("writer.failed"));
+      const since = Date.now();
+      await continuity.impactCheck(projectId, kind, id);
+      if (loadRef.current?.project.id === projectId) openContinuityForScene({ key: `${kind}:${id}`, since });
+    } catch (e) {
+      setImpactBusy(false);
+      showToast(rpcErrorMessage(e, t));
+    }
+  };
 
   const runSelectionNote = (run: (at: NoteAt | null) => void) => {
     setSelectionMenu(null);
@@ -1701,6 +1746,7 @@ export function Workspace() {
 
   /** Opens the side pane on a view. Another scene defaults to the one read last,
    *  or the scene before this one: what a writer most often checks against. */
+  const [sideFirst, setSideFirst] = useState(false);
   const openSidePane = useCallback((view: SidePaneView) => {
     const current = loadRef.current;
     if (view === "reference" && current) {
@@ -1710,11 +1756,13 @@ export function Workspace() {
         return (before ?? after)?.id ?? null;
       });
     }
+    setSideFirst(true);
     setSidePane(view);
   }, []);
 
   const openBeside = useCallback((nodeId: string) => {
     setReferenceNodeId(nodeId);
+    setSideFirst(true);
     setSidePane("reference");
   }, []);
 
@@ -1729,6 +1777,7 @@ export function Workspace() {
       }
     }
     setHistoryRequest((prev) => (snapshotId ? { nodeId, snapshotId, nonce: (prev?.nonce ?? 0) + 1 } : null));
+    setSideFirst(true);
     setSidePane("history");
   }, [navigateToNode, showToast, t]);
 
@@ -1738,8 +1787,7 @@ export function Workspace() {
     setSidePane(null);
   }, [projectId]);
 
-  // Where there is no room for both, whichever was opened last is the one on
-  // screen: opening a right-hand panel closes the side pane.
+  // Keep the mounted pane and its scroll position behind a narrow inspector.
   const rightPanel = factBookOpen ? "factBook"
     : contextualEditOpen ? "contextual"
     : entitySheetId ? "entity"
@@ -1749,12 +1797,10 @@ export function Workspace() {
     : forecastSheetOpen ? "forecast"
     : agentOpen && agentAvailable ? "agent"
     : null;
-  useEffect(() => {
-    if (!rightPanel) return;
-    if (sizeClass !== "desktop" || !window.matchMedia(THREE_COLUMN_QUERY).matches) setSidePane(null);
-    // Only a panel opening counts, not the window being resized under one.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rightPanel]);
+  // On desktop the existing side-split CSS can also bring the pane
+  // forward again without unmounting the inspector behind it.
+  useEffect(() => { setSideFirst(false); }, [rightPanel]);
+  const parked = !sideFirst && parkSidePane(Boolean(rightPanel), wide);
 
   const showContext = useCallback((open: boolean) => {
     if (panelsFloat) {
@@ -1793,7 +1839,7 @@ export function Workspace() {
     showContext(true);
   };
   const toggleSidePane = (view: SidePaneView) => {
-    if (sidePane === view) setSidePane(null);
+    if (!parked && sidePane === view) setSidePane(null);
     else openSidePane(view);
   };
 
@@ -2499,6 +2545,7 @@ export function Workspace() {
   };
 
   return (
+    <WriterNotes key={load.project.id} projectId={load.project.id}>
     <main className="workspace">
       <header className="ws-top">
         <div className="ws-top-start">
@@ -2615,7 +2662,7 @@ export function Workspace() {
 
       <div className={`ws-body${railCollapsed ? " rail-collapsed" : ""}${
         (factBookOpen || contextualEditOpen || canonOpen || agentOpen) ? " right-wide" : ""
-      }${sidePane && sizeClass === "desktop" ? ` side-split${rightPanel ? " with-right" : ""}` : ""}${
+      }${parked ? " side-parked" : ""}${sidePane && !parked && sizeClass === "desktop" ? ` side-split${rightPanel ? " with-right" : ""}` : ""}${
         !rightPanel && !contextShown && !sidePane ? " no-right" : ""}`}
         style={{ ...paneWidths.style, "--side-main": `${100 - sideShare * 100}fr`, "--side": `${sideShare * 100}fr` } as CSSProperties}
       >
@@ -2894,7 +2941,39 @@ export function Workspace() {
                   if (sizeClass === "compact") setSidePane(null);
                   applyReveal({ nodeId: load.node.id, paragraphFrom: paragraph });
                 }}
+                onRevert={async (comparison, change) => {
+                  const editor = liveEditor()?.editor;
+                  if (!editor || !editor.isEditable || !comparison.before_doc || loadRef.current?.node.id !== comparison.node_id) {
+                    throw new Error(t("writer.stale"));
+                  }
+                  const current = editor.state.doc;
+                  const original = editor.schema.nodeFromJSON(JSON.parse(comparison.before_doc));
+                  const next = revertBlock(current, original, comparison.before, comparison.after, change);
+                  if (!next) throw new Error(t("writer.stale"));
+                  await snapshots.createManual(comparison.node_id, JSON.stringify(current.toJSON()));
+                  if (editor !== liveEditor()?.editor || editor.state.doc !== current || loadRef.current?.node.id !== comparison.node_id) {
+                    throw new Error(t("writer.stale"));
+                  }
+                  // Keep the transaction local so anchors outside the change
+                  // map to the same content and the editor can undo it.
+                  let from = 0;
+                  let to = current.content.size;
+                  let end = next.content.size;
+                  for (let i = 0; i < current.childCount && current.maybeChild(i) === next.maybeChild(i); i++) {
+                    from += current.child(i).nodeSize;
+                  }
+                  for (let i = 1; to > from && end > from; i++) {
+                    const child = current.child(current.childCount - i);
+                    if (child !== next.child(next.childCount - i)) break;
+                    to -= child.nodeSize;
+                    end -= child.nodeSize;
+                  }
+                  editor.view.dispatch(editor.state.tr.replaceWith(from, to, next.content.cut(from, end)));
+                  await flushPendingSave();
+                  setVersionsKept(n => n + 1);
+                }}
                 onRestored={(updatedNode) => {
+                  folderBackup.touch();
                   debouncedSave.cancel(updatedNode.id);
                   sceneSaveQueue.seed(updatedNode.id, updatedNode.content_version ?? 0);
                   // The writer may have gone to another scene meanwhile; the
@@ -2915,6 +2994,7 @@ export function Workspace() {
             nodeId={load.node.id}
             selectedClaimRequest={factBookSelectedClaimRequest}
             highlightFactId={factBookHighlightId}
+            onFindImpact={impactBusy ? undefined : findImpact}
             onImpactCheck={(text) => {
               setContextualSeed({ text, autoCheck: true });
               setFactBookOpen(false);
@@ -3013,13 +3093,30 @@ export function Workspace() {
             nodeId={load.node.id}
             onOpenNode={(nodeId) => { void navigateToNode({ id: nodeId } as NodeRow); }}
             onBeforeStyleCheck={flushPendingSave}
+            onFindImpact={impactBusy ? undefined : findImpact}
+            impactTarget={continuityFocusRequest == null ? undefined : impactTarget}
+            impactBusy={impactBusy}
+            reviewOptions={<div className="writer-review-options">
+              {agentAvailable && settingsRow && <>
+                <span className="style-hint">{t("writer.auto")}</span>
+                <label title={t("settings.skills.settlement.description")}><input type="checkbox"
+                  checked={!!settingsRow.agent_settlement_enabled}
+                  onChange={e => applyViewSettings({ agent_settlement_enabled: e.target.checked })} /> {t("writer.settle")}</label>
+                <label title={t("settings.skills.episodeReview.description")}><input type="checkbox"
+                  checked={!!settingsRow.agent_episode_review_enabled}
+                  onChange={e => applyViewSettings({ agent_episode_review_enabled: e.target.checked })} /> {t("writer.review")}</label>
+              </>}
+            </div>}
             onOpenWriterStyle={() => {
               rememberSettingsCategory("writing");
               void flushPendingSave().then(() => navigate("/settings"));
             }}
             onOpenEntity={(entityId) => setEntitySheetId(entityId)}
             onOpenFact={openFactFromContinuity}
-            onRevealPassage={(target) => { void revealPassage(target); }}
+            onRevealPassage={(target) => {
+              if (panelsFloat) setCanonOpen(false);
+              void revealPassage(target);
+            }}
             onOpenForeshadowMap={() => setForeshadowOpen(true)}
             onOpenRelationshipGraph={() => setRelationshipGraphOpen(true)}
             continuityFocusRequest={continuityFocusRequest}
@@ -3093,7 +3190,7 @@ export function Workspace() {
             onProjectTitleChange={handleProjectTitleCommit}
             onProjectChanged={handleProjectChanged}
             tourTarget="workspace-context"
-            onOpenContinuity={openContinuityForScene}
+            onOpenContinuity={() => openContinuityForScene()}
             onOpenScene={(id) => void navigateToNode({ id } as NodeRow)}
             onClose={() => {
               showContext(false);
@@ -3192,7 +3289,7 @@ export function Workspace() {
         <button
           type="button"
           className={`ws-tool${sidePane && sidePane !== "notes" ? " is-active" : ""}`}
-          onClick={() => (sidePane && sidePane !== "notes" ? setSidePane(null) : openSidePane("reference"))}
+          onClick={() => (!parked && sidePane && sidePane !== "notes" ? setSidePane(null) : openSidePane("reference"))}
           title={t("sidePane.open")}
           aria-pressed={sidePane !== null && sidePane !== "notes"}
           data-testid="ws-tool-side-pane"
@@ -3398,6 +3495,7 @@ export function Workspace() {
         onSkip={finishWorkspaceTour}
       />
     </main>
+    </WriterNotes>
   );
 }
 

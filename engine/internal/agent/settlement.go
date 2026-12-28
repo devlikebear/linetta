@@ -274,6 +274,9 @@ const impactSystemPrompt = `A decision or a fact in the ledger of a work of fict
 For each entry you are given:
 1. Read it with linetta_list_ledger, using query for its subject, and take what it now says.
 2. Call linetta_find_impact with its id for the scenes to read.
+` + impactReportInstructions
+
+const impactReportInstructions = `
 3. Read each with linetta_read_scene numbered=true, looking only for statements this entry makes false. A candidate is a scene worth reading, not a scene that is wrong.
 4. Call linetta_report_continuity once for each scene that disagrees, with source quotes copied exactly and a note starting "영향 검사:" that names the entry. An empty list is a good result: skip scenes that agree.
 

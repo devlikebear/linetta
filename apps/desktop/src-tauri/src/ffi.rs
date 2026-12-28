@@ -236,6 +236,7 @@ fn notification_event(method: &str) -> Option<&'static str> {
         // How a scene's independent review stands changed: it began, ended or
         // failed. The agent panel's status line under a reply reads it.
         "agent.review" => Some("agent-review"),
+        "agent.impact" => Some("agent-impact"),
         // How far an upload or a download of a work has got.
         "vault.progress" => Some("vault-progress"),
         "sync.status" => Some("sync-status"),

@@ -83,3 +83,28 @@ func countAutosaves(ctx context.Context, r *Repo, nodeID string) (int, error) {
 	err := r.s.DB().QueryRowContext(ctx, `SELECT COUNT(*) FROM node_snapshots WHERE node_id = ? AND reason = 'autosave'`, nodeID).Scan(&n)
 	return n, err
 }
+
+func TestThinKeepsAnnotatedAutosaves(t *testing.T) {
+	r, node := newRepoWithNode(t)
+	ctx := context.Background()
+	for _, age := range []time.Duration{25 * time.Hour, 40 * 24 * time.Hour} {
+		now := time.Date(2026, 5, 26, 12, 0, 0, 0, time.UTC)
+		old := now.Add(-age).UnixMilli()
+		annotated, err := r.Create(ctx, node, "{}", ReasonAutosave, old)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = r.s.DB().Exec("UPDATE node_snapshots SET reason_note='draft' WHERE id=?", annotated.ID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = r.Create(ctx, node, "{}", ReasonAutosave, old+1); err != nil {
+			t.Fatal(err)
+		}
+		if err = Thin(ctx, r.s.DB(), now.UnixMilli()); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = r.GetByID(ctx, annotated.ID); err != nil {
+			t.Errorf("lost annotated draft at %v: %v", age, err)
+		}
+	}
+}

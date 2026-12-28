@@ -97,7 +97,8 @@ func CompareSnapshotWithCurrent(nodes *node.Repo, snaps *snapshot.Repo) rpc.Hand
 			return nil, &rpc.MethodError{Code: rpc.CodeInternalError, Message: err.Error()}
 		}
 		out := snapshot.CurrentComparison{
-			NodeID: snap.NodeID, SnapshotID: snap.ID, Reason: snap.Reason, CreatedAt: snap.CreatedAt,
+			BeforeDoc: snap.ContentDoc,
+			NodeID:    snap.NodeID, SnapshotID: snap.ID, Reason: snap.Reason, CreatedAt: snap.CreatedAt,
 			Before: append([]string{}, style.Paragraphs(snap.ContentDoc)...),
 			After:  []string{},
 		}

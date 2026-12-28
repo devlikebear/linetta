@@ -38,6 +38,8 @@ interface Props {
    *  them instead of leaving the section collapsed and scoped to the
    *  whole work. Any new value (not the initial one) re-triggers this;
    *  undefined/null never does. */
+  impactTarget?: import("../lib/writerTools").ImpactTarget;
+  impactBusy?: boolean;
   focusRequest?: number | null;
 }
 
@@ -96,6 +98,8 @@ export function ContinuitySection({
   onOpenEntity,
   onOpenFact,
   onRevealPassage,
+  impactTarget,
+  impactBusy,
   focusRequest,
 }: Readonly<Props>) {
   const { t } = useI18n();
@@ -117,6 +121,8 @@ export function ContinuitySection({
   // key) in the very same render, so on first mount focusRequest already
   // holds its "new" value — seeding the ref with that same value would make
   // the check below see no change and silently skip the open.
+  const [onlyImpact, setOnlyImpact] = useState(Boolean(impactTarget));
+  const section = useRef<HTMLDetailsElement>(null);
   const lastFocusRequestRef = useRef<number | null | undefined>(undefined);
   useEffect(() => {
     if (focusRequest === lastFocusRequestRef.current) return;
@@ -124,8 +130,11 @@ export function ContinuitySection({
     if (focusRequest == null) return;
     setOpen(true);
     setStatus("open");
-    if (nodeId) setScope("scene");
-  }, [focusRequest, nodeId]);
+    section.current?.scrollIntoView?.({ block: "start" });
+    setOnlyImpact(Boolean(impactTarget));
+    setScope(impactTarget || !nodeId ? "work" : "scene");
+    setRevision(n => n + 1);
+  }, [focusRequest, nodeId, impactTarget]);
 
   // The data arrives from outside this component — an agent's tool call —
   // so it reloads on the engine's change event rather than only on mount,
@@ -150,9 +159,13 @@ export function ContinuitySection({
     return () => {
       cancelled = true;
     };
-  }, [projectId, nodeId, scope, revision]);
+  }, [projectId, nodeId, scope, revision, impactBusy]);
 
-  const groups = useMemo(() => groupByScene(checks ?? []), [checks]);
+  const filtered = onlyImpact && impactTarget;
+  const groups = useMemo(() => {
+    const rows = checks ?? [];
+    return groupByScene(filtered ? rows.filter(c => c.checked_at >= filtered.since && c.note?.endsWith(` [${filtered.key}]`)) : rows);
+  }, [checks, filtered]);
 
   const setObservationStatus = useCallback(
     async (observationId: string, next: ContinuityStatus) => {
@@ -204,11 +217,15 @@ export function ContinuitySection({
 
   return (
     <details
+      ref={section}
       className="sec es-field continuity-section"
       open={open}
       onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}
     >
       <summary>{t("continuity.title")}</summary>
+      {impactBusy && <p className="style-hint" role="status">{t("writer.started")}</p>}
+      {impactTarget && <label className="style-hint"><input type="checkbox" checked={onlyImpact}
+        onChange={e => setOnlyImpact(e.target.checked)} /> {t("writer.filter")}</label>}
       {error != null && <p role="alert">{rpcErrorMessage(error, t)}</p>}
       <div className="continuity-sample">
         <button type="button" className="btn ghost sm" onClick={() => void sampleCheck()}>{t("continuity.sampleCheck")}</button>
@@ -251,7 +268,9 @@ export function ContinuitySection({
       </div>
 
       {checks === null && error == null && <p className="continuity-hint">{t("common.loading")}</p>}
-      {checks !== null && groups.length === 0 && <p className="continuity-hint">{t("continuity.emptyWork")}</p>}
+      {checks !== null && !impactBusy && groups.length === 0 && <p className="continuity-hint">
+        {t(filtered ? "writer.noFindings" : "continuity.emptyWork")}
+      </p>}
 
       {groups.map((g) => (
         <SceneGroupRow
@@ -315,7 +334,7 @@ function SceneGroupRow({
         {t(ago.key, ago.vars)}
         {isClean && <> · {t("continuity.clean")}</>}
       </p>
-      {group.latest.note && <p className="continuity-note">{t("continuity.noteLabel")}: {group.latest.note}</p>}
+      {group.latest.note && <p className="continuity-note">{t("continuity.noteLabel")}: {group.latest.note.replace(/ \[(?:ledger|fact):[^\]]+\]$/, "")}</p>}
 
       {shown.length === 0 && !isClean && <p className="continuity-hint">{t("continuity.emptyFiltered")}</p>}
 

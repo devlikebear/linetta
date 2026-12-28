@@ -1,3 +1,4 @@
+import type { FindImpact, ImpactTarget } from "../lib/writerTools";
 import { ArtStyleSection } from "./ArtStyleSection";
 import { StyleSection } from "./StyleSection";
 import { ContinuitySection } from "./ContinuitySection";
@@ -26,6 +27,10 @@ import "./CanonPanel.css";
 const KINDS: EntityKind[] = ["character", "place", "item", "concept"];
 
 interface Props {
+  impactTarget?: ImpactTarget;
+  impactBusy?: boolean;
+  reviewOptions?: React.ReactNode;
+  onFindImpact?: FindImpact;
   projectId: string;
   onOpenEntity: (entityId: string) => void;
   onClose: () => void;
@@ -59,7 +64,7 @@ interface Props {
 
 export function CanonPanel({
   projectId, onOpenEntity, onClose, refreshKey = 0, nodeId, onOpenNode, onBeforeStyleCheck, onOpenWriterStyle, onOpenFact,
-  onOpenProposals, continuityFocusRequest, onRevealPassage, onOpenForeshadowMap, onOpenRelationshipGraph,
+  impactTarget, impactBusy, onFindImpact, reviewOptions, onOpenProposals, continuityFocusRequest, onRevealPassage, onOpenForeshadowMap, onOpenRelationshipGraph,
 }: Readonly<Props>) {
   const { t } = useI18n();
   const [all, setAll] = useState<Entity[]>([]);
@@ -160,7 +165,8 @@ export function CanonPanel({
           onOpenWriterStyle={onOpenWriterStyle}
         />
         <SettlementPending key={`settlement-${projectId}`} projectId={projectId} refreshKey={refreshKey} onOpenNode={onOpenNode} />
-        <LedgerSection key={`ledger-${projectId}`} projectId={projectId} nodeId={nodeId} onOpenNode={onOpenNode} onOpenMap={onOpenForeshadowMap} />
+        {reviewOptions}
+        <LedgerSection onFindImpact={onFindImpact} key={`ledger-${projectId}`} projectId={projectId} nodeId={nodeId} onOpenNode={onOpenNode} onOpenMap={onOpenForeshadowMap} />
         <ContinuitySection
           key={`continuity-${projectId}`}
           projectId={projectId}
@@ -169,6 +175,8 @@ export function CanonPanel({
           onOpenEntity={onOpenEntity}
           onOpenFact={onOpenFact}
           onRevealPassage={onRevealPassage}
+          impactTarget={impactTarget}
+          impactBusy={impactBusy}
           focusRequest={continuityFocusRequest}
         />
 

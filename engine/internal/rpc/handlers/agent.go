@@ -39,6 +39,7 @@ type AgentController interface {
 	// StartSampleCheck compares scenes in the background, with no conversation.
 	// What it finds lands in the continuity record.
 	StartSampleCheck(ctx context.Context, projectID, request string, maxCalls int) error
+	StartImpactCheck(ctx context.Context, project, kind, id, record string) error
 	// StartOrganize reads an episode's changed scenes in the background and
 	// proposes what the record lacks into the suggestions inbox (#387). done
 	// gets how the pass ended.
