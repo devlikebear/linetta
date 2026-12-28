@@ -30,7 +30,9 @@ export function MentionPicker({ state }: Props) {
             <span className="mention-name">
               {item.isNew ? t("mention.create", { name: item.name }) : item.name}
             </span>
-            {!item.isNew && item.role && <span className="mention-role">{item.role}</span>}
+            {!item.isNew && (item.alias || item.role) && (
+              <span className="mention-role">{item.alias ? t("canon.aliases", { list: item.alias }) : item.role}</span>
+            )}
           </button>
         );
       })}

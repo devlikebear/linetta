@@ -34,6 +34,7 @@ const mocks = vi.hoisted(() => ({
     change: vi.fn(),
   },
   factsAt: vi.fn(),
+  ledgerList: vi.fn(),
   proposals: { list: vi.fn(), accept: vi.fn(), reject: vi.fn(), revertFields: vi.fn() },
   settingsGet: vi.fn(),
   illustrations: { list: vi.fn(), get: vi.fn() },
@@ -49,7 +50,7 @@ vi.mock("../lib/rpc", () => ({
   agent: { worldEdit: vi.fn(), cancel: vi.fn() },
   visuals: mocks.visuals,
   entities: mocks.entities,
-  ledger: { factsAt: mocks.factsAt },
+  ledger: { factsAt: mocks.factsAt, list: mocks.ledgerList },
   relationships: mocks.relationships,
   settings: {
     get: mocks.settingsGet,
@@ -83,6 +84,7 @@ describe("EntitySheet", () => {
     mocks.relationships.listByEntity.mockResolvedValue([]);
     mocks.entities.scenes.mockResolvedValue([]);
     mocks.factsAt.mockResolvedValue([]);
+    mocks.ledgerList.mockResolvedValue({ entries: [], parts: [], labels: {} });
     mocks.entities.update.mockImplementation(async (input) => ({ ...baseEntity, ...input }));
     mocks.settingsGet.mockResolvedValue({ language: "ko" });
     mocks.publishApi.connectStatus.mockResolvedValue({ state: "disconnected", site_url: "https://works.marvin-42.com" });
@@ -220,6 +222,52 @@ describe("EntitySheet", () => {
     await waitFor(() => expect(mocks.visuals.addImage).toHaveBeenCalledWith({ entity_id: "entity-1", mime: "image/jpeg", caption: "1화 아침", data_base64: "anBn" }));
     expect(mocks.illustrations.list).toHaveBeenCalledWith("project-1");
     expect(screen.queryByTestId("visual-gallery-pic-1")).toBeNull();
+  });
+
+  it("edits aliases in one field, and says whose name a refused one is", async () => {
+    const user = userEvent.setup();
+    mocks.entities.get.mockResolvedValue({ ...baseEntity, aliases: ["진이"] });
+    mocks.entities.update.mockRejectedValueOnce(Object.assign(new Error("taken"), { data: { reason: "entity_name_taken", term: "태오", name: "강태오" } }));
+    renderSheet();
+    await press("별칭 진이");
+    await user.type(screen.getByRole("textbox", { name: "별칭" }), ", 태오,, 진이 ");
+    await user.click(screen.getByRole("button", { name: "저장" }));
+    expect(await screen.findByText(/'태오'은\(는\) 이미 '강태오'의 이름이나 별칭입니다/)).toBeInTheDocument();
+    expect(mocks.entities.update).toHaveBeenCalledWith(expect.objectContaining({ aliases: ["진이", "태오"] }));
+    // Nothing was renamed, so neither the name nor the ledger is touched.
+    expect(mocks.entities.update.mock.calls[0][0]).not.toHaveProperty("name");
+    expect(mocks.ledgerList).not.toHaveBeenCalled();
+  });
+
+  it("asks which facts a rename takes along, all picked to begin with", async () => {
+    const user = userEvent.setup();
+    const fact = (id: string, kind: string, subject: string, body: string) => ({ id, kind, subject, body, status: "open" });
+    mocks.entities.get.mockResolvedValue(baseEntity);
+    mocks.ledgerList.mockResolvedValue({ parts: [], labels: {}, entries: [
+      fact("f1", "number", "해진", "서울"), fact("f2", "knowledge", "해진", "범인을 앎"),
+      fact("f3", "promise", "해진", "돌아온다"), fact("f4", "number", "도윤", "부산"),
+    ] });
+    renderSheet();
+    await press("해진");
+    await user.type(screen.getByRole("textbox", { name: "이름" }), "우");
+    await user.click(screen.getByRole("button", { name: "저장" }));
+    expect(await screen.findByText(/사실 2개가 옛 이름 '해진'/)).toBeInTheDocument();
+    expect(mocks.entities.update).not.toHaveBeenCalled();
+    expect(screen.queryByText("돌아온다")).toBeNull();
+    expect(screen.getByRole("checkbox", { name: "모두 선택" })).toBeChecked();
+    await user.click(screen.getByRole("checkbox", { name: "범인을 앎" }));
+    await user.click(screen.getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(mocks.entities.update).toHaveBeenCalledWith(expect.objectContaining({ name: "해진우", rename_facts: ["f1"] })));
+  });
+
+  it("renames without asking when the ledger has nothing under the old name", async () => {
+    const user = userEvent.setup();
+    mocks.entities.get.mockResolvedValue(baseEntity);
+    renderSheet();
+    await press("해진");
+    await user.type(screen.getByRole("textbox", { name: "이름" }), "우");
+    await user.click(screen.getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(mocks.entities.update).toHaveBeenCalledWith(expect.objectContaining({ name: "해진우", rename_facts: [] })));
   });
 
   it("saves a character role selected from core-role presets", async () => {

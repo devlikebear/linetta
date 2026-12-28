@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { entities, relationships } from "../lib/rpc";
 import type { Entity } from "../lib/types";
+import { matchedAlias } from "../lib/entityAlias";
 import { X, Plus } from "../lib/icons";
 import { relationshipLabelPresets, useI18n } from "../lib/i18n";
 import "./RelationshipPicker.css";
@@ -107,7 +108,9 @@ export function RelationshipPicker({
                 />
                 <div className="rel-picker-results">
                   {results.length === 0 && <p className="sec-empty">{t("relationship.noResults")}</p>}
-                  {results.map((e) => (
+                  {results.map((e) => {
+                    const alias = matchedAlias(e, query);
+                    return (
                     <button
                       type="button"
                       key={e.id}
@@ -115,9 +118,12 @@ export function RelationshipPicker({
                       onClick={() => setTarget(e)}
                     >
                       <span className="rel-picker-result-name">{e.name}</span>
-                      {e.role && <span className="rel-picker-result-role">{e.role}</span>}
+                      {(alias || e.role) && (
+                        <span className="rel-picker-result-role">{alias ? t("canon.aliases", { list: alias }) : e.role}</span>
+                      )}
                     </button>
-                  ))}
+                    );
+                  })}
                 </div>
               </>
             ) : (

@@ -379,6 +379,13 @@ export function Settings() {
      feature exists to avoid. */
   const toolBudget = current?.tool_budget && current.tool_budget.tools > 0 ? current.tool_budget : null;
 
+  // Said on each pass that is on and cannot run without the check tools.
+  const reviewToolsOff = current?.review_tools_enabled === false && (
+    <span className="sd is-warn">
+      {t("settings.skills.reviewToolsOff", { pane: t("settings.tools.title"), name: t("settings.tools.review.title") })}
+    </span>
+  );
+
   const replayOnboardingTour = () => {
     clearStoredPhase(WORKSPACE_PENDING_STORAGE_KEY);
     storePhase(MANUAL_PHASE_STORAGE_KEY, "library");
@@ -875,6 +882,7 @@ export function Settings() {
                 <span className="sk-wrap">
                   <span className="sk">{t("settings.skills.episodeReview.enabled")}</span>
                   <span className="sd">{t("settings.skills.episodeReview.description")}</span>
+                  {current.agent_episode_review_enabled === true && reviewToolsOff}
                 </span>
                 <span className={`switch${current.agent_episode_review_enabled === true ? " on" : ""}`} />
               </button>
@@ -920,6 +928,7 @@ export function Settings() {
                 <span className="sk-wrap">
                   <span className="sk">{t("settings.skills.settlement.enabled")}</span>
                   <span className="sd">{t("settings.skills.settlement.description")}</span>
+                  {current.agent_settlement_enabled === true && reviewToolsOff}
                 </span>
                 <span className={`switch${current.agent_settlement_enabled === true ? " on" : ""}`} />
               </button>
@@ -935,6 +944,7 @@ export function Settings() {
                 <span className="sk-wrap">
                   <span className="sk">{t("settings.skills.impactReview.enabled")}</span>
                   <span className="sd">{t("settings.skills.impactReview.description")}</span>
+                  {current.agent_impact_review_enabled === true && reviewToolsOff}
                 </span>
                 <span className={`switch${current.agent_impact_review_enabled === true ? " on" : ""}`} />
               </button>
@@ -951,6 +961,7 @@ export function Settings() {
                 <span className="sk-wrap">
                   <span className="sk">{t("settings.skills.organize.enabled")}</span>
                   <span className="sd">{t("settings.skills.organize.description")}</span>
+                  {current.agent_organize_enabled === true && reviewToolsOff}
                 </span>
                 <span className={`switch${current.agent_organize_enabled === true ? " on" : ""}`} />
               </button>

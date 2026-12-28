@@ -47,6 +47,7 @@ interface Props {
   onFindImpact?: FindImpact;
   /** Whether the automatic checks run, shown on the ledger's screen. */
   autoReview?: AutoReview;
+  onRebuildIndex?: () => Promise<void>;
   projectId: string;
   onOpenEntity: (entityId: string) => void;
   onClose: () => void;
@@ -77,7 +78,7 @@ interface Props {
 }
 
 export function CanonPanel({
-  projectId, onOpenEntity, onClose, refreshKey = 0, nodeId, onOpenNode, onOpenFact, autoReview,
+  projectId, onOpenEntity, onClose, refreshKey = 0, nodeId, onOpenNode, onOpenFact, autoReview, onRebuildIndex,
   impactTarget, impactBusy, onFindImpact, onOpenProposals, continuityFocusRequest = null, onRevealPassage,
   onOpenForeshadowMap, onOpenRelationshipGraph, memory, ai,
 }: Readonly<Props>) {
@@ -355,7 +356,7 @@ export function CanonPanel({
       {screen === "ledger" && (
         <div className="panel-scroll">
           <SettlementPending projectId={projectId} refreshKey={refreshKey} onOpenNode={onOpenNode} />
-          <LedgerSection onFindImpact={onFindImpact} projectId={projectId} nodeId={nodeId} onOpenNode={onOpenNode} autoReview={autoReview} />
+          <LedgerSection onFindImpact={onFindImpact} projectId={projectId} nodeId={nodeId} onOpenNode={onOpenNode} autoReview={autoReview} onRebuildIndex={onRebuildIndex} />
         </div>
       )}
 

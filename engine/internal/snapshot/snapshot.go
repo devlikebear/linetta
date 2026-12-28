@@ -34,11 +34,14 @@ const (
 	ReasonRestoreBefore = "restore-before"
 	// ReasonReplaceBefore is the text the writer's own batch replace changed.
 	ReasonReplaceBefore = "replace-before"
+	// ReasonRelinkBefore is the text before the appearance index put @ links
+	// into it.
+	ReasonRelinkBefore = "relink-before"
 )
 
 func ValidReason(reason string) bool {
 	switch reason {
-	case ReasonManual, ReasonAutosave, ReasonCompanionBefore, ReasonRestoreBefore, ReasonReplaceBefore:
+	case ReasonManual, ReasonAutosave, ReasonCompanionBefore, ReasonRestoreBefore, ReasonReplaceBefore, ReasonRelinkBefore:
 		return true
 	}
 	return false

@@ -764,6 +764,17 @@ describe("Settings", () => {
     );
   });
 
+  it("says why settlement does not run while Check & propose is off", async () => {
+    mocks.diagnosticsGet.mockResolvedValue(diagnostics({ agent_available: true, mcp_available: false }));
+    mocks.settingsGet.mockResolvedValue({ ...baseSettings, review_tools_enabled: false, agent_settlement_enabled: true });
+    const user = userEvent.setup();
+    renderSettings();
+    await user.click(await screen.findByTestId("settings-tab-agent"));
+    expect(await screen.findByRole("button", { name: /쓴 화의 사실을 원장에 정리.*지금은 작동하지 않습니다/ })).toBeInTheDocument();
+    // Off by the writer's own hand, a pass needs no reason.
+    expect(screen.getByRole("button", { name: /쓴 화를 독립적으로 검수/ })).not.toHaveTextContent("지금은 작동하지 않습니다");
+  });
+
   it("saves the per-turn tool-call limit on blur and pulls an out-of-range value to the bound", async () => {
     mocks.diagnosticsGet.mockResolvedValue(diagnostics({ agent_available: true, mcp_available: false }));
     mocks.settingsGet.mockResolvedValue({ ...baseSettings });

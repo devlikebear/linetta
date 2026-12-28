@@ -520,6 +520,10 @@ func (s *Service) applyOneOp(
 		removals.add(set, DeletedRecord{Kind: "fact", ID: card.ID, Label: card.Claim})
 		return nil
 	case "create_entity":
+		aliases := cleanAliases(op.Aliases)
+		if err := s.entities.CheckAliases(ctx, projectID, aliases); err != nil {
+			return err
+		}
 		ent, err := s.entities.Create(ctx, now(), entity.NewInput{
 			ProjectID: projectID,
 			Kind:      op.Kind,
@@ -530,7 +534,6 @@ func (s *Service) applyOneOp(
 			return err
 		}
 		attrs := cleanEntityAttributes(op.Attributes)
-		aliases := cleanAliases(op.Aliases)
 		if strings.TrimSpace(op.Summary) != "" || len(attrs) > 0 || len(aliases) > 0 {
 			in := entity.UpdateInput{ID: ent.ID, Attributes: optionalEntityAttributes(attrs)}
 			if strings.TrimSpace(op.Summary) != "" {
@@ -599,7 +602,7 @@ func (s *Service) applyOneOp(
 			})
 			in.Aliases = &trimmed
 		}
-		return s.entities.Update(ctx, now(), in)
+		return s.entities.Edit(ctx, now(), in, nil)
 	case "delete_entity":
 		entityID, err := s.resolveEntityID(ctx, projectID, op.EntityID, "", entityRefs, "entity")
 		if err != nil {

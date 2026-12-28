@@ -235,6 +235,16 @@ func (r *Repo) PreviousSummary(ctx context.Context, id string) (string, error) {
 	return prev, err
 }
 
+// CarrySummary keeps a summary current across a change that left the words as
+// they were, and leaves who wrote it alone. Only one that was current at from,
+// the version before the change, is carried.
+func (r *Repo) CarrySummary(ctx context.Context, id string, from int) error {
+	_, err := r.s.DB().ExecContext(ctx, `
+UPDATE nodes SET summary_for_version = content_version
+ WHERE id = ? AND summary != '' AND summary_for_version = ? AND content_version = ?`, id, from, from+1)
+	return err
+}
+
 func (r *Repo) setSummary(ctx context.Context, id string, summary string, forVersion int, written bool) error {
 	res, err := r.s.DB().ExecContext(ctx, `
 UPDATE nodes SET summary = ?, summary_for_version = ?, summary_written = ? WHERE id = ?`,
