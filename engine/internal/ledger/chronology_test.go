@@ -267,3 +267,29 @@ func TestAFlashbackDisagreesOnlyOverWhatDoesNotMove(t *testing.T) {
 		t.Errorf("the present met the flashback's place: %+v", got)
 	}
 }
+
+func TestStoryOrderPlacesDatedFlashbacks(t *testing.T) {
+	f := newTimeFixture(t, 4)
+	order := func() []string {
+		t.Helper()
+		all, err := f.nodes.ListByProject(f.ctx, f.pid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := f.repo.StoryOrder(f.ctx, f.pid, all)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if got := order(); got != nil {
+		t.Fatalf("no flashback = %v, want nil", got)
+	}
+	f.flashback(t, 2)
+	f.flashback(t, 3)
+	f.date(t, 1, 0, 100)
+	f.date(t, 2, 2, 1)
+	if want := []string{f.scenes[2].ID, f.scenes[0].ID, f.scenes[1].ID}; !slices.Equal(order(), want) {
+		t.Fatalf("order = %v, want %v with the undated one left out", order(), want)
+	}
+}

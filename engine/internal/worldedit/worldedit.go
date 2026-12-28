@@ -5,6 +5,7 @@
 package worldedit
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -131,12 +132,16 @@ func (s *Service) planOne(ctx context.Context, req Request) (Plan, error) {
 	if e.ProjectID != req.ProjectID {
 		return Plan{}, entity.ErrNotFound
 	}
+	waiting, err := s.proposals.WaitingFields(ctx, req.ProjectID)
+	if err != nil {
+		return Plan{}, err
+	}
 	plan := Plan{req: req, targets: map[string]entity.Entity{e.ID: e}}
 	if req.Action == ActionShorten {
 		if strings.TrimSpace(e.Summary) == "" {
 			return Plan{Nothing: NothingNoLongSummary}, nil
 		}
-		plan.Prompt = shortenTask + record([]entity.Entity{e})
+		plan.Prompt = shortenTask + record([]entity.Entity{e}, waiting)
 		return plan, nil
 	}
 	passages, err := s.passages(ctx, e)
@@ -151,7 +156,7 @@ func (s *Service) planOne(ctx context.Context, req Request) (Plan, error) {
 	if req.Action == ActionAsk {
 		task = askTask(req.Instruction)
 	}
-	plan.Prompt = fmt.Sprintf("Work: %s\n", req.ProjectID) + task + record([]entity.Entity{e}) + passages
+	plan.Prompt = fmt.Sprintf("Work: %s\n", req.ProjectID) + task + record([]entity.Entity{e}, waiting) + passages
 	return plan, nil
 }
 
@@ -163,6 +168,10 @@ func (s *Service) planWork(ctx context.Context, req Request) (Plan, error) {
 	if len(all) == 0 {
 		return Plan{Nothing: NothingNoElements}, nil
 	}
+	waiting, err := s.proposals.WaitingFields(ctx, req.ProjectID)
+	if err != nil {
+		return Plan{}, err
+	}
 	plan := Plan{req: req, targets: map[string]entity.Entity{}}
 	task := ""
 	switch req.Action {
@@ -171,8 +180,16 @@ func (s *Service) planWork(ctx context.Context, req Request) (Plan, error) {
 		if len(all) == 0 {
 			return Plan{Nothing: NothingNoLongSummary}, nil
 		}
+		// One already proposed shorter comes last, so pressing again goes on to
+		// the next.
+		proposed := func(e entity.Entity) int {
+			if slices.ContainsFunc(waiting[e.ID], func(f entity.FieldValue) bool { return f.Field == entity.FieldSummary }) {
+				return 1
+			}
+			return 0
+		}
 		slices.SortStableFunc(all, func(a, b entity.Entity) int {
-			return utf8.RuneCountInString(b.Summary) - utf8.RuneCountInString(a.Summary)
+			return cmp.Or(proposed(a)-proposed(b), utf8.RuneCountInString(b.Summary)-utf8.RuneCountInString(a.Summary))
 		})
 		if len(all) > shortenAtOnce {
 			plan.Omitted = len(all) - shortenAtOnce
@@ -191,7 +208,7 @@ func (s *Service) planWork(ctx context.Context, req Request) (Plan, error) {
 	}
 	shown, used := 0, 0
 	for _, e := range all {
-		used += utf8.RuneCountInString(line(e))
+		used += utf8.RuneCountInString(line(e, waiting[e.ID]))
 		if shown > 0 && used > recordMaxRunes {
 			break
 		}
@@ -199,7 +216,7 @@ func (s *Service) planWork(ctx context.Context, req Request) (Plan, error) {
 		shown++
 	}
 	plan.Omitted += len(all) - shown
-	plan.Prompt = task + record(all[:shown])
+	plan.Prompt = task + record(all[:shown], waiting)
 	return plan, nil
 }
 
@@ -213,17 +230,32 @@ func askTask(instruction string) string {
 	return "Task, in the author's words:\n<request>\n" + instruction + "\n</request>\n"
 }
 
-// record is the elements as the agent is shown them, one JSON line each.
-func record(list []entity.Entity) string {
+// record is the elements as the agent is shown them, one JSON line each, with
+// what is already proposed for them.
+func record(list []entity.Entity, waiting map[string][]entity.FieldValue) string {
 	var b strings.Builder
 	b.WriteString("\nElements:\n")
+	any := false
 	for _, e := range list {
-		b.WriteString(line(e) + "\n")
+		b.WriteString(line(e, waiting[e.ID]) + "\n")
+		any = any || len(waiting[e.ID]) > 0
+	}
+	if any {
+		b.WriteString("\n\"waiting\" is what was already proposed for an element and the author has not decided on. Do not propose the same again, in these words or others. Propose a different value for such a field only when the task asks for one or the waiting one is wrong; it takes the waiting one's place.\n")
 	}
 	return b.String()
 }
 
-func line(e entity.Entity) string {
+func line(e entity.Entity, waiting []entity.FieldValue) string {
+	type field struct {
+		Field string `json:"field"`
+		Key   string `json:"key,omitempty"`
+		Value string `json:"value"`
+	}
+	var fields []field
+	for _, f := range waiting {
+		fields = append(fields, field{f.Field, f.Key, f.Value})
+	}
 	b, _ := json.Marshal(struct {
 		ID         string            `json:"entity_id"`
 		Kind       string            `json:"kind"`
@@ -232,7 +264,8 @@ func line(e entity.Entity) string {
 		Role       string            `json:"role"`
 		Summary    string            `json:"summary"`
 		Attributes map[string]string `json:"attributes,omitempty"`
-	}{e.ID, e.Kind, e.Name, e.Aliases, e.Role, e.Summary, e.Attributes})
+		Waiting    []field           `json:"waiting,omitempty"`
+	}{e.ID, e.Kind, e.Name, e.Aliases, e.Role, e.Summary, e.Attributes, fields})
 	return string(b)
 }
 

@@ -2,6 +2,7 @@ package mcphost
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -29,7 +30,7 @@ func (in proposeStoryOpsInput) scope() (string, string) { return in.ProjectID, "
 
 // proposeStoryOpsStatus is the only status a submission can carry back:
 // nothing an agent does moves a proposal further than waiting for the
-// writer, the same convention continuity.ReportStatusWaitingForWriter sets.
+// writer (a note on what was left out may follow it), the same convention continuity.ReportStatusWaitingForWriter sets.
 const proposeStoryOpsStatus = "waiting_for_writer"
 
 type proposeStoryOpsOutput struct {
@@ -330,6 +331,9 @@ func (d ToolDeps) proposeStoryOps(ctx context.Context, _ *mcp.CallToolRequest, i
 		PossibleDuplicates: res.PossibleDuplicates,
 		Status:             proposeStoryOpsStatus,
 	}
+	if res.AlreadyWaiting > 0 {
+		out.Status += fmt.Sprintf("; %d left out, the same is already in the inbox", res.AlreadyWaiting)
+	}
 	if strings.TrimSpace(in.Purpose) == proposals.PurposeImportExtraction {
 		if progress, perr := d.Proposals.ExtractionProgress(ctx, in.ProjectID); perr == nil {
 			label := ""
@@ -342,7 +346,9 @@ func (d ToolDeps) proposeStoryOps(ctx context.Context, _ *mcp.CallToolRequest, i
 		}
 	}
 
-	d.notifyChanged(in.ProjectID, "linetta_propose_story_ops", nil, "")
+	if res.ProposalID != "" {
+		d.notifyChanged(in.ProjectID, "linetta_propose_story_ops", nil, "")
+	}
 	return nil, out, nil
 }
 

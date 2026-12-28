@@ -202,7 +202,7 @@ func ExportProject(ctx context.Context, src Sources, projectID, language string)
 	}
 	// The appendix reads how things stand at the end; the frontmatter keeps
 	// every row a change ended, with where it held (#386).
-	if current := relationship.AsOf(rels, flat, ""); len(current) > 0 {
+	if current := relationship.AsOf(rels, flat, nil, ""); len(current) > 0 {
 		sb.WriteString("## " + relationshipsHeading + "\n\n")
 		for _, rel := range current {
 			line := fmt.Sprintf("- **%s** → **%s**: %s",

@@ -371,6 +371,10 @@ type SubmitResult struct {
 	ProposalID         string `json:"proposal_id"`
 	Items              []Item `json:"items"`
 	PossibleDuplicates int    `json:"possible_duplicates"`
+	// AlreadyWaiting counts what an organize batch proposed that the inbox
+	// already held, and so was left out. With nothing else in the batch there
+	// is no proposal and ProposalID is empty.
+	AlreadyWaiting int `json:"already_waiting,omitempty"`
 }
 
 // Service applies the propose/accept/reject lifecycle over its own storage

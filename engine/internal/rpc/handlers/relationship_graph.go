@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/devlikebear/linetta/engine/internal/entity"
+	"github.com/devlikebear/linetta/engine/internal/ledger"
 	"github.com/devlikebear/linetta/engine/internal/mention"
 	"github.com/devlikebear/linetta/engine/internal/node"
 	"github.com/devlikebear/linetta/engine/internal/project"
@@ -21,6 +22,7 @@ type RelationshipGraphDeps struct {
 	Entities      *entity.Repo
 	Relationships *relationship.Repo
 	Mentions      *mention.Repo
+	Ledger        *ledger.Repo
 }
 
 // RelationshipGraph handles relationships.graph (#386 B2): the work's
@@ -57,9 +59,15 @@ func RelationshipGraph(d RelationshipGraphDeps) rpc.Handler {
 		if err != nil {
 			return nil, err
 		}
+		var order []string
+		if d.Ledger != nil {
+			if order, err = d.Ledger.StoryOrder(ctx, p.ID, nodes); err != nil {
+				return nil, err
+			}
+		}
 		return json.Marshal(relgraph.Build(relgraph.Input{
 			Nodes: nodes, Preset: p.OutlinePreset, Entities: ents, Relationships: rels,
-			Appearances: seen, AsOf: in.Episode, CurrentNodeID: in.NodeID,
+			Appearances: seen, Order: order, AsOf: in.Episode, CurrentNodeID: in.NodeID,
 		}))
 	}
 }

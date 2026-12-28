@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -47,7 +48,8 @@ type SubmitFieldsInput struct {
 // SubmitFields checks a run's changes and stores them as one batch. As with
 // Submit, any problem stores nothing. A change that changes nothing, or whose
 // field the writer has edited since the run began, is dropped without a word.
-// Changes still waiting on the same fields from an earlier run are replaced.
+// Changes still waiting on the same fields from an earlier run are replaced,
+// except one that proposes the same: it stays, and its id is returned.
 // An empty id list with no problems means nothing was left to propose.
 func (s *Service) SubmitFields(ctx context.Context, now int64, in SubmitFieldsInput) ([]string, []Problem, error) {
 	var problems []Problem
@@ -141,9 +143,35 @@ func (s *Service) SubmitFields(ctx context.Context, now int64, in SubmitFieldsIn
 		return []string{}, nil, nil
 	}
 
-	replaced, err := s.waitingOnFields(ctx, in.ProjectID, seen)
+	waiting, err := s.waitingOnFields(ctx, in.ProjectID, seen)
 	if err != nil {
 		return nil, nil, err
+	}
+	standing := map[string]Item{}
+	var replaced []Item
+	for _, w := range waiting {
+		slot := fieldSlot(w.Op.EntityID, *w.Before)
+		if _, ok := standing[slot]; !ok && w.Status == StatusPending && slices.ContainsFunc(items, func(it Item) bool {
+			return fieldSlot(it.Op.EntityID, *it.Before) == slot && *it.Before == *w.Before && sameOp(it.Op, w.Op)
+		}) {
+			standing[slot] = w
+			continue
+		}
+		replaced = append(replaced, w)
+	}
+	ids := make([]string, 0, len(items))
+	fresh := items[:0]
+	for _, it := range items {
+		if w, ok := standing[fieldSlot(it.Op.EntityID, *it.Before)]; ok {
+			ids = append(ids, w.ID)
+			continue
+		}
+		it.Ordinal = len(fresh)
+		ids = append(ids, it.ID)
+		fresh = append(fresh, it)
+	}
+	if items = fresh; len(items) == 0 && len(replaced) == 0 {
+		return ids, nil, nil
 	}
 	tx, err := s.store.DB().BeginTx(ctx, nil)
 	if err != nil {
@@ -155,18 +183,18 @@ func (s *Service) SubmitFields(ctx context.Context, now int64, in SubmitFieldsIn
 			return nil, nil, err
 		}
 	}
-	if err := s.insertProposal(ctx, tx, Proposal{
-		ID: proposalID, ProjectID: in.ProjectID, Purpose: PurposeWorldEdit, Source: SourceAgent,
-		Summary: in.Summary, RefBindings: map[string]string{}, CreatedAt: now,
-	}); err != nil {
-		return nil, nil, err
+	if len(items) > 0 {
+		if err := s.insertProposal(ctx, tx, Proposal{
+			ID: proposalID, ProjectID: in.ProjectID, Purpose: PurposeWorldEdit, Source: SourceAgent,
+			Summary: in.Summary, RefBindings: map[string]string{}, CreatedAt: now,
+		}); err != nil {
+			return nil, nil, err
+		}
 	}
-	ids := make([]string, 0, len(items))
 	for _, it := range items {
 		if err := s.insertItem(ctx, tx, it); err != nil {
 			return nil, nil, err
 		}
-		ids = append(ids, it.ID)
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, nil, err

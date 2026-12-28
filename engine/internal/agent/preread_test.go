@@ -80,7 +80,7 @@ func TestPreread_staysWithinEachPassesTools(t *testing.T) {
 		"settlement": {settlementTools, []string{"linetta_read_scene"}},
 		"review":     {episodeReviewTools, []string{"linetta_read_scene", storyContextTool}},
 		"impact":     {impactTools, []string{"linetta_find_impact"}},
-		"organize":   {organizeTools, []string{"linetta_read_scene", "linetta_list_characters", "linetta_list_ledger"}},
+		"organize":   {organizeTools, []string{"linetta_read_scene", "linetta_list_characters", "linetta_list_ledger", "linetta_list_proposals"}},
 	} {
 		if i := slices.IndexFunc(tc.tools, func(n string) bool { return !tc.allowed[n] }); i >= 0 {
 			t.Errorf("%s reads %s ahead, which the pass does not hold", name, tc.tools[i])

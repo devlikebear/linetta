@@ -1135,3 +1135,54 @@ func TestNoteLine_quotesThePassage(t *testing.T) {
 		t.Errorf("long quote not cut: %q", got)
 	}
 }
+
+type orderedLedger struct {
+	fakeLedger
+	order []string
+}
+
+func (l orderedLedger) StoryOrder(context.Context, string, []node.Node) ([]string, error) {
+	return l.order, nil
+}
+
+// A flashback opens on how two people stood then, not on what they have become
+// by the scene it is read after.
+func TestBuildGivesAFlashbackTheRelationshipsOfItsTime(t *testing.T) {
+	s, pr, nodes, mr, tr, br, nr, rr, firstID, currentID := setupPrevSummaryFixture(t)
+	ctx := context.Background()
+	cur, _ := nodes.Get(ctx, currentID)
+	er := entity.NewRepo(s)
+	a, _ := er.Create(ctx, 1050, entity.NewInput{ProjectID: cur.ProjectID, Kind: "character", Name: "해진", Role: "주인공"})
+	b, _ := er.Create(ctx, 1060, entity.NewInput{ProjectID: cur.ProjectID, Kind: "character", Name: "검은 왕", Role: "빌런"})
+	rel, err := rr.CreateOne(ctx, relationship.NewInput{ProjectID: cur.ProjectID, FromID: a.ID, ToID: b.ID, Label: "사형제"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rr.Change(ctx, relationship.ChangeInput{ID: rel.ID, AtNodeID: firstID, Label: "원수"}); err != nil {
+		t.Fatal(err)
+	}
+	label := func(order []string) string {
+		t.Helper()
+		got, err := NewContextBuilder(pr, nodes, mr, tr, br, nr, rr).WithLedgerSource(orderedLedger{order: order}).
+			Build(ctx, currentID, "이어쓰기", "", Options{})
+		if err != nil || len(got.Relationships) != 1 {
+			t.Fatalf("relationships = %+v, %v", got.Relationships, err)
+		}
+		return got.Relationships[0].Label
+	}
+	if got := label(nil); got != "원수" {
+		t.Fatalf("read on = %q, want 원수", got)
+	}
+	if err := nodes.SetFlashback(ctx, currentID, true); err != nil {
+		t.Fatal(err)
+	}
+	if got := label([]string{currentID, firstID}); got != "사형제" {
+		t.Errorf("before it = %q, want 사형제", got)
+	}
+	if got := label([]string{firstID, currentID}); got != "원수" {
+		t.Errorf("a flashback to after it = %q, want 원수", got)
+	}
+	if got := label(nil); got != "사형제" {
+		t.Errorf("with no date = %q, want 사형제", got)
+	}
+}

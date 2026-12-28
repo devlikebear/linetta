@@ -56,31 +56,6 @@ func TestDismissedNames_keepATurnedDownNameOutOfATidyUp(t *testing.T) {
 	}
 }
 
-func TestPartialName(t *testing.T) {
-	cases := []struct {
-		a, b string
-		want bool
-	}{
-		{"민준", "강민준", true},
-		{"민준", "남궁민준", true},
-		{"민준", "어머니민준", false},
-		{"Harin", "Harin Kang", true},
-		{"kang", "Harin Kang", true},
-		{"준", "민준", false},
-		{"민준", "민준", false},
-		{"서울", "서울역", false},
-		{"열쇠", "은빛 열쇠", true},
-	}
-	for _, c := range cases {
-		if got := partialName(c.a, c.b); got != c.want {
-			t.Errorf("partialName(%q, %q) = %v, want %v", c.a, c.b, got, c.want)
-		}
-		if got := partialName(c.b, c.a); got != c.want {
-			t.Errorf("partialName(%q, %q) = %v, want %v (either order)", c.b, c.a, got, c.want)
-		}
-	}
-}
-
 // The writer sees "민준" might be "강민준" written short, and nothing for a
 // place that merely shares a word with a character.
 func TestFindDuplicatesMarksAShortNameAsPartial(t *testing.T) {
@@ -89,7 +64,7 @@ func TestFindDuplicatesMarksAShortNameAsPartial(t *testing.T) {
 		{EntityID: "e2", Name: "민준 거리", Kind: "place"},
 		{EntityID: "e3", Name: "하린", Kind: "character", Aliases: []string{"민준"}},
 	}
-	dups := findDuplicates("민준", "character", candidates)
+	dups := findDuplicates([]string{"민준"}, "character", candidates)
 	if len(dups) != 2 || dups[0].EntityID != "e1" || dups[0].Matched != "partial" || dups[1].EntityID != "e3" || dups[1].Matched != "exact" {
 		t.Fatalf("dups = %+v", dups)
 	}

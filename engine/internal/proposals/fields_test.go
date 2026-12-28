@@ -190,3 +190,31 @@ func TestTheToolCannotSubmitAWorldEdit(t *testing.T) {
 		t.Fatalf("problems = %+v, err = %v", problems, err)
 	}
 }
+
+func TestALaterRunLeavesTheSameChangeWaiting(t *testing.T) {
+	f, ctx := newFieldEnv(t), context.Background()
+	first := f.submit(t, FieldChange{Field: "role", Value: "주인공"})
+	again := f.submit(t, FieldChange{Field: "role", Value: "주인공"})
+	if len(again) != 1 || again[0] != first[0] {
+		t.Fatalf("ids = %v, want the one waiting %v", again, first)
+	}
+	both := f.submit(t, FieldChange{Field: "attribute", Key: "말투", Value: "김"}, FieldChange{Field: "role", Value: "주인공"})
+	if len(both) != 2 || both[1] != first[0] {
+		t.Fatalf("ids = %v", both)
+	}
+	list, err := f.svc.List(ctx, f.project.ID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	total := 0
+	for _, b := range list {
+		total += len(b.Items)
+	}
+	if total != 2 {
+		t.Fatalf("%d items stored, want 2", total)
+	}
+	fields, err := f.svc.WaitingFields(ctx, f.project.ID)
+	if err != nil || len(fields[f.harin.ID]) != 2 {
+		t.Fatalf("waiting = %+v, %v", fields, err)
+	}
+}

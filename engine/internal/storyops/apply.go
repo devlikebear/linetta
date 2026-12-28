@@ -103,6 +103,10 @@ type ApplyOpsResult struct {
 	Created      map[string]string   `json:"created,omitempty"`
 	ChangedNodes []AppliedNodeChange `json:"changed_nodes,omitempty"`
 	Failures     []ApplyOpsFailure   `json:"failures,omitempty"`
+	// Similar lists the elements that were already there under a name like a
+	// new one's. The new one was created all the same: only the writer knows
+	// whether they are one.
+	Similar []SimilarEntity `json:"similar,omitempty"`
 	// Deleted lists the world records this batch removed and what went with
 	// them, so the agent can say so rather than the writer finding out later.
 	Deleted []DeletedRecord `json:"deleted,omitempty"`
@@ -116,6 +120,14 @@ type ApplyOpsResult struct {
 	RolledBack bool `json:"rolled_back,omitempty"`
 	// UndoBatchID identifies the pre-change outline kept for a one-step undo.
 	UndoBatchID string `json:"undo_batch_id,omitempty"`
+}
+
+// SimilarEntity is an element whose name or alias is like that of one a batch
+// created.
+type SimilarEntity struct {
+	Created  string `json:"created"`
+	EntityID string `json:"entity_id"`
+	Name     string `json:"name"`
 }
 
 // DeletedRecord is one world record a batch removed.
@@ -220,11 +232,16 @@ func (s *Service) ApplyOpsWithRefs(ctx context.Context, projectID, nodeID string
 	removals := &removalLog{}
 
 	for i, op := range p.Ops {
+		var similar []SimilarEntity
+		if op.Type == "create_entity" {
+			similar = s.similarTo(ctx, projectID, op)
+		}
 		if err := s.applyOneOp(ctx, projectID, nodeID, op, now, threadRefs, entityRefs, nodeRefs, result.Created, &result.ChangedNodes, &nodeInsertCursor, removals); err != nil {
 			result.Failures = append(result.Failures, ApplyOpsFailure{Index: i, Op: op.Type, Error: err.Error()})
 			continue
 		}
 		result.Applied++
+		result.Similar = append(result.Similar, similar...)
 	}
 	if len(result.Created) == 0 {
 		result.Created = nil
@@ -241,6 +258,7 @@ func (s *Service) ApplyOpsWithRefs(ctx context.Context, projectID, nodeID string
 				result.RolledBack = true
 				result.Applied = 0
 				result.Created = nil
+				result.Similar = nil
 				result.ChangedNodes = nil
 				if restore != nil {
 					if err := restore(ctx); err != nil {
@@ -976,15 +994,34 @@ func (s *Service) findMatchingOutlineNode(ctx context.Context, projectID string,
 	return node.Node{}, false, nil
 }
 
+// similarTo lists what op's new element may already be recorded as. It is a
+// notice, so a failed read is no reason to stop the batch.
+func (s *Service) similarTo(ctx context.Context, projectID string, op Op) []SimilarEntity {
+	if s.entities == nil {
+		return nil
+	}
+	all, err := s.entities.ListByProject(ctx, projectID)
+	if err != nil {
+		return nil
+	}
+	var out []SimilarEntity
+	for _, e := range entity.Similar(all, op.Kind, append([]string{op.Name}, op.Aliases...)) {
+		out = append(out, SimilarEntity{Created: strings.TrimSpace(op.Name), EntityID: e.ID, Name: e.Name})
+	}
+	return out
+}
+
 // resolveEntityID resolves a create_relationship endpoint to a real entity id.
 // It tolerates the model's common mistakes: an entity may be referenced by a
 // proposal ref (in from_ref or mistakenly in from), by a real entity id, or by
-// name (case-insensitive). Returns a clear error instead of letting an
+// name or alias (case-insensitive). A name two elements go by is not chosen
+// between. Returns a clear error instead of letting an
 // unresolved value hit a FOREIGN KEY constraint at insert time.
 func (s *Service) resolveEntityID(ctx context.Context, projectID, id, ref string, refs map[string]string, label string) (string, error) {
 	// ref and id are treated interchangeably: the model conflates them (a real
 	// entity id or name often lands in from_ref, and vice versa). Each is tried
-	// as a declared proposal ref, then a real entity id, then a name.
+	// as a declared proposal ref, then a real entity id, then a name or alias.
+	var ambiguous error
 	for _, candidate := range []string{strings.TrimSpace(ref), strings.TrimSpace(id)} {
 		if candidate == "" {
 			continue
@@ -995,15 +1032,22 @@ func (s *Service) resolveEntityID(ctx context.Context, projectID, id, ref string
 		if _, err := s.entities.Get(ctx, candidate); err == nil {
 			return candidate, nil
 		}
-		if matches, err := s.entities.Search(ctx, projectID, candidate, 20); err == nil {
-			for _, e := range matches {
-				if strings.EqualFold(strings.TrimSpace(e.Name), candidate) {
-					return e.ID, nil
-				}
-			}
+		all, err := s.entities.ListByProject(ctx, projectID)
+		if err != nil {
+			return "", err
+		}
+		e, ok, err := entity.Resolve(all, candidate)
+		if ok {
+			return e.ID, nil
+		}
+		if err != nil && ambiguous == nil {
+			ambiguous = fmt.Errorf("%s: %w", label, err)
 		}
 	}
-	return "", fmt.Errorf("%s could not be resolved to an entity (id, name, or ref)", label)
+	if ambiguous != nil {
+		return "", ambiguous
+	}
+	return "", fmt.Errorf("%s could not be resolved to an entity (id, name, alias, or ref)", label)
 }
 
 // deleteBeat, and the *InProject lookups below it, hold a world op to the work

@@ -15,15 +15,15 @@ func TestNormalizeForDedupe(t *testing.T) {
 		{"하린", "하 린"},
 	}
 	for _, tc := range tests {
-		if normalizeForDedupe(tc.a) != normalizeForDedupe(tc.b) {
-			t.Errorf("normalizeForDedupe(%q) = %q, normalizeForDedupe(%q) = %q; want equal",
-				tc.a, normalizeForDedupe(tc.a), tc.b, normalizeForDedupe(tc.b))
+		if entity.Fold(tc.a) != entity.Fold(tc.b) {
+			t.Errorf("entity.Fold(%q) = %q, entity.Fold(%q) = %q; want equal",
+				tc.a, entity.Fold(tc.a), tc.b, entity.Fold(tc.b))
 		}
 	}
 }
 
 func TestFindDuplicates_exactNameMatch(t *testing.T) {
-	dups := findDuplicates("김 민호", "character", []dedupeCandidate{
+	dups := findDuplicates([]string{"김 민호"}, "character", []dedupeCandidate{
 		{EntityID: "e1", Name: "김민호", Kind: "character"},
 	})
 	if len(dups) != 1 || dups[0].Matched != "exact" || dups[0].EntityID != "e1" {
@@ -32,7 +32,7 @@ func TestFindDuplicates_exactNameMatch(t *testing.T) {
 }
 
 func TestFindDuplicates_aliasMatch(t *testing.T) {
-	dups := findDuplicates("harin", "character", []dedupeCandidate{
+	dups := findDuplicates([]string{"harin"}, "character", []dedupeCandidate{
 		{EntityID: "e1", Name: "하린", Kind: "character", Aliases: []string{"Ha-rin"}},
 	})
 	if len(dups) != 1 || dups[0].EntityID != "e1" {
@@ -41,7 +41,7 @@ func TestFindDuplicates_aliasMatch(t *testing.T) {
 }
 
 func TestFindDuplicates_kindMismatchStillReportedButFlagged(t *testing.T) {
-	dups := findDuplicates("하린", "place", []dedupeCandidate{
+	dups := findDuplicates([]string{"하린"}, "place", []dedupeCandidate{
 		{EntityID: "e1", Name: "하린", Kind: "character"},
 	})
 	if len(dups) != 1 || dups[0].Matched != "exact_kind_mismatch" {
@@ -50,7 +50,7 @@ func TestFindDuplicates_kindMismatchStillReportedButFlagged(t *testing.T) {
 }
 
 func TestFindDuplicates_pendingItemMatch(t *testing.T) {
-	dups := findDuplicates("하린", "character", []dedupeCandidate{
+	dups := findDuplicates([]string{"하린"}, "character", []dedupeCandidate{
 		{ItemID: "item-1", Name: "하린", Kind: "character"},
 	})
 	if len(dups) != 1 || dups[0].ItemID != "item-1" || dups[0].EntityID != "" {
@@ -59,7 +59,7 @@ func TestFindDuplicates_pendingItemMatch(t *testing.T) {
 }
 
 func TestFindDuplicates_noMatch(t *testing.T) {
-	dups := findDuplicates("전혀 다른 이름", "character", []dedupeCandidate{
+	dups := findDuplicates([]string{"전혀 다른 이름"}, "character", []dedupeCandidate{
 		{EntityID: "e1", Name: "하린", Kind: "character"},
 	})
 	if len(dups) != 0 {

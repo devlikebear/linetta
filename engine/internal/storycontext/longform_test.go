@@ -323,6 +323,10 @@ func (f fakeLedger) ContextLedger(context.Context, string, string) (LedgerBrief,
 	return f.brief, nil
 }
 
+func (fakeLedger) StoryOrder(context.Context, string, []node.Node) ([]string, error) {
+	return nil, nil
+}
+
 type fakeFacts struct{ cards []FactBrief }
 
 func (f fakeFacts) ContextFacts(context.Context, string, string) ([]FactBrief, error) {

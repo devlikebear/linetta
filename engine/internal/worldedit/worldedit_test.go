@@ -197,3 +197,28 @@ func TestSpreadCoversTheRange(t *testing.T) {
 		t.Fatalf("prefix = %v", got)
 	}
 }
+
+func TestTheAgentIsShownWhatAlreadyWaits(t *testing.T) {
+	f := setup(t)
+	long := strings.Repeat("가", LongSummaryRunes+10)
+	e := f.element(t, "하린", long)
+	if p := f.plan(t, Request{EntityID: e.ID, Action: ActionShorten}); strings.Contains(p.Prompt, "waiting") {
+		t.Fatalf("nothing waits yet:\n%s", p.Prompt)
+	}
+	p := f.plan(t, Request{EntityID: e.ID, Action: ActionShorten})
+	if out, reply, ok := f.Take(context.Background(), p, "줄이기", 5, `{"changes":[{"entity_id":"`+e.ID+`","field":"summary","value":"검을 배우는 문하생."}]}`); !ok || len(out.ItemIDs) != 1 {
+		t.Fatalf("take = %+v, %q, %v", out, reply, ok)
+	}
+	p = f.plan(t, Request{EntityID: e.ID, Action: ActionShorten})
+	if !strings.Contains(p.Prompt, `"waiting":[{"field":"summary","value":"검을 배우는 문하생."}]`) || !strings.Contains(p.Prompt, "Do not propose the same again") {
+		t.Fatalf("prompt:\n%s", p.Prompt)
+	}
+
+	// Pressing again over the work goes on to the summaries not shortened yet.
+	for i := range shortenAtOnce {
+		f.element(t, fmt.Sprintf("인물%d", i), strings.Repeat("나", LongSummaryRunes+1))
+	}
+	if p = f.plan(t, Request{Action: ActionShorten}); strings.Contains(p.Prompt, e.ID) || p.Omitted != 1 {
+		t.Fatalf("omitted %d; the one already proposed must come last", p.Omitted)
+	}
+}

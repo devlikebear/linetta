@@ -23,12 +23,16 @@ const organizeCallsPerScene = 6
 // have any number, and the rest are read as the pass reaches them.
 const organizePrereadScenes = 3
 
+// organizeWaitingItems caps the undecided suggestions the pass is shown.
+const organizeWaitingItems = 100
+
 // organizeTools read and propose, and nothing else.
 var organizeTools = map[string]bool{
 	"linetta_read_scene":        true,
 	"linetta_get_story_context": true,
 	"linetta_list_characters":   true,
 	"linetta_list_ledger":       true,
+	"linetta_list_proposals":    true,
 	"linetta_search_manuscript": true,
 	"linetta_propose_story_ops": true,
 }
@@ -79,6 +83,7 @@ func (s *Service) StartOrganize(ctx context.Context, req OrganizeRequest, done f
 		reads := []preread{
 			{"linetta_list_characters", map[string]any{"project_id": st.projectID, "include_relationships": true}},
 			{"linetta_list_ledger", map[string]any{"project_id": st.projectID, "kinds": []string{"promise", "gag", "question"}}},
+			{"linetta_list_proposals", map[string]any{"project_id": st.projectID, "limit": organizeWaitingItems}},
 		}
 		for _, sc := range req.Scenes[:min(len(req.Scenes), organizePrereadScenes)] {
 			reads = append(reads, readScenePreread(sc.NodeID))
@@ -97,7 +102,7 @@ func (s *Service) StartOrganize(ctx context.Context, req OrganizeRequest, done f
 
 const organizeSystemPrompt = `You are tidying up a work of fiction's records after its author wrote a chapter by hand. You did not write it. Your reply goes nowhere: what you find reaches the author only as proposals in their suggestions inbox, through linetta_propose_story_ops, and nothing changes until they accept it.
 
-1. Read the work's characters and places with linetta_list_characters (include_relationships true) and the promises already recorded with linetta_list_ledger kinds=["promise","gag","question"], following next_cursor to the end of each, so you do not propose what is already there.
+1. Read the work's characters and places with linetta_list_characters (include_relationships true) and the promises already recorded with linetta_list_ledger kinds=["promise","gag","question"], following next_cursor to the end of each, so you do not propose what is already there. linetta_list_proposals shows what is waiting for the author to decide: do not propose any of it again, in these words or others. When something new needs a person or place that is still waiting, create it again in your batch under the same name so the new item can refer to it.
 2. Read each scene you are given with linetta_read_scene numbered=true.
 3. Propose, in ONE call to linetta_propose_story_ops with purpose "organize" and the summary you are given:
    - create_entity for a person, place, thing or idea that is named here for the first time and will plainly matter again. Not a passer-by, not a one-off object. Reuse an existing entity's id rather than proposing a near-duplicate name.

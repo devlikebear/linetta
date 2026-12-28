@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"strings"
+
+	"github.com/devlikebear/linetta/engine/internal/entity"
 )
 
 // DismissedName is a name the writer turned down (#387): rejecting a proposal
@@ -19,7 +21,7 @@ func (s *Service) rememberDismissed(ctx context.Context, tx dbTx, now int64, pro
 	if it.Op.Type != "create_entity" {
 		return nil
 	}
-	normalized := normalizeForDedupe(it.Op.Name)
+	normalized := entity.Fold(it.Op.Name)
 	if normalized == "" {
 		return nil
 	}
@@ -56,7 +58,7 @@ SELECT kind, name, dismissed_at FROM proposal_dismissed_names
 func (s *Service) ForgetDismissed(ctx context.Context, projectID, kind, name string) error {
 	_, err := s.store.DB().ExecContext(ctx, `
 DELETE FROM proposal_dismissed_names WHERE project_id = ? AND kind = ? AND normalized = ?`,
-		strings.TrimSpace(projectID), strings.TrimSpace(kind), normalizeForDedupe(name))
+		strings.TrimSpace(projectID), strings.TrimSpace(kind), entity.Fold(name))
 	if err == nil {
 		s.fireNotify("proposals.changed", proposalsChangedPayload{ProjectID: strings.TrimSpace(projectID), Kinds: []string{"proposals"}})
 	}

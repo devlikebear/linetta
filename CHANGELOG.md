@@ -31,6 +31,15 @@
   and why a character's state of mind turned.
 - Changed: long element summaries are shortened to fit the agent's brief instead
   of dropping the element.
+- Changed: relationships follow story time too. A flashback gets how two people
+  stood then, and the relationship map shows the present for an episode that
+  ends on a flashback.
+- Changed: the agent finds an element by alias when it adds a relationship. When
+  two elements share the name, it is told so instead of picking one.
+- Changed: the agent is told when an element it creates has a name or alias like
+  an existing one, so it can ask you.
+- Changed: organizing and Story World's AI button read the suggestions still
+  waiting for you and do not add the same ones again.
 - Fixed: writing a flashback handed the agent present injuries and whereabouts.
   Rewriting a settled scene handed it how the scene ends.
 - Fixed: a fact lost its earlier value in past scenes once a later one replaced it.

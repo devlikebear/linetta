@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/devlikebear/linetta/engine/internal/entity"
 	"github.com/devlikebear/linetta/engine/internal/evidence"
 	"github.com/devlikebear/linetta/engine/internal/ledger"
 	"github.com/devlikebear/linetta/engine/internal/storyops"
@@ -147,7 +148,7 @@ func (s *Service) Submit(ctx context.Context, now int64, in SubmitInput, source 
 		}
 		op = single.Ops[0]
 		if op.Type == "create_entity" && dismissed != nil {
-			if name, ok := dismissed[op.Kind+"\x00"+normalizeForDedupe(op.Name)]; ok {
+			if name, ok := dismissed[op.Kind+"\x00"+entity.Fold(op.Name)]; ok {
 				add(i, "%s", dismissedMessage(i+1, name))
 			}
 		}
@@ -387,6 +388,17 @@ func (s *Service) Submit(ctx context.Context, now int64, in SubmitInput, source 
 		}
 	}
 
+	alreadyWaiting := 0
+	if purpose == PurposeOrganize {
+		var err error
+		if items, alreadyWaiting, err = s.leaveOutWaiting(ctx, projectID, items); err != nil {
+			return SubmitResult{}, nil, err
+		}
+		if len(items) == 0 {
+			return SubmitResult{Items: items, AlreadyWaiting: alreadyWaiting}, nil, nil
+		}
+	}
+
 	if err := s.attachDuplicates(ctx, projectID, items); err != nil {
 		return SubmitResult{}, nil, err
 	}
@@ -401,9 +413,17 @@ func (s *Service) Submit(ctx context.Context, now int64, in SubmitInput, source 
 		RefBindings: map[string]string{},
 		CreatedAt:   now,
 	}
+	joined := 0
 	for i := range items {
-		items[i].ProposalID = proposal.ID
 		items[i].ProjectID = projectID
+		if items[i].ProposalID != "" {
+			joined++
+			continue
+		}
+		items[i].ProposalID = proposal.ID
+	}
+	if joined == len(items) {
+		proposal.ID = items[0].ProposalID
 	}
 
 	tx, err := s.store.DB().BeginTx(ctx, nil)
@@ -411,8 +431,10 @@ func (s *Service) Submit(ctx context.Context, now int64, in SubmitInput, source 
 		return SubmitResult{}, nil, err
 	}
 	defer tx.Rollback()
-	if err := s.insertProposal(ctx, tx, proposal); err != nil {
-		return SubmitResult{}, nil, err
+	if joined < len(items) {
+		if err := s.insertProposal(ctx, tx, proposal); err != nil {
+			return SubmitResult{}, nil, err
+		}
 	}
 	for _, it := range items {
 		if err := s.insertItem(ctx, tx, it); err != nil {
@@ -429,7 +451,7 @@ func (s *Service) Submit(ctx context.Context, now int64, in SubmitInput, source 
 			possible++
 		}
 	}
-	return SubmitResult{ProposalID: proposal.ID, Items: items, PossibleDuplicates: possible}, nil, nil
+	return SubmitResult{ProposalID: proposal.ID, Items: items, PossibleDuplicates: possible, AlreadyWaiting: alreadyWaiting}, nil, nil
 }
 
 // evidenceMessage phrases an evidence.Error the way an item's own evidence

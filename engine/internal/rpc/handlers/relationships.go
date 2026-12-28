@@ -66,7 +66,7 @@ func currentAt(ctx context.Context, nodes *node.Repo, projectID string, rels []r
 	if err != nil {
 		return nil, err
 	}
-	return relationship.AsOf(rels, all, ""), nil
+	return relationship.AsOf(rels, all, nil, ""), nil
 }
 
 // ListRelationshipsByEntity handles relationships.list_by_entity.
