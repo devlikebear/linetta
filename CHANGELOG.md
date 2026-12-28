@@ -16,6 +16,8 @@
 - Fixed: when a lookup returned more than the agent can take in at once, the end
   was dropped. The agent can now read on to the end of any lookup, and through
   every fact card instead of the latest 50.
+- Changed: when several long scenes are settled or reviewed at once, each group
+  that fits is read in full in a pass of its own, so none is judged half read.
 
 ## v1.38.0 - 2026-12-27
 

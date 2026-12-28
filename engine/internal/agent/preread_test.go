@@ -39,7 +39,7 @@ func prereadState(t *testing.T) loopState {
 // budget, and counts as read: the pass can report on the scene at once.
 func TestPreread_givesTheResultsWithoutSpendingTheBudget(t *testing.T) {
 	budget := newPassBudget(0, 1)
-	got := (&Service{}).preread(context.Background(), prereadState(t), budget, append(sceneReads([]string{"n1"}),
+	got := (&Service{}).preread(context.Background(), prereadState(t), budget, append([]preread{readScenePreread("n1")},
 		preread{"linetta_list_ledger", map[string]any{"kinds": []string{"question"}}}))
 	for _, want := range []string{
 		`linetta_read_scene {"node_id":"n1","numbered":true}`, "result of linetta_read_scene",
@@ -61,7 +61,7 @@ func TestPreread_givesTheResultsWithoutSpendingTheBudget(t *testing.T) {
 // done, and a scene nobody has read is still not one to report on.
 func TestPreread_leavesWhatItCouldNotReadToThePass(t *testing.T) {
 	budget := newPassBudget(0, 1)
-	got := (&Service{}).preread(context.Background(), prereadState(t), budget, append(sceneReads([]string{"gone"}),
+	got := (&Service{}).preread(context.Background(), prereadState(t), budget, append([]preread{readScenePreread("gone")},
 		preread{storyContextTool, map[string]any{"node_id": "n1"}}))
 	if got != "" {
 		t.Errorf("preread = %q, want nothing", got)
