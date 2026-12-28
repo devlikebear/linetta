@@ -41,18 +41,40 @@ func (s *Service) settle(ctx context.Context, st loopState, name string, scenes 
 			versions[id] = v
 		}
 	}
-	budget := newPassBudget(settlementCallsPerScene*len(scenes), 0)
-	// The scenes only. The open questions are the last step's: read here, they
-	// would be sent again with every request before it.
-	given := s.preread(ctx, st, budget, sceneReads(scenes))
-	outcome := s.runPass(ctx, st, name, []llm.ChatMessage{
-		{Role: "system", Content: settlementSystemPrompt},
-		{Role: "user", Content: settlementRequest(st.req.ProjectID, scenes) + given},
-	}, settlementTools, budget)
+	// Scenes too long to be read together are settled in one pass after another.
+	outcome := passDone
+	for len(scenes) > 0 {
+		budget := newPassBudget(0, 0)
+		// The scenes only. The open questions are the last step's: read here,
+		// they would be sent again with every request before it.
+		given, n := s.prereadScenes(ctx, st, budget, scenes)
+		group := scenes[:n]
+		scenes = scenes[n:]
+		budget.calls = settlementCallsPerScene * n
+		ended := s.runPass(ctx, st, name, []llm.ChatMessage{
+			{Role: "system", Content: settlementSystemPrompt},
+			{Role: "user", Content: settlementRequest(st.req.ProjectID, group) + given},
+		}, settlementTools, budget)
+		s.recordSettled(ctx, st, name, group, versions, ended, budget.reads)
+		if ended != passDone {
+			outcome = ended
+		}
+		if ctx.Err() != nil {
+			// Nothing more can run. A stop is not one of the rest's tries;
+			// running out of time is.
+			s.recordSettled(ctx, st, name, scenes, versions, passTimeout, budget.reads)
+			break
+		}
+	}
+	return outcome
+}
+
+// recordSettled writes down how a settlement pass over scenes ended.
+func (s *Service) recordSettled(ctx context.Context, st loopState, name string, scenes []string, versions map[string]int, outcome string, reads *readLog) {
 	// A pass the writer stopped, or the app closing, says nothing about the
 	// scenes: it must not use up one of their tries.
 	if s.deps.Settlements == nil || (outcome != passDone && errors.Is(ctx.Err(), context.Canceled)) {
-		return outcome
+		return
 	}
 	now := s.now()
 	for _, id := range scenes {
@@ -63,7 +85,7 @@ func (s *Service) settle(ctx context.Context, st loopState, name string, scenes 
 		// Done is never looked at again, so it is only for a scene the pass
 		// read to the end; the rest wait for another try.
 		ended := outcome
-		if whole, at := budget.reads.whole(id, v, false); ended == passDone && !whole {
+		if whole, at := reads.whole(id, v, false); ended == passDone && !whole {
 			ended = passTimeout
 			logf("%s after turn %s: %s was not read past %s; left unsettled", name, st.runID, id, at)
 		}
@@ -73,7 +95,6 @@ func (s *Service) settle(ctx context.Context, st loopState, name string, scenes 
 			logf("%s after turn %s: recording %s: %v", name, st.runID, id, err)
 		}
 	}
-	return outcome
 }
 
 // A turn that writes after scenes the ledger has not caught up with settles

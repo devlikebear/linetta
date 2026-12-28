@@ -183,34 +183,50 @@ func (r *reviewRun) ids() []string {
 
 // execute reads the scenes and ends each one's row: done when a report for the
 // version the run began with is on record (its findings may be none), failed
-// otherwise, with why.
+// otherwise, with why. Scenes too long to be read together are reviewed in one
+// pass after another.
 func (r *reviewRun) execute(ctx context.Context) []sceneReview {
-	if len(r.targets) == 0 {
-		return nil
+	var out []sceneReview
+	for left := r.targets; len(left) > 0; {
+		var done []sceneReview
+		done, left = r.executeNext(ctx, left)
+		out = append(out, done...)
 	}
+	r.ended = true
+	return out
+}
+
+// executeNext reviews the first of targets, as many as one pass can be shown
+// whole, and returns the rest.
+func (r *reviewRun) executeNext(ctx context.Context, targets []reviewTarget) ([]sceneReview, []reviewTarget) {
 	s, st := r.s, r.st
-	budget := newPassBudget(episodeReviewCallsPerScene*len(r.targets), episodeReviewReportsPerScene*len(r.targets))
+	budget := newPassBudget(0, 0)
 	began := time.Now()
-	reads := sceneReads(r.ids())
-	if len(r.targets) == 1 {
+	ids := make([]string, len(targets))
+	for i, t := range targets {
+		ids[i] = t.id
+	}
+	given, n := s.prereadScenes(ctx, st, budget, ids)
+	targets, rest := targets[:n], targets[n:]
+	budget.calls, budget.reports = episodeReviewCallsPerScene*n, episodeReviewReportsPerScene*n
+	if n == 1 {
 		// A brief belongs to one scene and is as long as it. With several to
 		// review, whether each needs its own is the reviewer's call.
-		reads = append(reads, preread{storyContextTool, map[string]any{"node_id": r.targets[0].id}})
+		given += s.preread(ctx, st, budget, []preread{{storyContextTool, map[string]any{"node_id": targets[0].id}}})
 	}
-	given := s.preread(ctx, st, budget, reads)
 	outcome := s.runPass(ctx, st, "episode review", []llm.ChatMessage{
 		{Role: "system", Content: episodeReviewSystemPrompt},
-		{Role: "user", Content: episodeReviewRequest(st.projectID, r.targets) + given},
+		{Role: "user", Content: episodeReviewRequest(st.projectID, targets) + given},
 	}, episodeReviewTools, budget)
 
 	// The writer's turn context may be gone and the pass's deadline passed;
 	// what the pass left behind is read and written regardless.
 	bg := context.WithoutCancel(ctx)
 	l := s.deps.EpisodeReviews
-	out := make([]sceneReview, 0, len(r.targets))
+	out := make([]sceneReview, 0, len(targets))
 	var finished []string
 	now := s.now()
-	for _, t := range r.targets {
+	for _, t := range targets {
 		res := sceneReview{NodeID: t.id, Version: t.scene.Version}
 		if l == nil {
 			out = append(out, res)
@@ -237,14 +253,13 @@ func (r *reviewRun) execute(ctx context.Context) []sceneReview {
 		finished = append(finished, t.id)
 		out = append(out, res)
 	}
-	r.ended = true
 	s.notifyReview(st.projectID, finished)
 	ended := outcome
 	if budget.turnedAway() {
 		ended = "out of calls"
 	}
-	logf("episode review after turn %s: %d scenes, %d tool calls, %s, %s", st.runID, len(r.targets), budget.used(), ended, time.Since(began).Round(time.Millisecond))
-	return out
+	logf("episode review after turn %s: %d scenes, %d tool calls, %s, %s", st.runID, len(targets), budget.used(), ended, time.Since(began).Round(time.Millisecond))
+	return out, rest
 }
 
 // whyNoReport says why no report is on record for t, from what is certain

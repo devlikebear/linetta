@@ -191,7 +191,7 @@ func TestSettle_isDoneOnlyForASceneReadToTheEnd(t *testing.T) {
 func TestPreread_readsEveryPage(t *testing.T) {
 	var broken atomic.Bool
 	budget := newPassBudget(0, 1)
-	got := (&Service{}).preread(context.Background(), pagedState(t, &broken), budget, sceneReads([]string{"n1"}))
+	got := (&Service{}).preread(context.Background(), pagedState(t, &broken), budget, []preread{readScenePreread("n1")})
 	if !strings.Contains(got, "앞부분") || !strings.Contains(got, "뒷부분") {
 		t.Errorf("preread = %q, want both pages", got)
 	}
