@@ -11,7 +11,6 @@ const mocks = vi.hoisted(() => ({
   setPinned: vi.fn(),
   knowsAt: vi.fn(),
   storyTime: vi.fn(),
-  relinkWork: vi.fn(),
   duplicate: vi.fn(),
 }));
 
@@ -19,7 +18,6 @@ vi.mock("@tauri-apps/api/event", () => ({ listen: () => Promise.resolve(() => un
 vi.mock("../lib/rpc", () => ({
   settings: { get: vi.fn().mockResolvedValue({ language: "en" }) },
   ledger: { list: mocks.list, save: mocks.save, remove: mocks.remove, setArc: mocks.setArc, setPinned: mocks.setPinned, knowsAt: mocks.knowsAt, storyTime: mocks.storyTime },
-  mentions: { relinkWork: mocks.relinkWork },
   projects: { duplicate: mocks.duplicate },
 }));
 
@@ -31,6 +29,11 @@ const entry = (over = {}) => ({
 async function renderSection(nodeId?: string) {
   render(<I18nProvider><LedgerSection projectId="p" nodeId={nodeId} /></I18nProvider>);
   await waitFor(() => expect(mocks.list).toHaveBeenCalled());
+}
+
+/** An entry's notes and buttons show only once it is pressed. */
+async function openEntry(body: string) {
+  fireEvent.click((await screen.findByText(body)).closest("button") as HTMLElement);
 }
 
 describe("LedgerSection", () => {
@@ -49,6 +52,8 @@ describe("LedgerSection", () => {
   it("pins a settled entry through its own RPC", async () => {
     await renderSection();
     fireEvent.click(await screen.findByRole("tab", { name: "Settled" }));
+    expect(screen.queryByRole("button", { name: "Pin" })).toBeNull();
+    await openEntry("서린은 남자");
     fireEvent.click(await screen.findByRole("button", { name: "Pin" }));
     await waitFor(() => expect(mocks.setPinned).toHaveBeenCalledWith("l2", true));
     expect(mocks.save).not.toHaveBeenCalled();
@@ -62,7 +67,8 @@ describe("LedgerSection", () => {
     });
     await renderSection();
     fireEvent.click(await screen.findByRole("tab", { name: "Settled" }));
-    expect(await screen.findByText("위치")).toBeTruthy();
+    expect(await screen.findByText("명패 · 위치")).toBeTruthy();
+    await openEntry("금박 밑의 비밀");
     expect(screen.getByText("unconfirmed")).toBeTruthy();
     expect(screen.getByText("replaced")).toBeTruthy();
     expect(screen.getByText("until 3화")).toBeTruthy();
@@ -75,37 +81,45 @@ describe("LedgerSection", () => {
       labels: { n1: "3화", n9: "9화" },
     });
     const onOpenNode = vi.fn();
-    const onOpenMap = vi.fn();
-    render(<I18nProvider><LedgerSection projectId="p" onOpenNode={onOpenNode} onOpenMap={onOpenMap} /></I18nProvider>);
+    render(<I18nProvider><LedgerSection projectId="p" onOpenNode={onOpenNode} /></I18nProvider>);
     fireEvent.click(await screen.findByRole("tab", { name: "Closed" }));
+    await openEntry("금박 밑의 비밀");
     const paid = await screen.findByRole("button", { name: "Paid in 9화" });
     expect(paid.getAttribute("title")).toBe("문이 열렸다");
     fireEvent.click(paid);
     expect(onOpenNode).toHaveBeenCalledWith("n9");
-    fireEvent.click(screen.getByTestId("ledger-open-map"));
-    expect(onOpenMap).toHaveBeenCalled();
   });
 
   it("sets how far a promise reaches", async () => {
     await renderSection();
+    await openEntry("금박 밑의 비밀");
     const reach = (await screen.findAllByLabelText("Reach"))[0];
     fireEvent.change(reach, { target: { value: "work" } });
     await waitFor(() => expect(mocks.save).toHaveBeenCalledWith({ id: "l1", reach: "work" }));
   });
 
-  it("rebuilds the links and duplicates the work on request", async () => {
-    mocks.relinkWork.mockResolvedValue({ scenes: 2, links: 5 });
+  it("duplicates the work from the menu, and offers no index rebuild for now", async () => {
     mocks.duplicate.mockResolvedValue({ project_id: "copy" });
     await renderSection();
-    fireEvent.click(await screen.findByRole("button", { name: "Rebuild the appearance index" }));
-    expect((await screen.findByRole("status")).textContent).toContain("5");
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    expect(screen.queryByRole("button", { name: /appearance index/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Duplicate this work" }));
     await waitFor(() => expect(mocks.duplicate).toHaveBeenCalledWith("p", " (copy)"));
+    expect((await screen.findByRole("status")).textContent).toContain("Copy made");
+  });
+
+  it("says whether the automatic checks run and leads to where they are switched", async () => {
+    const onOpenSettings = vi.fn();
+    render(<I18nProvider><LedgerSection projectId="p" autoReview={{ settlement: true, review: false, onOpenSettings }} /></I18nProvider>);
+    expect(await screen.findByText(/Automatic settlement on · Independent review off/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Change in Settings" }));
+    expect(onOpenSettings).toHaveBeenCalled();
   });
 
   it("offers no pin on what the story still owes", async () => {
     await renderSection();
-    await screen.findByText("금박 밑의 비밀");
+    await openEntry("금박 밑의 비밀");
+    expect(screen.getByRole("button", { name: "Drop" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Pin" })).toBeNull();
   });
 
@@ -160,7 +174,7 @@ describe("LedgerSection", () => {
     it("keeps a question's answer out of the page until the writer unfolds it, and saves an edit", async () => {
       mocks.list.mockResolvedValue({ entries: [question], parts: [], labels: {} });
       await renderSection();
-      await screen.findByText("하람은 누구인가");
+      await openEntry("하람은 누구인가");
       expect(screen.getByText("answered")).toBeTruthy();
       expect(screen.queryByDisplayValue("사라진 왕자")).toBeNull();
       expect(document.body.textContent).not.toContain("사라진 왕자");
@@ -183,7 +197,7 @@ describe("LedgerSection", () => {
     it("pins an open question through the same RPC as a settled fact", async () => {
       mocks.list.mockResolvedValue({ entries: [question, entry()], parts: [], labels: {} });
       await renderSection();
-      await screen.findByText("하람은 누구인가");
+      await openEntry("하람은 누구인가");
       const pins = screen.getAllByRole("button", { name: "Pin" });
       expect(pins).toHaveLength(1);
       fireEvent.click(pins[0]);
@@ -193,7 +207,7 @@ describe("LedgerSection", () => {
 
     it("offers no answer field on anything but a question", async () => {
       await renderSection();
-      await screen.findByText("금박 밑의 비밀");
+      await openEntry("금박 밑의 비밀");
       expect(screen.queryByRole("button", { name: "Show answer (only you know)" })).toBeNull();
     });
 
@@ -212,7 +226,7 @@ describe("LedgerSection", () => {
       await screen.findByText("하람은 누구인가");
       expect(mocks.knowsAt).not.toHaveBeenCalled();
 
-      const details = document.querySelector(".ledger-section .knows-table") as HTMLDetailsElement;
+      const details = document.querySelector(".knows-table:not(.time-table)") as HTMLDetailsElement;
       details.open = true;
       fireEvent(details, new Event("toggle"));
       await waitFor(() => expect(mocks.knowsAt).toHaveBeenCalledWith("p", "n1"));

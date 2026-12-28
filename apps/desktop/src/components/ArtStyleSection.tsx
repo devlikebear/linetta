@@ -16,13 +16,16 @@ export function ArtStyleSection({ projectId }: Readonly<{ projectId: string }>) 
   const [value, setValue] = useState<ArtStyle | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [saving, setSaving] = useState(false);
+  // Fetched only once unfolded: this sits in a panel that is always there.
+  const [open, setOpen] = useState(false);
   useEffect(() => {
+    if (!open) return;
     let cancelled = false;
     visuals.getArtStyle(projectId).then((style) => { if (!cancelled) setValue(style); })
       .catch((e) => { if (!cancelled) setError(e); });
     return () => { cancelled = true; };
-  }, [projectId, revision]);
-  return <details className="sec es-field">
+  }, [projectId, revision, open]);
+  return <details className="sec es-field" onToggle={(e) => { if (e.currentTarget.open) setOpen(true); }}>
     <summary>{t("visual.artTitle")}</summary>
     {error != null && <p role="alert">{rpcErrorMessage(error, t)}</p>}
     {value && <>

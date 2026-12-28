@@ -141,14 +141,24 @@ func UpdateRelationship(repo *relationship.Repo) rpc.Handler {
 	}
 }
 
+type deleteRelationshipParams struct {
+	ID string `json:"id"`
+	// History takes the whole relationship, the rows changes ended included.
+	History bool `json:"history,omitempty"`
+}
+
 // DeleteRelationship handles relationships.delete (atomic pair delete if pair_id non-NULL).
 func DeleteRelationship(repo *relationship.Repo) rpc.Handler {
 	return func(ctx context.Context, params json.RawMessage) (json.RawMessage, error) {
-		var p idParam
+		var p deleteRelationshipParams
 		if err := json.Unmarshal(params, &p); err != nil || p.ID == "" {
 			return nil, &rpc.MethodError{Code: rpc.CodeInvalidParams, Message: "id required"}
 		}
-		if err := repo.Delete(ctx, p.ID); err != nil {
+		remove := repo.Delete
+		if p.History {
+			remove = repo.DeleteHistory
+		}
+		if err := remove(ctx, p.ID); err != nil {
 			if errors.Is(err, relationship.ErrNotFound) {
 				return nil, rpc.NotFound(rpc.ReasonRelationshipNotFound, "relationship not found")
 			}

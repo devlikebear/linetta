@@ -33,6 +33,7 @@ const mocks = vi.hoisted(() => ({
     delete: vi.fn(),
     change: vi.fn(),
   },
+  factsAt: vi.fn(),
   settingsGet: vi.fn(),
   illustrations: { list: vi.fn(), get: vi.fn() },
   publishApi: {
@@ -45,6 +46,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("../lib/rpc", () => ({
   visuals: mocks.visuals,
   entities: mocks.entities,
+  ledger: { factsAt: mocks.factsAt },
   relationships: mocks.relationships,
   settings: {
     get: mocks.settingsGet,
@@ -77,6 +79,7 @@ describe("EntitySheet", () => {
     mocks.visuals.getSheet.mockReset().mockResolvedValue(emptySheet);
     mocks.relationships.listByEntity.mockResolvedValue([]);
     mocks.entities.scenes.mockResolvedValue([]);
+    mocks.factsAt.mockResolvedValue([]);
     mocks.entities.update.mockImplementation(async (input) => ({ ...baseEntity, ...input }));
     mocks.settingsGet.mockResolvedValue({ language: "ko" });
     mocks.publishApi.connectStatus.mockResolvedValue({ state: "disconnected", site_url: "https://works.marvin-42.com" });
@@ -89,9 +92,14 @@ describe("EntitySheet", () => {
     </I18nProvider>,
   );
 
+  /** Text turns into its field when pressed. */
+  const press = async (text: string) => userEvent.click(await screen.findByRole("button", { name: text }));
+  const openVisuals = () => press("인물 비주얼 시트");
+
   it("refreshes the visual sheet and references after an MCP change", async () => {
     mocks.entities.get.mockResolvedValue(baseEntity);
     renderSheet();
+    await openVisuals();
     await screen.findByLabelText("머리");
     // The field renders on commit, but the section subscribes in a passive
     // effect that can flush later; emitting before then is silently dropped.
@@ -111,6 +119,7 @@ describe("EntitySheet", () => {
     const user = userEvent.setup();
     mocks.entities.get.mockResolvedValue(baseEntity);
     renderSheet();
+    await openVisuals();
     await user.type(await screen.findByLabelText("머리"), "검은 머리");
     await user.click(screen.getByRole("button", { name: "저장" }));
     await waitFor(() => expect(mocks.visuals.setSheet).toHaveBeenCalledWith(expect.objectContaining({ entity_id: "entity-1", hair: "검은 머리" })));
@@ -120,7 +129,10 @@ describe("EntitySheet", () => {
     const user = userEvent.setup();
     mocks.entities.get.mockResolvedValue(baseEntity);
     renderSheet();
+    await openVisuals();
     await screen.findByLabelText("머리");
+    await press("요약 추가");
+    await user.type(screen.getByLabelText("요약"), "문하생");
     await user.click(screen.getByRole("button", { name: "저장" }));
     await waitFor(() => expect(mocks.entities.update).toHaveBeenCalled());
     expect(mocks.visuals.setSheet).not.toHaveBeenCalled();
@@ -130,6 +142,7 @@ describe("EntitySheet", () => {
     const user = userEvent.setup();
     mocks.entities.get.mockResolvedValue(baseEntity);
     renderSheet();
+    await openVisuals();
     await user.upload(await screen.findByLabelText("참조 이미지 추가"), new File([new Uint8Array(5 * 1024 * 1024 + 1)], "large.png", { type: "image/png" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("이미지는 5 MB 이하여야 합니다.");
     expect(mocks.visuals.addImage).not.toHaveBeenCalled();
@@ -141,6 +154,7 @@ describe("EntitySheet", () => {
     mocks.visuals.addImage.mockResolvedValue({ id: "i1", mime: "image/png", caption: "", byte_size: 3 });
     mocks.visuals.getImage.mockResolvedValue({ mime: "image/png", data_base64: "YWJj" });
     renderSheet();
+    await openVisuals();
     const input = await screen.findByLabelText("참조 이미지 추가");
     await user.upload(input, new File(["abc"], "ref.png", { type: "image/png" }));
     await waitFor(() => expect(mocks.visuals.addImage).toHaveBeenCalledWith({ entity_id: "entity-1", mime: "image/png", caption: "", data_base64: "YWJj" }));
@@ -154,6 +168,7 @@ describe("EntitySheet", () => {
       .mockResolvedValueOnce({ id: "i2", mime: "image/png", caption: "", byte_size: 3 });
     mocks.visuals.getImage.mockResolvedValue({ mime: "image/png", data_base64: "YWJj" });
     renderSheet();
+    await openVisuals();
     await user.upload(await screen.findByLabelText("참조 이미지 추가"), [
       new File(["abc"], "front.png", { type: "image/png" }),
       new File(["abc"], "side.png", { type: "image/png" }),
@@ -170,6 +185,7 @@ describe("EntitySheet", () => {
     mocks.visuals.addImage.mockReset().mockResolvedValue({ id: "i3", mime: "image/jpeg", caption: "1화 아침", byte_size: 3 });
     mocks.visuals.getImage.mockResolvedValue({ mime: "image/jpeg", data_base64: "anBn" });
     renderSheet();
+    await openVisuals();
     await user.click(await screen.findByRole("button", { name: /갤러리에서 가져오기/ }));
     await user.click(await screen.findByTestId("visual-gallery-pic-1"));
     await waitFor(() => expect(mocks.visuals.addImage).toHaveBeenCalledWith({ entity_id: "entity-1", mime: "image/jpeg", caption: "1화 아침", data_base64: "anBn" }));
@@ -183,7 +199,7 @@ describe("EntitySheet", () => {
 
     renderSheet();
 
-    expect(await screen.findByDisplayValue("해진")).toBeInTheDocument();
+    await press("역할 추가");
     await user.click(screen.getByRole("button", { name: "주인공" }));
     await user.click(screen.getByRole("button", { name: "저장" }));
 
@@ -201,44 +217,131 @@ describe("EntitySheet", () => {
 
     renderSheet();
 
-    expect(await screen.findByDisplayValue("폐쇄 도시")).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "인물 비주얼 시트" })).not.toBeInTheDocument();
+    await press("역할 추가");
+    expect(screen.queryByRole("button", { name: "인물 비주얼 시트" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "메인무대" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "특별한 장소" })).toBeInTheDocument();
   });
 
-  it("offers item role and attribute presets for worldbuilding props", async () => {
+  it("types an item's role, with no chips for it, and offers its attributes", async () => {
     const user = userEvent.setup();
-    const item = { ...baseEntity, kind: "item" as const, name: "검은 단검" };
-    mocks.entities.get.mockResolvedValue(item);
-
+    mocks.entities.get.mockResolvedValue({ ...baseEntity, kind: "item" as const, name: "검은 단검" });
     renderSheet();
-
-    expect(await screen.findByDisplayValue("검은 단검")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "핵심 아이템" }));
+    await press("역할 추가");
+    expect(screen.queryByLabelText("핵심 역할 프리셋")).toBeNull();
+    await user.type(screen.getByLabelText("역할"), "유물");
+    await press("속성 추가");
     await user.click(screen.getByRole("button", { name: "효과" }));
     await user.click(screen.getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(mocks.entities.update).toHaveBeenCalledWith(expect.objectContaining({ role: "유물", attributes: { 효과: "" } })));
+  });
 
-    await waitFor(() => {
-      expect(mocks.entities.update).toHaveBeenCalledWith(expect.objectContaining({
-        id: "entity-1",
-        role: "핵심 아이템",
-        attributes: { 효과: "" },
-      }));
+  it("offers a character 소속, 직업, 말투 and 나이", async () => {
+    mocks.entities.get.mockResolvedValue({ ...baseEntity, attributes: { 말투: "짧다" } });
+    renderSheet();
+    await press("속성 추가");
+    const chips = within(screen.getByLabelText("속성 프리셋")).getAllByRole("button").map((b) => b.textContent);
+    expect(chips).toEqual(["소속", "직업", "나이"]);
+  });
+
+  describe("reading and editing in place", () => {
+    const full = { ...baseEntity, role: "주인공", aliases: ["태오"], summary: "스승을 찾는 문하생", attributes: { 소속: "청운관", 말투: "짧다" } };
+    beforeEach(() => { mocks.entities.get.mockResolvedValue(full); });
+
+    it("reads as text, with no field and no save button until one is pressed", async () => {
+      const user = userEvent.setup();
+      renderSheet();
+      await screen.findByRole("button", { name: "스승을 찾는 문하생" });
+      expect(screen.queryByRole("textbox")).toBeNull();
+      expect(screen.queryByRole("button", { name: "저장" })).toBeNull();
+      expect(screen.getByText("별칭 태오")).toBeInTheDocument();
+      expect(mocks.visuals.getSheet).not.toHaveBeenCalled();
+      await press("소속 청운관".replace(" ", ""));
+      expect(screen.getAllByRole("textbox")).toHaveLength(2);
+      await user.type(screen.getByLabelText("소속"), " 외문");
+      await user.click(screen.getByRole("button", { name: "저장" }));
+      await waitFor(() => expect(mocks.entities.update).toHaveBeenCalledWith(expect.objectContaining({ attributes: { 소속: "청운관 외문", 말투: "짧다" } })));
+    });
+
+    it("keeps the sheet and what was typed when saving fails", async () => {
+      const user = userEvent.setup();
+      const onClose = vi.fn();
+      mocks.entities.update.mockRejectedValueOnce(new Error("disk full"));
+      renderSheet({ onClose });
+      await press("주인공");
+      await user.type(screen.getByLabelText("역할"), " 1");
+      await user.click(screen.getByRole("button", { name: "저장" }));
+      expect(await screen.findByText(/disk full/)).toBeInTheDocument();
+      // Typed on from the end of what was there.
+      expect(screen.getByLabelText("역할")).toHaveValue("주인공 1");
+      expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it("shows what the ledger says of this person now, by name or alias", async () => {
+      mocks.factsAt.mockResolvedValue([
+        { id: "f1", subject: "해진", attribute: "위치", body: "흑수성", planted_node_id: "s6" },
+        { id: "f2", subject: "태오", attribute: "부상", body: "왼팔" },
+        { id: "f3", subject: "아지", attribute: "위치", body: "청운관" },
+      ]);
+      renderSheet({ currentSceneId: "s9", sceneLabel: (id) => ({ s6: "6화", s9: "9화" })[id] });
+      const facts = await screen.findByTestId("entity-facts");
+      expect(facts.textContent).toBe("지금 상태 · 9화 기준, 원장에서위치흑수성6화부터부상왼팔");
+      expect(mocks.factsAt).toHaveBeenCalledWith("project-1", "s9");
     });
   });
 
-  it("offers skill and magic presets for concept entities", async () => {
-    const concept = { ...baseEntity, kind: "concept" as const, name: "빛의 맹약" };
-    mocks.entities.get.mockResolvedValue(concept);
+  describe("leaving with something unsaved", () => {
+    const friend = { id: "r1", project_id: "project-1", from_id: "entity-1", to_id: "entity-2", label: "동료", notes: "같은 부대", since_node_id: "s3" };
+    // One row for each way off the sheet that starts in it.
+    const exits: Array<[string, (on: Record<string, ReturnType<typeof vi.fn>>) => ReturnType<typeof vi.fn>, () => Promise<void>]> = [
+      ["닫기", (on) => on.onClose, () => press("닫기")],
+      ["작품 전체 변경", (on) => on.onContextChange, async () => { await press("더보기"); await press("작품 전체 변경"); }],
+      ["등장 씬", (on) => on.onNavigate, () => press("7화")],
+      ["관계 시점", (on) => on.onReveal, () => press("3화부터")],
+      ["관계 상대", (on) => on.onOpenEntity, () => press("아지")],
+    ];
 
-    renderSheet();
+    beforeEach(() => {
+      mocks.entities.get.mockImplementation(async (id: string) => (id === "entity-2" ? { ...baseEntity, id, name: "아지" } : baseEntity));
+      mocks.entities.scenes.mockResolvedValue([{ node_id: "s7", label: "7화" }]);
+      mocks.relationships.listByEntity.mockResolvedValue([friend]);
+    });
 
-    expect(await screen.findByDisplayValue("빛의 맹약")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "마법" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "스킬" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "발동 조건" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "비용" })).toBeInTheDocument();
+    const handlers = () => ({ onClose: vi.fn(), onContextChange: vi.fn(), onNavigate: vi.fn(), onReveal: vi.fn(), onOpenEntity: vi.fn() });
+
+    it.each(exits)("asks before %s, stays when declined and goes when confirmed", async (_name, target, exit) => {
+      const on = handlers();
+      const confirm = vi.fn().mockResolvedValue(false);
+      const onDirtyChange = vi.fn();
+      renderSheet({ ...on, confirm, onDirtyChange, sceneLabel: () => "3화" });
+      await screen.findByRole("button", { name: "아지" });
+      await press("요약 추가");
+      await userEvent.type(screen.getByLabelText("요약"), "쓰던 글");
+      expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+      await exit();
+      expect(confirm).toHaveBeenCalledWith("저장하지 않은 변경을 버릴까요?");
+      expect(target(on)).not.toHaveBeenCalled();
+      expect(screen.getByLabelText("요약")).toHaveValue("쓰던 글");
+      confirm.mockResolvedValue(true);
+      await exit();
+      await waitFor(() => expect(target(on)).toHaveBeenCalled());
+      expect(onDirtyChange).toHaveBeenLastCalledWith(false);
+    });
+
+    it.each(exits)("does not ask before %s when nothing changed", async (_name, target, exit) => {
+      const on = handlers();
+      const confirm = vi.fn();
+      renderSheet({ ...on, confirm, sceneLabel: () => "3화" });
+      await screen.findByRole("button", { name: "아지" });
+      await exit();
+      await waitFor(() => expect(target(on)).toHaveBeenCalled());
+      expect(confirm).not.toHaveBeenCalled();
+    });
+
+    it("shows a relationship's note", async () => {
+      renderSheet();
+      expect(await screen.findByText("같은 부대")).toBeInTheDocument();
+    });
   });
 
   it("opens contextual change for the current entity", async () => {
@@ -248,7 +351,7 @@ describe("EntitySheet", () => {
 
     renderSheet({ onContextChange });
 
-    await screen.findByDisplayValue("해진");
+    await press("더보기");
     await user.click(screen.getByRole("button", { name: "작품 전체 변경" }));
 
     expect(onContextChange).toHaveBeenCalledWith("entity-1");
@@ -256,8 +359,8 @@ describe("EntitySheet", () => {
 
   it("hides the Linetta Works toggle until this device is connected", async () => {
     mocks.entities.get.mockResolvedValue(baseEntity);
-    renderSheet();
-    await screen.findByLabelText("머리");
+    renderSheet({ onContextChange: vi.fn() });
+    await press("더보기");
     await waitFor(() => expect(mocks.publishApi.connectStatus).toHaveBeenCalled());
     expect(screen.queryByTestId("sheet-publish")).toBeNull();
     expect(mocks.publishApi.sheetGet).not.toHaveBeenCalled();
@@ -268,7 +371,8 @@ describe("EntitySheet", () => {
     mocks.entities.get.mockResolvedValue(baseEntity);
     mocks.publishApi.connectStatus.mockResolvedValue({ state: "connected", site_url: "https://works.marvin-42.com" });
     mocks.publishApi.sheetSet.mockResolvedValue({ published: true });
-    renderSheet();
+    renderSheet({ onContextChange: vi.fn() });
+    await press("더보기");
     const toggle = await screen.findByTestId("sheet-publish-toggle");
     expect(toggle).not.toBeChecked();
     await user.click(toggle);
@@ -296,6 +400,7 @@ describe("EntitySheet", () => {
       const onDeleted = vi.fn();
       renderSheet({ confirm, onDeleted });
 
+      await press("더보기");
       await user.click(await screen.findByRole("button", { name: "삭제" }));
 
       await waitFor(() => expect(mocks.entities.delete).toHaveBeenCalledWith("entity-1"));
@@ -308,6 +413,7 @@ describe("EntitySheet", () => {
       const onDeleted = vi.fn();
       renderSheet({ confirm: vi.fn().mockResolvedValue(false), onDeleted });
 
+      await press("더보기");
       await user.click(await screen.findByRole("button", { name: "삭제" }));
 
       await waitFor(() => expect(mocks.entities.delete).not.toHaveBeenCalled());
@@ -316,8 +422,8 @@ describe("EntitySheet", () => {
 
     it("offers no delete when the caller has nowhere to go after one", async () => {
       renderSheet({});
-      await screen.findByRole("button", { name: "저장" });
-      expect(screen.queryByRole("button", { name: "삭제" })).toBeNull();
+      await screen.findByRole("button", { name: "해진" });
+      expect(screen.queryByRole("button", { name: "더보기" })).toBeNull();
     });
   });
 
@@ -361,13 +467,18 @@ describe("EntitySheet", () => {
       expect(screen.queryByRole("button", { name: "바뀜" })).toBeNull();
     });
 
-    it("deletes the whole relationship, its history included", async () => {
+    it("deletes the whole relationship in one call, after naming the other side and its steps", async () => {
       const user = userEvent.setup();
       mocks.relationships.delete.mockResolvedValue({ ok: true });
-      renderSheet();
-      await screen.findByTestId("rel-history");
-      await user.click(within(screen.getByTestId("rel-r2")).getByRole("button", { name: "삭제" }));
-      expect(mocks.relationships.delete.mock.calls.map((c) => c[0])).toEqual(["r2", "r1"]);
+      const confirm = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true);
+      renderSheet({ confirm });
+      await screen.findByRole("button", { name: "아지" });
+      const remove = within(screen.getByTestId("rel-r2")).getByRole("button", { name: "삭제" });
+      await user.click(remove);
+      expect(confirm.mock.calls[0][0]).toMatch(/'아지'.*2단계/);
+      expect(mocks.relationships.delete).not.toHaveBeenCalled();
+      await user.click(remove);
+      await waitFor(() => expect(mocks.relationships.delete.mock.calls).toEqual([["r2", true]]));
     });
   });
 });

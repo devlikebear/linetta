@@ -1,49 +1,59 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
+import { ChevronLeft, ChevronRight, Plus, Search, X } from "lucide-react";
+import { useEngineEvent } from "../hooks/useEngineEvent";
+import type { McpChangedPayload } from "../hooks/useMcpChanges";
+import { changesContinuity } from "../lib/agentTools";
+import { continuity as continuityApi, entities as entitiesApi, proposals as proposalsApi } from "../lib/rpc";
+import type { ContinuityChangedPayload, Entity, EntityKind, PassageTarget } from "../lib/types";
 import type { FindImpact, ImpactTarget } from "../lib/writerTools";
-import { ArtStyleSection } from "./ArtStyleSection";
-import { StyleSection } from "./StyleSection";
-import { ContinuitySection } from "./ContinuitySection";
-import { LedgerSection } from "./LedgerSection";
-import { SettlementPending } from "./SettlementPending";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Library, Search, X } from "lucide-react";
-import { entities as entitiesApi, proposals as proposalsApi, relationships as relationshipsApi } from "../lib/rpc";
-import type { Entity, EntityKind, PassageTarget, Relationship } from "../lib/types";
+import { countContradictions } from "../lib/worldReview";
 import { useI18n } from "../lib/i18n";
 import { rpcErrorMessage } from "../lib/rpcMessage";
+import { CanonAddForm, ENTITY_KINDS } from "./CanonAddForm";
+import { ContinuitySection } from "./ContinuitySection";
+import { LedgerSection, type AutoReview } from "./LedgerSection";
+import { SettlementPending } from "./SettlementPending";
 import "./CanonPanel.css";
 
 /** The work's own record: who is in it, where it happens, what its rules are.
  *
- *  This data was always there — an agent writing over MCP creates characters,
- *  places and relationships, and the markdown export carries them — but the
- *  only ways into it were a scene's mention list and a search. A writer told
- *  "I added three characters" had nowhere to go and look (#28).
+ *  The list is what the panel is for, so it is what the panel opens on, with
+ *  nothing above it but the search and the kinds. What waits for the writer
+ *  and what the story has recorded are a step away, each on its own screen.
  *
  *  It deliberately sits beside the Fact Book rather than inside it. The Fact
  *  Book is about the real world — a claim and the source that backs it. This
  *  is about the invented one.
  */
 
-const KINDS: EntityKind[] = ["character", "place", "item", "concept"];
+type Screen = "list" | "review" | "records" | "ledger" | "continuity";
+
+/** Where the writer was, kept by the caller: opening a sheet takes the slot
+ *  and unmounts this panel, and coming back must not start over. */
+export interface CanonMemory {
+  projectId: string;
+  screen: Screen;
+  kind: EntityKind | "all";
+  query: string;
+  scroll: number;
+  focusRequest: number | null;
+}
 
 interface Props {
   impactTarget?: ImpactTarget;
   impactBusy?: boolean;
-  reviewOptions?: React.ReactNode;
   onFindImpact?: FindImpact;
+  /** Whether the automatic checks run, shown on the ledger's screen. */
+  autoReview?: AutoReview;
   projectId: string;
   onOpenEntity: (entityId: string) => void;
   onClose: () => void;
   /** Bumped by the caller when an agent or another panel changed the work. */
   refreshKey?: number;
-  /** The scene open in the editor; the style check can be scoped to it. */
+  /** The scene open in the editor. */
   nodeId?: string;
-  /** Opens a scene named by a style-check result or a continuity observation. */
+  /** Opens a scene named by a ledger entry or a continuity observation. */
   onOpenNode?: (nodeId: string) => void;
-  /** Flushes the editor's pending save before a style check reads the manuscript. */
-  onBeforeStyleCheck?: () => Promise<void>;
-  /** Opens Settings at the writer's default style (#181). */
-  onOpenWriterStyle?: () => void;
   /** Opens the Fact Book at a continuity observation's fact ref. */
   onOpenFact?: (factId: string) => void;
   /** Opens the foreshadowing map (#386 A). */
@@ -52,75 +62,80 @@ interface Props {
   onOpenRelationshipGraph?: () => void;
   /** Opens a scene at a continuity observation's cited paragraph. */
   onRevealPassage?: (target: PassageTarget) => void;
-  /** Opens the suggestions inbox (story-assist Phase 3). Omitted entirely
-   *  hides the badge — a caller that has nowhere to send the click should
-   *  not show one. */
+  /** Opens the suggestions inbox (story-assist Phase 3). Without it the
+   *  pending suggestions are neither counted nor shown. */
   onOpenProposals?: () => void;
-  /** Bumped by the caller (ContextPanel's open-observations badge) to pull
-   *  ContinuitySection open, scoped to the current scene. Forwarded
-   *  verbatim — see ContinuitySection's own doc comment on focusRequest. */
+  /** Bumped by the caller (ContextPanel's open-observations badge, an impact
+   *  check) to go straight to the continuity screen. Forwarded verbatim —
+   *  see ContinuitySection's own doc comment on focusRequest. */
   continuityFocusRequest?: number | null;
+  memory?: MutableRefObject<CanonMemory | null>;
 }
 
 export function CanonPanel({
-  projectId, onOpenEntity, onClose, refreshKey = 0, nodeId, onOpenNode, onBeforeStyleCheck, onOpenWriterStyle, onOpenFact,
-  impactTarget, impactBusy, onFindImpact, reviewOptions, onOpenProposals, continuityFocusRequest, onRevealPassage, onOpenForeshadowMap, onOpenRelationshipGraph,
+  projectId, onOpenEntity, onClose, refreshKey = 0, nodeId, onOpenNode, onOpenFact, autoReview,
+  impactTarget, impactBusy, onFindImpact, onOpenProposals, continuityFocusRequest = null, onRevealPassage,
+  onOpenForeshadowMap, onOpenRelationshipGraph, memory,
 }: Readonly<Props>) {
   const { t } = useI18n();
-  const [all, setAll] = useState<Entity[]>([]);
-  const [rels, setRels] = useState<Relationship[]>([]);
-  const [kind, setKind] = useState<EntityKind | "all">("all");
-  const [query, setQuery] = useState("");
-  const [loading, setLoading] = useState(true);
+  const kept = memory?.current?.projectId === projectId ? memory.current : null;
+  const asked = continuityFocusRequest != null && continuityFocusRequest !== kept?.focusRequest;
+  const [screen, setScreen] = useState<Screen>(asked ? "continuity" : kept?.screen ?? "list");
+  const [kind, setKind] = useState<EntityKind | "all">(kept?.kind ?? "all");
+  const [query, setQuery] = useState(kept?.query ?? "");
+  const scroll = useRef(kept?.scroll ?? 0);
+  const [adding, setAdding] = useState(false);
+  const [all, setAll] = useState<Entity[] | null>(null);
   const [error, setError] = useState<unknown>(null);
-  // story-assist Phase 3: the badge is its own fetch, not derived from
-  // `all`/`rels` above — a pending proposal is not yet part of either list.
   const [pendingProposals, setPendingProposals] = useState(0);
+  const [contradictions, setContradictions] = useState(0);
+  const [reviewRevision, setReviewRevision] = useState(0);
+
+  const remember = useCallback(() => {
+    if (memory) memory.current = { projectId, screen, kind, query, scroll: scroll.current, focusRequest: continuityFocusRequest };
+  }, [memory, projectId, screen, kind, query, continuityFocusRequest]);
+  useEffect(remember, [remember]);
+
+  // A badge click while the panel is already open.
+  const lastRequest = useRef(continuityFocusRequest);
+  useEffect(() => {
+    if (continuityFocusRequest === lastRequest.current) return;
+    lastRequest.current = continuityFocusRequest;
+    if (continuityFocusRequest != null) setScreen("continuity");
+  }, [continuityFocusRequest]);
 
   const load = useCallback(async () => {
-    setLoading(true);
     setError(null);
     try {
-      const [list, relList] = await Promise.all([
-        entitiesApi.list(projectId),
-        relationshipsApi.list(projectId),
-      ]);
-      setAll(list);
-      setRels(relList);
+      setAll(await entitiesApi.list(projectId));
     } catch (e) {
       setError(e);
-    } finally {
-      setLoading(false);
     }
   }, [projectId]);
-
   useEffect(() => { void load(); }, [load, refreshKey]);
 
+  useEngineEvent<McpChangedPayload>("mcp-changed", (event) => {
+    if (event.project_id && event.project_id !== projectId) return;
+    if (changesContinuity(event.tool)) setReviewRevision((n) => n + 1);
+  });
+  // The writer settling an observation fires this one, not mcp-changed.
+  useEngineEvent<ContinuityChangedPayload>("continuity-changed", (event) => {
+    if (event.project_id && event.project_id !== projectId) return;
+    setReviewRevision((n) => n + 1);
+  });
   useEffect(() => {
     let cancelled = false;
-    proposalsApi
-      .pendingCount(projectId)
-      .then((res) => {
-        if (!cancelled) setPendingProposals(res.count);
-      })
-      .catch(() => {
-        /* the badge is a nicety; a failed fetch just hides it */
-      });
+    // Counts only: a failed one stays as it was rather than taking the list down.
+    proposalsApi.pendingCount(projectId).then((res) => { if (!cancelled) setPendingProposals(res.count); }).catch(() => {});
+    continuityApi.list(projectId).then((res) => { if (!cancelled) setContradictions(countContradictions(res.checks)); }).catch(() => {});
     return () => { cancelled = true; };
-  }, [projectId, refreshKey]);
-
-  const relCount = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const r of rels) {
-      counts.set(r.from_id, (counts.get(r.from_id) ?? 0) + 1);
-      counts.set(r.to_id, (counts.get(r.to_id) ?? 0) + 1);
-    }
-    return counts;
-  }, [rels]);
+  }, [projectId, refreshKey, reviewRevision]);
+  const proposalCount = onOpenProposals ? pendingProposals : 0;
+  const waiting = proposalCount + contradictions;
 
   const shown = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    return all
+    return (all ?? [])
       .filter((e) => kind === "all" || e.kind === kind)
       .filter((e) => {
         if (!needle) return true;
@@ -132,18 +147,51 @@ export function CanonPanel({
       .sort((a, b) => a.name.localeCompare(b.name));
   }, [all, kind, query]);
 
-  const countFor = (k: EntityKind | "all") =>
-    k === "all" ? all.length : all.filter((e) => e.kind === k).length;
+  const list = useRef<HTMLDivElement>(null);
+  const loaded = all != null;
+  useLayoutEffect(() => {
+    if (screen === "list" && loaded && list.current) list.current.scrollTop = scroll.current;
+  }, [screen, loaded]);
+
+  // Moving to another screen takes the focus along. Not on mount: opening the
+  // panel leaves the writer's caret where it was, unless they asked for a result.
+  const heading = useRef<HTMLHeadingElement>(null);
+  const lastScreen = useRef<Screen | null>(asked ? null : screen);
+  useEffect(() => {
+    if (lastScreen.current === screen) return;
+    lastScreen.current = screen;
+    heading.current?.focus();
+  }, [screen]);
+
+  const titles: Record<Screen, string> = {
+    list: t("canon.title"),
+    review: t("canon.review"),
+    records: t("canon.records"),
+    ledger: t("ledger.title"),
+    continuity: t("continuity.title"),
+  };
 
   return (
-    <aside className="panel canon-panel" onMouseDown={(e) => e.stopPropagation()}>
+    <aside
+      className="panel canon-panel"
+      onMouseDown={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && screen !== "list" && !e.nativeEvent.isComposing) {
+          e.stopPropagation();
+          setScreen("list");
+        }
+      }}
+    >
       <div className="panel-head">
-        <span className="ttl">
-          <span className="ic"><Library size={16} /></span> {t("canon.title")}
-        </span>
-        {pendingProposals > 0 && onOpenProposals && (
-          <button type="button" className="canon-proposals-badge" onClick={onOpenProposals}>
-            {t("proposals.badge", { count: pendingProposals })}
+        {screen !== "list" && (
+          <button type="button" className="panel-back" onClick={() => setScreen("list")}>
+            <ChevronLeft size={16} /> {t("canon.title")}
+          </button>
+        )}
+        <h2 className="ttl" tabIndex={-1} ref={heading}>{titles[screen]}</h2>
+        {screen === "list" && (
+          <button type="button" className="panel-close" onClick={() => setAdding(!adding)} aria-expanded={adding} aria-label={t("canon.add")} title={t("canon.add")}>
+            <Plus size={17} />
           </button>
         )}
         <button type="button" className="panel-close" onClick={onClose} aria-label={t("common.close")}>
@@ -151,41 +199,15 @@ export function CanonPanel({
         </button>
       </div>
 
-      {/* One scrolling body under the head. The sections above the list can
-          be opened to any height — a style check's report runs long — and a
-          panel that only scrolled the list left them cut off beneath it. */}
-      <div className="panel-scroll canon-body">
-        <ArtStyleSection key={projectId} projectId={projectId} />
-        <StyleSection
-          key={`style-${projectId}`}
-          projectId={projectId}
-          nodeId={nodeId}
-          onOpenNode={onOpenNode}
-          onBeforeCheck={onBeforeStyleCheck}
-          onOpenWriterStyle={onOpenWriterStyle}
-        />
-        <SettlementPending key={`settlement-${projectId}`} projectId={projectId} refreshKey={refreshKey} onOpenNode={onOpenNode} />
-        {reviewOptions}
-        <LedgerSection onFindImpact={onFindImpact} key={`ledger-${projectId}`} projectId={projectId} nodeId={nodeId} onOpenNode={onOpenNode} onOpenMap={onOpenForeshadowMap} />
-        <ContinuitySection
-          key={`continuity-${projectId}`}
-          projectId={projectId}
-          nodeId={nodeId}
-          onOpenNode={onOpenNode}
-          onOpenEntity={onOpenEntity}
-          onOpenFact={onOpenFact}
-          onRevealPassage={onRevealPassage}
-          impactTarget={impactTarget}
-          impactBusy={impactBusy}
-          focusRequest={continuityFocusRequest}
-        />
-
+      {screen === "list" && <>
         <div className="canon-controls">
-          <p className="sd">{t("canon.description")}</p>
-          {onOpenRelationshipGraph && (
-            <button type="button" className="btn sm" data-testid="canon-open-graph" onClick={onOpenRelationshipGraph}>
-              {t("relGraph.title")}
-            </button>
+          {adding && (
+            <CanonAddForm
+              projectId={projectId}
+              initialKind={kind === "all" ? "character" : kind}
+              onOpen={onOpenEntity}
+              onCancel={() => setAdding(false)}
+            />
           )}
           <label className="canon-search">
             <Search size={13} aria-hidden="true" />
@@ -198,7 +220,7 @@ export function CanonPanel({
             />
           </label>
           <div className="canon-kinds" role="tablist" aria-label={t("canon.kindsLabel")}>
-            {(["all", ...KINDS] as const).map((k) => (
+            {(["all", ...ENTITY_KINDS] as const).map((k) => (
               <button
                 key={k}
                 type="button"
@@ -207,43 +229,119 @@ export function CanonPanel({
                 className={kind === k ? "is-active" : ""}
                 onClick={() => setKind(k)}
               >
-                {k === "all" ? t("canon.kind.all") : t(`entity.kind.${k}`)} {countFor(k)}
+                {k === "all" ? t("canon.kind.all") : t(`entity.kind.${k}`)}
               </button>
             ))}
           </div>
         </div>
 
-        <div className="canon-list">
-          {loading && <p className="canon-empty">{t("common.loading")}</p>}
+        <div
+          className="canon-list panel-scroll"
+          ref={list}
+          onScroll={(e) => { scroll.current = e.currentTarget.scrollTop; remember(); }}
+        >
           {error != null && <p className="canon-empty" role="alert">{rpcErrorMessage(error, t)}</p>}
-          {!loading && error == null && shown.length === 0 && (
-            <p className="canon-empty">{query.trim() ? t("canon.noMatches") : t("canon.empty")}</p>
+          {!loaded && error == null && <p className="canon-empty">{t("common.loading")}</p>}
+          {loaded && error == null && shown.length === 0 && (
+            <p className="canon-empty">
+              {query.trim() ? t("canon.noMatches")
+                : kind !== "all" && all.length > 0 ? t(`canon.empty.${kind}`)
+                : t("canon.empty")}
+            </p>
           )}
           {shown.map((e) => (
-            <button
-              key={e.id}
-              type="button"
-              className="canon-row"
-              onClick={() => onOpenEntity(e.id)}
-            >
-              <span className="canon-row-head">
-                <span className="canon-name">{e.name}</span>
-                <span className="canon-kind">{t(`entity.kind.${e.kind}`)}</span>
-              </span>
-              {e.role && <span className="canon-role">{e.role}</span>}
-              {e.summary && <span className="canon-summary">{e.summary}</span>}
-              <span className="canon-meta">
-                {(e.aliases?.length ?? 0) > 0 && (
-                  <span>{t("canon.aliases", { list: (e.aliases ?? []).join(", ") })}</span>
-                )}
-                {(relCount.get(e.id) ?? 0) > 0 && (
-                  <span>{t("canon.relationships", { count: relCount.get(e.id) ?? 0 })}</span>
-                )}
-              </span>
+            <button key={e.id} type="button" className="canon-row" onClick={() => onOpenEntity(e.id)}>
+              <span className="canon-name">{e.name}</span>
+              <span className="canon-role">{e.role || t(`entity.kind.${e.kind}`)}</span>
             </button>
           ))}
         </div>
-      </div>
+
+        <div className="canon-foot">
+          <button type="button" className="nav-row" onClick={() => setScreen("review")}>
+            <span>{t("canon.review")}</span>
+            {waiting > 0 && <span className="canon-count">{waiting}</span>}
+            <ChevronRight size={15} aria-hidden="true" />
+          </button>
+          <button type="button" className="nav-row" onClick={() => setScreen("records")}>
+            <span>{t("canon.records")}</span>
+            <span className="nav-row-hint">{t("canon.records.hint")}</span>
+            <ChevronRight size={15} aria-hidden="true" />
+          </button>
+        </div>
+      </>}
+
+      {screen === "review" && (
+        <div className="panel-scroll">
+          {proposalCount > 0 && (
+            <button type="button" className="nav-row" onClick={onOpenProposals}>
+              <span>{t("canon.review.proposals")}</span>
+              <span className="canon-count">{proposalCount}</span>
+              <ChevronRight size={15} aria-hidden="true" />
+            </button>
+          )}
+          {waiting === 0 && <p className="canon-empty">{t("canon.review.empty")}</p>}
+          {contradictions > 0 && (
+            <ContinuitySection
+              contradictionsOnly
+              projectId={projectId}
+              onOpenNode={onOpenNode}
+              onOpenEntity={onOpenEntity}
+              onOpenFact={onOpenFact}
+              onRevealPassage={onRevealPassage}
+            />
+          )}
+        </div>
+      )}
+
+      {screen === "records" && (
+        <div className="panel-scroll">
+          <button type="button" className="nav-row" onClick={() => setScreen("ledger")}>
+            <span>{t("ledger.title")}</span>
+            <span className="nav-row-hint">{t("canon.records.ledgerHint")}</span>
+            <ChevronRight size={15} aria-hidden="true" />
+          </button>
+          <button type="button" className="nav-row" onClick={() => setScreen("continuity")}>
+            <span>{t("continuity.title")}</span>
+            <ChevronRight size={15} aria-hidden="true" />
+          </button>
+          {onOpenRelationshipGraph && (
+            <button type="button" className="nav-row" data-testid="canon-open-graph" onClick={onOpenRelationshipGraph}>
+              <span>{t("relGraph.title")}</span>
+              <ChevronRight size={15} aria-hidden="true" />
+            </button>
+          )}
+          {onOpenForeshadowMap && (
+            <button type="button" className="nav-row" data-testid="canon-open-foreshadow" onClick={onOpenForeshadowMap}>
+              <span>{t("foreshadow.title")}</span>
+              <ChevronRight size={15} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      )}
+
+      {screen === "ledger" && (
+        <div className="panel-scroll">
+          <SettlementPending projectId={projectId} refreshKey={refreshKey} onOpenNode={onOpenNode} />
+          <LedgerSection onFindImpact={onFindImpact} projectId={projectId} nodeId={nodeId} onOpenNode={onOpenNode} autoReview={autoReview} />
+        </div>
+      )}
+
+      {screen === "continuity" && (
+        <div className="panel-scroll">
+          <ContinuitySection
+            projectId={projectId}
+            nodeId={nodeId}
+            onOpenNode={onOpenNode}
+            onOpenEntity={onOpenEntity}
+            onOpenFact={onOpenFact}
+            onRevealPassage={onRevealPassage}
+            impactTarget={impactTarget}
+            impactBusy={impactBusy}
+            focusRequest={continuityFocusRequest}
+          />
+        </div>
+      )}
     </aside>
   );
 }

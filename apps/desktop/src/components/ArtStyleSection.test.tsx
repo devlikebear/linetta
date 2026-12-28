@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../lib/i18n";
 import { ArtStyleSection } from "./ArtStyleSection";
@@ -16,8 +16,12 @@ vi.mock("../lib/rpc", () => ({
 }));
 
 describe("ArtStyleSection refresh", () => {
-  it("ignores other projects and reloads after changes and undo", async () => {
+  it("loads once unfolded, ignores other projects and reloads after changes and undo", async () => {
     render(<I18nProvider><ArtStyleSection projectId="p" /></I18nProvider>);
+    expect(mocks.getArtStyle).not.toHaveBeenCalled();
+    const details = document.querySelector("details") as HTMLDetailsElement;
+    details.open = true;
+    fireEvent(details, new Event("toggle"));
     await screen.findByDisplayValue("ink");
     act(() => mocks.listeners.get("mcp-changed")?.({ payload: { project_id: "other", tool: "linetta_set_art_style" } }));
     expect(mocks.getArtStyle).toHaveBeenCalledTimes(1);

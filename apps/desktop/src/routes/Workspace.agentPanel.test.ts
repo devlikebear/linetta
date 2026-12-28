@@ -30,7 +30,7 @@ describe("Workspace agent panel wiring", () => {
     // itself. Pin the guard — including agent_available's gate — and the
     // component it renders as one contiguous string, not co-occurring
     // substrings (#95 review, I1/I2).
-    expect(src).toContain(') : agentOpen && agentAvailable && load ? (\n          <AgentPanel');
+    expect(src).toContain(') : slot.agentOpen && agentAvailable && load ? (\n          <AgentPanel');
   });
 
   it("closes the other inspector panels when the agent panel opens", async () => {
@@ -62,7 +62,7 @@ describe("Workspace agent panel wiring", () => {
     const src = await workspace();
     expect(src).toContain("agent: agentOpen");
     expect(src).toContain(
-      '(factBookOpen || contextualEditOpen || canonOpen || agentOpen) ? " right-wide" : ""',
+      '(factBookOpen || contextualEditOpen || canonOpen || agentOpen || stylePanelOpen) ? " right-wide" : ""',
     );
   });
 

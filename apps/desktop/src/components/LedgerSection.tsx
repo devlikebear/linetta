@@ -3,11 +3,12 @@ import { ReasonNote } from "./WriterNotes";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useEngineEvent } from "../hooks/useEngineEvent";
 import type { McpChangedPayload } from "../hooks/useMcpChanges";
-import { ledger as ledgerApi, mentions as mentionsApi, projects as projectsApi } from "../lib/rpc";
+import { ledger as ledgerApi, projects as projectsApi } from "../lib/rpc";
 import type { LedgerEntry, LedgerKind, LedgerState, LedgerStatus, PartArc } from "../lib/types";
 import { useI18n } from "../lib/i18n";
 import { rpcErrorMessage } from "../lib/rpcMessage";
 import { KnowsTable } from "./KnowsTable";
+import { MoreMenu } from "./MoreMenu";
 import { TimeTable } from "./TimeTable";
 import "./LedgerSection.css";
 
@@ -23,8 +24,14 @@ interface Props {
   onOpenNode?: (nodeId: string) => void;
   /** The scene open in the editor; the "who knows what" table starts there. */
   nodeId?: string;
-  /** Opens the foreshadowing map (#386 A). */
-  onOpenMap?: () => void;
+  /** Whether the automatic checks run, and the way to where they are switched. */
+  autoReview?: AutoReview;
+}
+
+export interface AutoReview {
+  settlement: boolean;
+  review: boolean;
+  onOpenSettings: () => void;
 }
 
 type Tab = "owed" | "settled" | "closed" | "cut";
@@ -73,7 +80,7 @@ function tabOf(e: LedgerEntry): Tab {
   return OWED.includes(e.kind) ? "owed" : "settled";
 }
 
-export function LedgerSection({ projectId, onOpenNode, nodeId, onOpenMap, onFindImpact }: Readonly<Props>) {
+export function LedgerSection({ projectId, onOpenNode, nodeId, autoReview, onFindImpact }: Readonly<Props>) {
   const { t } = useI18n();
   const [state, setState] = useState<LedgerState | null>(null);
   const [tab, setTab] = useState<Tab>("owed");
@@ -85,6 +92,8 @@ export function LedgerSection({ projectId, onOpenNode, nodeId, onOpenMap, onFind
   const [amount, setAmount] = useState("");
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // One entry at a time shows its notes and buttons; the rest are only read.
+  const [openEntry, setOpenEntry] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -121,7 +130,6 @@ export function LedgerSection({ projectId, onOpenNode, nodeId, onOpenMap, onFind
       .reduce((sum, e) => sum + [...e.subject].length + [...e.body].length, 0);
     return used > PINNED_BUDGET_RUNES;
   }, [state]);
-  const owedCount = useMemo(() => (state?.entries ?? []).filter((e) => tabOf(e) === "owed").length, [state]);
 
   const events = useMemo(() => (state?.entries ?? []).filter(isEvent), [state]);
   const attrs = attributesFor(kind);
@@ -148,40 +156,16 @@ export function LedgerSection({ projectId, onOpenNode, nodeId, onOpenMap, onFind
   });
   const setStatus = (e: LedgerEntry, status: LedgerStatus) =>
     run(() => ledgerApi.save({ id: e.id, status }));
-  const relink = () => run(async () => {
-    const done = await mentionsApi.relinkWork(projectId);
-    setNotice(t("ledger.relinkDone", { scenes: String(done.scenes), links: String(done.links) }));
-  });
   const duplicate = () => run(async () => {
     await projectsApi.duplicate(projectId, t("ledger.duplicateSuffix"));
     setNotice(t("ledger.duplicateDone"));
   });
 
   return (
-    <>
-    <TimeTable projectId={projectId} version={state} onOpenNode={onOpenNode} />
-    <details className="sec es-field ledger-section">
-      <summary>
-        {t("ledger.title")}
-        {owedCount > 0 && <span className="style-badge">{t("ledger.owedBadge", { count: owedCount })}</span>}
-      </summary>
-      <p className="style-hint">{t("ledger.description")}</p>
-      {onOpenMap && (
-        <button type="button" className="btn sm" data-testid="ledger-open-map" onClick={onOpenMap}>
-          {t("foreshadow.title")}
-        </button>
-      )}
+    <div className="ledger-section">
+    <section className="sec es-field">
       {error != null && <p role="alert">{rpcErrorMessage(error, t)}</p>}
-
-      {(state?.parts.length ?? 0) > 0 && (
-        <div className="ledger-parts" role="group" aria-label={t("ledger.partsTitle")}>
-          <p className="ledger-parts-title">{t("ledger.partsTitle")}</p>
-          {state?.parts.map((part) => (
-            <PartRow key={part.node_id} part={part} onSave={(next) => run(() => ledgerApi.setArc(next))} />
-          ))}
-        </div>
-      )}
-
+      <div className="ledger-bar">
       <div className="continuity-tabs" role="tablist">
         {(["owed", "settled", "closed", "cut"] as const).map((key) => (
           <button
@@ -196,6 +180,11 @@ export function LedgerSection({ projectId, onOpenNode, nodeId, onOpenMap, onFind
           </button>
         ))}
       </div>
+      <MoreMenu>
+        {(close) => <button type="button" onClick={() => { close(); void duplicate(); }}>{t("ledger.duplicate")}</button>}
+      </MoreMenu>
+      </div>
+      {notice && <p className="style-hint" role="status">{notice}</p>}
 
       {tab === "settled" && <p className="style-hint">{t("ledger.pinHint")}</p>}
       {tab === "owed" && shown.some((e) => e.kind === "question") && <p className="style-hint">{t("ledger.questionPinHint")}</p>}
@@ -207,13 +196,22 @@ export function LedgerSection({ projectId, onOpenNode, nodeId, onOpenMap, onFind
         <ul className="ledger-list">
           {shown.map((e) => (
             <li key={e.id} className={e.pinned ? "is-pinned" : undefined}>
+              <button
+                type="button"
+                className="ledger-entry"
+                aria-expanded={openEntry === e.id}
+                onClick={() => setOpenEntry(openEntry === e.id ? null : e.id)}
+              >
+                {(e.subject || e.attribute) && (
+                  <span className="ledger-subject">{[e.subject, e.attribute].filter(Boolean).join(" · ")}</span>
+                )}
+                <span className="ledger-body">{e.body}</span>
+              </button>
+              {openEntry === e.id && <div className="ledger-detail">
               <span className="ledger-kind">{t(`ledger.kind.${e.kind}`)}</span>
-              {e.subject && <span className="ledger-subject">{e.subject}</span>}
-              {e.attribute && <span className="ledger-kind">{e.attribute}</span>}
               {e.strength === "soft" && <span className="ledger-kind">{t("ledger.softTag")}</span>}
               {e.superseded_by && <span className="ledger-kind">{t("ledger.supersededTag")}</span>}
               {e.kind === "question" && (e.answer ?? "") !== "" && <span className="ledger-kind">{t("ledger.answeredTag")}</span>}
-              <span className="ledger-body">{e.body}</span>
               <ReasonNote noteKey={`ledger:${e.id}`} />
               {onFindImpact && <button type="button" className="btn ghost sm" onClick={() => onFindImpact("ledger", e.id)}>{t("writer.impact")}</button>}
               {e.kind === "question" && (
@@ -274,6 +272,7 @@ export function LedgerSection({ projectId, onOpenNode, nodeId, onOpenMap, onFind
                   {t("ledger.delete")}
                 </button>
               </span>
+              </div>}
             </li>
           ))}
         </ul>
@@ -336,15 +335,30 @@ export function LedgerSection({ projectId, onOpenNode, nodeId, onOpenMap, onFind
           {attr === ATTR_ELAPSED && events.length === 0 && ` ${t("ledger.noEvents")}`}
         </p>
       )}
-      <div className="ledger-tools">
-        <button type="button" className="btn ghost sm" onClick={() => void relink()}>{t("ledger.relink")}</button>
-        <button type="button" className="btn ghost sm" onClick={() => void duplicate()}>{t("ledger.duplicate")}</button>
-        {notice && <span className="style-hint" role="status">{notice}</span>}
-      </div>
-      <KnowsTable projectId={projectId} nodeId={nodeId} version={state} onOpenNode={onOpenNode} />
+    </section>
 
-    </details>
-    </>
+    {(state?.parts.length ?? 0) > 0 && (
+      <details className="sec es-field">
+        <summary>{t("ledger.partsTitle")}</summary>
+        <div className="ledger-parts" role="group" aria-label={t("ledger.partsTitle")}>
+          {state?.parts.map((part) => (
+            <PartRow key={part.node_id} part={part} onSave={(next) => run(() => ledgerApi.setArc(next))} />
+          ))}
+        </div>
+      </details>
+    )}
+    <TimeTable projectId={projectId} version={state} onOpenNode={onOpenNode} />
+    <KnowsTable projectId={projectId} nodeId={nodeId} version={state} onOpenNode={onOpenNode} />
+    {autoReview && (
+      <p className="sec ledger-auto">
+        {t("ledger.auto", {
+          settlement: t(autoReview.settlement ? "common.on" : "common.off"),
+          review: t(autoReview.review ? "common.on" : "common.off"),
+        })}
+        <button type="button" className="link-btn" onClick={autoReview.onOpenSettings}>{t("ledger.autoSettings")}</button>
+      </p>
+    )}
+    </div>
   );
 }
 

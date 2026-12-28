@@ -6,7 +6,7 @@ import { ToastProvider } from "../components/ToastProvider";
 import { I18nProvider } from "../lib/i18n";
 import { Library } from "./Library";
 
-// story-assist 3.D.3: the "Story World 채우기" dialog only appears after a
+// story-assist 3.D.3: the "세계관 채우기" dialog only appears after a
 // Markdown import when a provider is actually connected, and its [시작]
 // button only fills the agent panel's composer — it never sends on its own.
 
@@ -64,7 +64,7 @@ async function runImport(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole("button", { name: "확인 후 가져오기" }));
 }
 
-describe("Library import → Story World 채우기", () => {
+describe("Library import → 세계관 채우기", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     window.localStorage.clear();
@@ -88,7 +88,7 @@ describe("Library import → Story World 채우기", () => {
     });
     mocks.extractionEstimate.mockResolvedValue({ episodes: 1, chars: 120, input_tokens: 60 });
     mocks.agentPrompts.mockResolvedValue({
-      prompts: [{ name: "fill_story_world", title: "Story World 채우기", text: "가져온 원고를 회차 순서대로 읽어 줘.", slots: ["start"] }],
+      prompts: [{ name: "fill_story_world", title: "세계관 채우기", text: "가져온 원고를 회차 순서대로 읽어 줘.", slots: ["start"] }],
     });
   });
 
@@ -98,7 +98,7 @@ describe("Library import → Story World 채우기", () => {
     renderLibrary();
     await runImport(user);
     await waitFor(() => expect(navigateMock).toHaveBeenCalledWith("/workspace/new-project"));
-    expect(screen.queryByText("Story World 채우기")).toBeNull();
+    expect(screen.queryByText("세계관 채우기")).toBeNull();
   });
 
   it("shows the dialog with the estimate when a provider is connected", async () => {
@@ -108,7 +108,7 @@ describe("Library import → Story World 채우기", () => {
     const user = userEvent.setup();
     renderLibrary();
     await runImport(user);
-    expect(await screen.findByText("Story World 채우기")).toBeTruthy();
+    expect(await screen.findByText("세계관 채우기")).toBeTruthy();
     expect(await screen.findByText(/1개.*120자.*60/)).toBeTruthy();
     expect(navigateMock).not.toHaveBeenCalled();
   });
@@ -120,7 +120,7 @@ describe("Library import → Story World 채우기", () => {
     const user = userEvent.setup();
     renderLibrary();
     await runImport(user);
-    await screen.findByText("Story World 채우기");
+    await screen.findByText("세계관 채우기");
     await user.click(screen.getByRole("button", { name: "시작" }));
     await waitFor(() =>
       expect(navigateMock).toHaveBeenCalledWith("/workspace/new-project", {
@@ -139,7 +139,7 @@ describe("Library import → Story World 채우기", () => {
     const user = userEvent.setup();
     renderLibrary();
     await runImport(user);
-    await screen.findByText("Story World 채우기");
+    await screen.findByText("세계관 채우기");
     await user.click(screen.getByRole("button", { name: "시작" }));
     await waitFor(() => expect(navigateMock).toHaveBeenCalledWith("/workspace/new-project"));
   });
@@ -151,7 +151,7 @@ describe("Library import → Story World 채우기", () => {
     const user = userEvent.setup();
     renderLibrary();
     await runImport(user);
-    await screen.findByText("Story World 채우기");
+    await screen.findByText("세계관 채우기");
     await user.click(screen.getByRole("button", { name: "나중에" }));
     expect(navigateMock).toHaveBeenCalledWith("/workspace/new-project");
   });
@@ -164,6 +164,6 @@ describe("Library import → Story World 채우기", () => {
     renderLibrary();
     await runImport(user);
     await waitFor(() => expect(navigateMock).toHaveBeenCalledWith("/workspace/new-project"));
-    expect(screen.queryByText("Story World 채우기")).toBeNull();
+    expect(screen.queryByText("세계관 채우기")).toBeNull();
   });
 });

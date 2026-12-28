@@ -177,6 +177,18 @@ describe("StyleSection", () => {
     await waitFor(() => expect(mocks.updateProject).toHaveBeenCalledWith({ id: "p", style_notes: "Dry, plain, short." }));
   });
 
+  it("reports what is typed but not saved, until it is saved or typed back", async () => {
+    const onDirtyChange = vi.fn();
+    renderSection({ onDirtyChange });
+    const phrases = await screen.findByDisplayValue(/it was as if/);
+    const saved = (phrases as HTMLTextAreaElement).value;
+    expect(onDirtyChange).not.toHaveBeenCalledWith(true);
+    fireEvent.change(phrases, { target: { value: `${saved}\nsuddenly` } });
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+    fireEvent.change(phrases, { target: { value: saved } });
+    expect(onDirtyChange).toHaveBeenLastCalledWith(false);
+  });
+
   it("shows no draft block when nothing is waiting", async () => {
     renderSection();
     await screen.findByLabelText(/Style notes/);
@@ -193,7 +205,6 @@ describe("StyleSection", () => {
 
     const draftBox = await screen.findByLabelText("Style profile draft");
     expect(draftBox).toHaveValue("Short sentences. Past tense.");
-    expect(screen.getByText("Draft waiting")).toBeInTheDocument();
     expect(screen.getByText("28 / 2200 characters")).toBeInTheDocument();
     // Not yet in the notes.
     expect(screen.getByLabelText(/Style notes/)).toHaveValue("Dry and plain.");

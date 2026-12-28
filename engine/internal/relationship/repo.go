@@ -293,6 +293,29 @@ func (r *Repo) Delete(ctx context.Context, id string) error {
 	return tx.Commit()
 }
 
+// DeleteHistory removes the relationship id belongs to: every row it went
+// through before and after id, and each one's pair. It is one statement, so
+// a failure leaves all of them.
+func (r *Repo) DeleteHistory(ctx context.Context, id string) error {
+	res, err := r.s.DB().ExecContext(ctx, `
+WITH RECURSIVE chain(id) AS (
+  SELECT id FROM relationships WHERE id = ?
+  UNION
+  SELECT r.id FROM chain c
+  JOIN relationships x ON x.id = c.id
+  JOIN relationships r ON r.id = x.supersedes_id OR r.supersedes_id = x.id
+    OR (x.pair_id <> '' AND r.pair_id = x.pair_id)
+)
+DELETE FROM relationships WHERE id IN (SELECT id FROM chain)`, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 // Removal captures what Delete would take: the row and its pair, if any.
 func (r *Repo) Removal(ctx context.Context, id string) (store.RowSet, error) {
 	return r.s.Capture(ctx, store.Slice{

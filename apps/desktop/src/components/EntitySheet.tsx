@@ -1,12 +1,14 @@
 import { CharacterVisualSection } from "./CharacterVisualSection";
 import { rpcErrorMessage } from "../lib/rpcMessage";
-import { useCallback, useEffect, useState } from "react";
-import type { CharacterVisualSheet, Entity, EntityKind, SceneMention, UpdateEntityInput } from "../lib/types";
-import { entities, relationships, visuals } from "../lib/rpc";
+import { useCallback, useEffect, useMemo, useState, type FocusEvent } from "react";
+import type { CharacterVisualSheet, Entity, EntityKind, LedgerEntry, SceneMention, UpdateEntityInput } from "../lib/types";
+import { entities, ledger, relationships, visuals } from "../lib/rpc";
 import { RelationshipPicker } from "./RelationshipPicker";
 import { relationshipChains, type RelationshipChain } from "../lib/relationshipHistory";
+import { MoreMenu } from "./MoreMenu";
 import { SheetPublishToggle } from "./SheetPublishToggle";
-import { X, Plus, User, MapPin, Box, Lightbulb, Search } from "../lib/icons";
+import { ChevronDown, ChevronRight } from "lucide-react";
+import { X, Plus, User, MapPin, Box, Lightbulb } from "../lib/icons";
 import { displayNodeLabel, entityAttributePresets, entityKindLabel, entityRolePresets, useI18n } from "../lib/i18n";
 import "./EntitySheet.css";
 
@@ -27,7 +29,28 @@ interface Props {
   sceneLabel?: (nodeId: string) => string | undefined;
   /** Opens the scene a change happened in, lighting the line it rests on. */
   onReveal?: (nodeId: string, quote?: string) => void;
+  /** Opens another element's sheet: the other side of a relationship. */
+  onOpenEntity?: (entityId: string) => void;
+  /** Told whether something typed here is not saved yet, so that whatever
+   *  else takes the panel's place can ask first. */
+  onDirtyChange?: (dirty: boolean) => void;
 }
+
+/** The attributes as they are stored: trimmed keys, no empty ones. */
+function attributesOf(rows: { key: string; value: string }[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const row of rows) if (row.key.trim() !== "") out[row.key.trim()] = row.value;
+  return out;
+}
+
+/** A field opened from its text goes on where the text ends. */
+const caretToEnd = (e: FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+  const end = e.currentTarget.value.length;
+  e.currentTarget.setSelectionRange(end, end);
+};
+
+const sorted = (attributes: Record<string, string>) =>
+  JSON.stringify(Object.entries(attributes).sort(([a], [b]) => (a < b ? -1 : 1)));
 
 const KIND_META: Record<EntityKind, { color: string; Icon: typeof User }> = {
   character: { color: "var(--t-sienna)", Icon: User },
@@ -36,7 +59,7 @@ const KIND_META: Record<EntityKind, { color: string; Icon: typeof User }> = {
   concept: { color: "var(--t-plum)", Icon: Lightbulb },
 };
 
-export function EntitySheet({ entityId, onClose, onSaved, onNavigate, onContextChange, confirm, onDeleted, currentSceneId, sceneLabel, onReveal }: Props) {
+export function EntitySheet({ entityId, onClose, onSaved, onNavigate, onContextChange, confirm, onDeleted, currentSceneId, sceneLabel, onReveal, onOpenEntity, onDirtyChange }: Props) {
   const { language, t } = useI18n();
   const [entity, setEntity] = useState<Entity | null>(null);
   const [draft, setDraft] = useState<UpdateEntityInput | null>(null);
@@ -51,6 +74,11 @@ export function EntitySheet({ entityId, onClose, onSaved, onNavigate, onContextC
   const [relTargets, setRelTargets] = useState<Record<string, Entity>>({});
   const [pickerOpen, setPickerOpen] = useState(false);
   const [scenes, setScenes] = useState<SceneMention[]>([]);
+  const [facts, setFacts] = useState<LedgerEntry[]>([]);
+  // The fields being edited: "name", "role", "summary", or an attribute row's
+  // index. Everything else is read as text until it is pressed.
+  const [editing, setEditing] = useState<ReadonlySet<string | number>>(new Set());
+  const [visualsOpen, setVisualsOpen] = useState(false);
 
   const refreshRels = useCallback(async (eid: string) => {
     const list = await relationships.listByEntity(eid, true);
@@ -79,6 +107,8 @@ export function EntitySheet({ entityId, onClose, onSaved, onNavigate, onContextC
     setEntity(null);
     setError(null);
     setRels([]);
+    setEditing(new Set());
+    setVisualsOpen(false);
     let cancelled = false;
     entities.get(entityId).then((e) => {
       if (cancelled) return;
@@ -111,31 +141,57 @@ export function EntitySheet({ entityId, onClose, onSaved, onNavigate, onContextC
 
   useEffect(() => {
     let cancelled = false;
+    setFacts([]);
+    // The ledger names people by what the prose calls them.
+    if (entity) ledger.factsAt(entity.project_id, currentSceneId)
+      .then((now) => { if (!cancelled) setFacts(now.filter((f) => f.subject === entity.name || entity.aliases.includes(f.subject))); })
+      .catch(() => { /* the ledger's own screen says what went wrong */ });
+    return () => { cancelled = true; };
+  }, [entity, currentSceneId]);
+
+  const dirty = useMemo(() => {
+    if (!entity || !draft) return false;
+    return visualDirty
+      || draft.name !== entity.name || draft.kind !== entity.kind
+      || draft.role !== entity.role || draft.summary !== entity.summary
+      || sorted(attributesOf(attrRows)) !== sorted(entity.attributes)
+      || attrRows.some((row) => row.key.trim() === "" && row.value.trim() !== "");
+  }, [entity, draft, attrRows, visualDirty]);
+  useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
+
+  useEffect(() => {
+    let cancelled = false;
     setVisualSheet(null);
     setVisualDirty(false);
-    if (entityId) visuals.getSheet(entityId).then((sheet) => {
+    if (entityId && visualsOpen) visuals.getSheet(entityId).then((sheet) => {
       if (!cancelled) setVisualSheet(sheet);
     }).catch((e) => { if (!cancelled) setError(rpcErrorMessage(e, t)); });
     return () => { cancelled = true; };
-  }, [entityId, t]);
+  }, [entityId, visualsOpen, t]);
 
   if (!entityId) return null;
+
+  /** Every way off the sheet that starts here asks before the manuscript or
+   *  the panel moves. */
+  const leave = async (go: () => void) => {
+    if (dirty && confirm && !(await confirm(t("common.discardConfirm")))) return;
+    onDirtyChange?.(false);
+    go();
+  };
+  const edit = (field: string | number) => setEditing((cur) => new Set(cur).add(field));
 
   const onSave = async () => {
     if (!draft) return;
     setSaving(true);
     setError(null);
     try {
-      const attributes: Record<string, string> = {};
-      for (const row of attrRows) {
-        if (row.key.trim() !== "") attributes[row.key.trim()] = row.value;
-      }
-      const saved = await entities.update({ ...draft, attributes });
+      const saved = await entities.update({ ...draft, attributes: attributesOf(attrRows) });
       if (draft.kind === "character" && visualDirty && visualSheet?.entity_id === draft.id) {
         await visuals.setSheet(visualSheet);
       }
-      setEntity(saved);
       if (onSaved) onSaved(saved);
+      onDirtyChange?.(false);
       onClose();
     } catch (e) {
       setError(rpcErrorMessage(e, t));
@@ -173,17 +229,31 @@ export function EntitySheet({ entityId, onClose, onSaved, onNavigate, onContextC
           ? t("entity.roleConceptPlaceholder")
           : t("entity.role");
 
-  const addAttributePreset = (key: string) => {
-    setAttrRows((rows) => {
-      if (rows.some((row) => row.key.trim() === key)) return rows;
-      const emptyIndex = rows.findIndex((row) => row.key.trim() === "" && row.value.trim() === "");
-      if (emptyIndex >= 0) {
-        const next = [...rows];
-        next[emptyIndex] = { key, value: "" };
-        return next;
-      }
-      return [...rows, { key, value: "" }];
-    });
+  const addAttribute = (key: string) => {
+    const at = attrRows.findIndex((row) => (key !== "" && row.key.trim() === key) || (row.key.trim() === "" && row.value.trim() === ""));
+    if (at < 0) setAttrRows([...attrRows, { key, value: "" }]);
+    else if (attrRows[at].key.trim() === "") setAttrRows(attrRows.map((row, i) => (i === at ? { key, value: "" } : row)));
+    edit(at < 0 ? attrRows.length : at);
+  };
+  const removeAttribute = (at: number) => {
+    setAttrRows(attrRows.filter((_, i) => i !== at));
+    setEditing((cur) => new Set([...cur].filter((f) => f !== at).map((f) => (typeof f === "number" && f > at ? f - 1 : f))));
+  };
+  const editingAttributes = [...editing].some((f) => typeof f === "number");
+
+  const deleteRelationship = async ({ current, steps }: RelationshipChain) => {
+    const name = relTargets[current.to_id]?.name ?? "?";
+    const question = steps.length > 1
+      ? t("entity.relationshipDeleteHistoryConfirm", { name, count: steps.length })
+      : t("entity.relationshipDeleteConfirm", { name });
+    if (confirm && !(await confirm(question))) return;
+    setError(null);
+    try {
+      await relationships.delete(current.id, true);
+      await refreshRels(entityId);
+    } catch (e) {
+      setError(rpcErrorMessage(e, t));
+    }
   };
 
   return (
@@ -192,7 +262,20 @@ export function EntitySheet({ entityId, onClose, onSaved, onNavigate, onContextC
         <span className="ttl">
           <span className="ic"><HeadIcon size={16} /></span> {t("entity.title")}
         </span>
-        <button type="button" className="panel-close" onClick={onClose} aria-label={t("common.close")}>
+        {entity && (onContextChange || (confirm && onDeleted)) && (
+          <MoreMenu>
+            {(close) => <>
+              {onContextChange && (
+                <button type="button" onClick={() => { close(); void leave(() => onContextChange(entity.id)); }}>{t("entity.contextChange")}</button>
+              )}
+              <SheetPublishToggle entityId={entity.id} />
+              {confirm && onDeleted && (
+                <button type="button" className="is-danger" disabled={saving} onClick={() => { close(); void onDelete(); }}>{t("common.delete")}</button>
+              )}
+            </>}
+          </MoreMenu>
+        )}
+        <button type="button" className="panel-close" onClick={() => void leave(onClose)} aria-label={t("common.close")}>
           <X size={16} />
         </button>
       </div>
@@ -203,134 +286,144 @@ export function EntitySheet({ entityId, onClose, onSaved, onNavigate, onContextC
       {entity && draft && (
         <>
           <div className="panel-scroll">
-            <div className="sec">
-              <button
-                type="button"
-                className="es-context-action"
-                onClick={() => onContextChange?.(entity.id)}
-              >
-                <Search size={13} /> {t("entity.contextChange")}
-              </button>
-              <div className="es-id">
-                <span className="es-av" style={{ "--av": meta.color } as React.CSSProperties}>
-                  {(draft.name ?? entity.name).slice(0, 1) || "?"}
-                </span>
-                <div style={{ flex: 1, minWidth: 0 }}>
+            <div className="sec es-top">
+              {editing.has("name") ? (
+                <input
+                  className="es-name"
+                  autoFocus
+                  onFocus={caretToEnd}
+                  aria-label={t("entity.namePlaceholder")}
+                  value={draft.name ?? ""}
+                  onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+                  placeholder={t("entity.namePlaceholder")}
+                />
+              ) : (
+                <h2 className="es-name">
+                  <button type="button" className="es-read" title={t("entity.edit")} onClick={() => edit("name")}>{draft.name || t("entity.namePlaceholder")}</button>
+                </h2>
+              )}
+              <div className="es-kindrow">
+                <label className="es-kind-chip">
+                  <HeadIcon size={12} />
+                  <select
+                    aria-label={t("canon.kindsLabel")}
+                    value={kind}
+                    onChange={(e) => setDraft({ ...draft, kind: e.target.value as EntityKind })}
+                  >
+                    {(Object.keys(KIND_META) as EntityKind[]).map((k) => (
+                      <option key={k} value={k}>{entityKindLabel(language, k)}</option>
+                    ))}
+                  </select>
+                </label>
+                {editing.has("role") ? (
                   <input
-                    className="es-name"
-                    value={draft.name ?? ""}
-                    onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-                    placeholder={t("entity.namePlaceholder")}
+                    className="es-role"
+                    autoFocus
+                    onFocus={caretToEnd}
+                    aria-label={t("entity.role")}
+                    value={draft.role ?? ""}
+                    onChange={(e) => setDraft({ ...draft, role: e.target.value })}
+                    placeholder={rolePlaceholder}
                   />
-                  <div className="es-kindrow">
-                    <label className="es-kind-chip">
-                      <HeadIcon size={12} />
-                      <select
-                        value={kind}
-                        onChange={(e) => setDraft({ ...draft, kind: e.target.value as EntityKind })}
-                      >
-                        {(Object.keys(KIND_META) as EntityKind[]).map((k) => (
-                          <option key={k} value={k}>{entityKindLabel(language, k)}</option>
-                        ))}
-                      </select>
-                    </label>
-                    <input
-                      className="es-role"
-                      value={draft.role ?? ""}
-                      onChange={(e) => setDraft({ ...draft, role: e.target.value })}
-                      placeholder={rolePlaceholder}
-                    />
-                  </div>
-                  {rolePresets.length > 0 && (
-                    <div className="es-role-presets" aria-label={t("entity.rolePresets")}>
-                      {rolePresets.map((role) => (
-                        <button
-                          key={role}
-                          type="button"
-                          className={"es-role-chip" + ((draft.role ?? "") === role ? " active" : "")}
-                          onClick={() => setDraft({ ...draft, role })}
-                        >
-                          {role}
-                        </button>
-                      ))}
-                    </div>
-                  )}
+                ) : (
+                  <button type="button" className={"es-read es-role" + (draft.role ? "" : " is-empty")} title={t("entity.edit")} onClick={() => edit("role")}>
+                    {draft.role || t("entity.addRole")}
+                  </button>
+                )}
+              </div>
+              {editing.has("role") && rolePresets.length > 0 && (
+                <div className="es-role-presets" aria-label={t("entity.rolePresets")}>
+                  {rolePresets.map((role) => (
+                    <button
+                      key={role}
+                      type="button"
+                      className={"es-role-chip" + ((draft.role ?? "") === role ? " active" : "")}
+                      onClick={() => setDraft({ ...draft, role })}
+                    >
+                      {role}
+                    </button>
+                  ))}
                 </div>
+              )}
+              {entity.aliases.length > 0 && <p className="es-aliases">{t("canon.aliases", { list: entity.aliases.join(", ") })}</p>}
+              <div className="es-field">
+                {editing.has("summary") ? (
+                  <textarea
+                    autoFocus
+                    onFocus={caretToEnd}
+                    aria-label={t("entity.summary")}
+                    value={draft.summary ?? ""}
+                    onChange={(e) => setDraft({ ...draft, summary: e.target.value })}
+                    rows={5}
+                  />
+                ) : (
+                  <button type="button" className={"es-read es-summary" + (draft.summary ? "" : " is-empty")} title={t("entity.edit")} onClick={() => edit("summary")}>
+                    {draft.summary || t("entity.addSummary")}
+                  </button>
+                )}
               </div>
             </div>
 
             <div className="sec es-field">
-              <h4>{t("entity.summary")}</h4>
-              <textarea
-                value={draft.summary ?? ""}
-                onChange={(e) => setDraft({ ...draft, summary: e.target.value })}
-                rows={5}
-              />
-            </div>
-
-            <div className="sec es-field">
               <h4>{t("entity.attributes")}</h4>
-              {attrPresets.length > 0 && (
-                <div className="es-attr-presets" aria-label={t("entity.attributePresets")}>
-                  {attrPresets.map((key) => {
-                    const active = attrRows.some((row) => row.key.trim() === key);
-                    return (
-                      <button
-                        key={key}
-                        type="button"
-                        className={"es-attr-chip" + (active ? " active" : "")}
-                        onClick={() => addAttributePreset(key)}
-                      >
-                        {key}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
               <div className="attr-grid">
-                {attrRows.map((row, i) => (
+                {attrRows.map((row, i) => editing.has(i) ? (
                   <div className="attr-row" key={i}>
                     <input
                       className="attr-k"
                       value={row.key}
+                      autoFocus={row.key === ""}
                       placeholder={t("entity.keyPlaceholder")}
-                      onChange={(e) => {
-                        const next = [...attrRows];
-                        next[i] = { ...row, key: e.target.value };
-                        setAttrRows(next);
-                      }}
+                      onChange={(e) => setAttrRows(attrRows.map((r, j) => (j === i ? { ...r, key: e.target.value } : r)))}
                     />
                     <input
                       value={row.value}
+                      autoFocus={row.key !== ""}
+                      onFocus={caretToEnd}
+                      aria-label={row.key || undefined}
                       placeholder={t("entity.valuePlaceholder")}
-                      onChange={(e) => {
-                        const next = [...attrRows];
-                        next[i] = { ...row, value: e.target.value };
-                        setAttrRows(next);
-                      }}
+                      onChange={(e) => setAttrRows(attrRows.map((r, j) => (j === i ? { ...r, value: e.target.value } : r)))}
                     />
-                    <button
-                      type="button"
-                      className="attr-del"
-                      onClick={() => setAttrRows(attrRows.filter((_, j) => j !== i))}
-                      aria-label={t("workspace.delete")}
-                    >
+                    <button type="button" className="attr-del" onClick={() => removeAttribute(i)} aria-label={t("workspace.delete")}>
                       <X size={13} />
                     </button>
                   </div>
+                ) : (
+                  <button type="button" className="es-read attr-read" key={i} title={t("entity.edit")} onClick={() => edit(i)}>
+                    <span className="attr-k">{row.key}</span>
+                    <span>{row.value || "—"}</span>
+                  </button>
                 ))}
-                <button
-                  type="button"
-                  className="attr-add"
-                  onClick={() => setAttrRows([...attrRows, { key: "", value: "" }])}
-                >
+                {editingAttributes && attrPresets.length > 0 && (
+                  <div className="es-attr-presets" aria-label={t("entity.attributePresets")}>
+                    {attrPresets.filter((key) => !attrRows.some((row) => row.key.trim() === key)).map((key) => (
+                      <button key={key} type="button" className="es-attr-chip" onClick={() => addAttribute(key)}>{key}</button>
+                    ))}
+                  </div>
+                )}
+                <button type="button" className="attr-add" onClick={() => addAttribute("")}>
                   <Plus size={13} /> {t("entity.addAttribute")}
                 </button>
               </div>
             </div>
 
-            {kind === "character" && visualSheet?.entity_id === entity.id && (
-              <CharacterVisualSection key={entity.id} projectId={entity.project_id} value={visualSheet} onRefresh={(sheet) => { setVisualSheet(sheet); setVisualDirty(false); }} onChange={(sheet) => { setVisualSheet(sheet); setVisualDirty(true); }} />
+            {facts.length > 0 && (
+              <div className="sec" data-testid="entity-facts">
+                <h4>{t(currentSceneId && sceneLabel?.(currentSceneId) ? "entity.nowAt" : "entity.now", { scene: (currentSceneId && sceneLabel?.(currentSceneId)) || "" })}</h4>
+                <dl className="es-facts">
+                  {facts.map((f) => (
+                    <div key={f.id}>
+                      <dt>{f.attribute}</dt>
+                      <dd>
+                        {f.body}
+                        {f.planted_node_id && sceneLabel?.(f.planted_node_id) && (
+                          <span className="es-fact-from">{t("entity.relationshipSince", { scene: sceneLabel(f.planted_node_id) ?? "" })}</span>
+                        )}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
             )}
 
             <div className="sec">
@@ -338,15 +431,16 @@ export function EntitySheet({ entityId, onClose, onSaved, onNavigate, onContextC
               {rels.length === 0 && <p className="sec-empty">{t("entity.noRelationships")}</p>}
               {rels.length > 0 && (
                 <ul className="rel-list">
-                  {rels.map(({ current: r, steps }) => {
+                  {rels.map((chain) => {
+                    const { current: r, steps } = chain;
                     const target = relTargets[r.to_id];
                     const placed = steps.some((step) => step.since_node_id);
                     return (
                       <li className="rel-item" key={r.id} data-testid={`rel-${r.id}`}>
                         <div className="rel-row">
-                          <span className="rel-target">
+                          <button type="button" className="rel-target" disabled={!onOpenEntity} onClick={() => void leave(() => onOpenEntity?.(r.to_id))}>
                             {target ? target.name : r.to_id.slice(0, 6)}
-                          </span>
+                          </button>
                           <span className="gap" />
                           <span className="rel-label">{r.label}</span>
                           {currentSceneId && (
@@ -366,17 +460,12 @@ export function EntitySheet({ entityId, onClose, onSaved, onNavigate, onContextC
                             type="button"
                             className="attr-del"
                             aria-label={t("workspace.delete")}
-                            onClick={async () => {
-                              // The whole relationship, the rows it went
-                              // through included: a change ended them, they
-                              // are not relationships of their own.
-                              for (const step of [...steps].reverse()) await relationships.delete(step.id);
-                              if (entity) await refreshRels(entity.id);
-                            }}
+                            onClick={() => void deleteRelationship(chain)}
                           >
                             <X size={13} />
                           </button>
                         </div>
+                        {r.notes && <p className="rel-notes">{r.notes}</p>}
                         {placed && (
                           <div className="rel-history" data-testid="rel-history">
                             {steps.map((step, i) => (
@@ -389,7 +478,7 @@ export function EntitySheet({ entityId, onClose, onSaved, onNavigate, onContextC
                                     className="rel-since"
                                     title={step.since_quote || undefined}
                                     disabled={!onReveal}
-                                    onClick={() => onReveal?.(step.since_node_id!, step.since_quote || undefined)}
+                                    onClick={() => void leave(() => onReveal?.(step.since_node_id!, step.since_quote || undefined))}
                                   >
                                     {t("entity.relationshipSince", { scene: sceneLabel?.(step.since_node_id) ?? "?" })}
                                   </button>
@@ -468,8 +557,6 @@ export function EntitySheet({ entityId, onClose, onSaved, onNavigate, onContextC
               )}
             </div>
 
-            <SheetPublishToggle entityId={entity.id} />
-
             <div className="sec">
               <h4>{t("entity.mentions")} <span style={{ color: "var(--muted-2)" }}>{scenes.length}</span></h4>
               {scenes.length === 0 ? (
@@ -481,7 +568,7 @@ export function EntitySheet({ entityId, onClose, onSaved, onNavigate, onContextC
                       key={s.node_id}
                       type="button"
                       className="scene-chip"
-                      onClick={() => onNavigate?.(s.node_id)}
+                      onClick={() => void leave(() => onNavigate?.(s.node_id))}
                     >
                       {displayNodeLabel(language, s.label)}
                     </button>
@@ -489,20 +576,25 @@ export function EntitySheet({ entityId, onClose, onSaved, onNavigate, onContextC
                 </div>
               )}
             </div>
-          </div>
 
-          <div className="panel-foot">
-            {confirm && onDeleted && (
-              <button type="button" className="btn ghost sm" onClick={() => void onDelete()} disabled={saving}>
-                {t("common.delete")}
+            {kind === "character" && (
+              <button type="button" className="sec nav-row" aria-expanded={visualsOpen} onClick={() => setVisualsOpen(!visualsOpen)} disabled={visualsOpen && visualDirty}>
+                <span>{t("visual.title")}</span>
+                {visualsOpen ? <ChevronDown size={15} aria-hidden="true" /> : <ChevronRight size={15} aria-hidden="true" />}
               </button>
             )}
+            {kind === "character" && visualsOpen && visualSheet?.entity_id === entity.id && (
+              <CharacterVisualSection key={entity.id} projectId={entity.project_id} value={visualSheet} onRefresh={(sheet) => { setVisualSheet(sheet); setVisualDirty(false); }} onChange={(sheet) => { setVisualSheet(sheet); setVisualDirty(true); }} />
+            )}
+          </div>
+
+          {dirty && <div className="panel-foot">
             <span className="spacer" />
-            <button type="button" className="btn ghost sm" onClick={onClose} disabled={saving}>{t("common.cancel")}</button>
+            <button type="button" className="btn ghost sm" onClick={() => void leave(onClose)} disabled={saving}>{t("common.cancel")}</button>
             <button type="button" className="btn accent sm" onClick={onSave} disabled={saving}>
               {saving ? t("common.saving") : t("common.save")}
             </button>
-          </div>
+          </div>}
         </>
       )}
     </aside>

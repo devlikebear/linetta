@@ -109,12 +109,18 @@ describe("Workspace save contract", () => {
     // Cmd+R reload.
     expect(src).toContain("void flushPendingSave().finally(() => window.location.reload());");
     // The "back to library" breadcrumb link.
-    expect(src).toContain('void flushPendingSave().finally(() => navigate("/"));');
+    // Every way to another route goes through leaveTo, which saves the
+    // manuscript before it goes, after asking about unsaved panel writing.
+    const leave = src.slice(src.indexOf("const leaveTo = "), src.indexOf("  }, [askDiscard, flushPendingSave]);"));
+    expect(leave.indexOf("askDiscard()")).toBeGreaterThan(-1);
+    expect(leave.indexOf("await flushPendingSave();")).toBeGreaterThan(leave.indexOf("askDiscard()"));
+    expect(leave.indexOf("go();")).toBeGreaterThan(leave.indexOf("await flushPendingSave();"));
+    expect(src).toContain('void leaveTo(() => navigate("/"));');
     // Cross-project search jump.
-    expect(src).toContain("await flushPendingSave();\n      navigate(`/workspace/${result.project_id}`");
+    expect(src).toContain("await leaveTo(() => navigate(`/workspace/${result.project_id}`");
     // Command-palette navigation to Threads view and Settings.
-    expect(src).toContain('run: async () => { await flushPendingSave(); navigate(`/workspace/${load.project.id}/threads`); },');
-    expect(src).toContain('run: async () => { await flushPendingSave(); navigate("/settings"); },');
+    expect(src).toContain('run: () => leaveTo(() => navigate(`/workspace/${load.project.id}/threads`)),');
+    expect(src).toContain('run: () => leaveTo(() => navigate("/settings")),');
   });
 
   it("enterZen updates load.initialDoc with the live document before opening ZEN, mirroring exitZen", async () => {

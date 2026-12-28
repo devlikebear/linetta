@@ -7,6 +7,7 @@ import type { ContinuityCheck, ContinuityObservation, ContinuityRef, ContinuityS
 import { useI18n } from "../lib/i18n";
 import type { MessageKey } from "../lib/i18n";
 import { rpcErrorMessage } from "../lib/rpcMessage";
+import { isOpenContradiction } from "../lib/worldReview";
 import "./ContinuitySection.css";
 
 /** An agent's continuity reading of the writer's own scenes (story-assist
@@ -33,14 +34,15 @@ interface Props {
   /** Opens a scene at a cited paragraph and lights the quote. */
   onRevealPassage?: (target: PassageTarget) => void;
   /** Bumped by the caller (ContextPanel's open-observations badge, via
-   *  Workspace) to pull this section open, scope it to the current scene
-   *  and switch to the open tab — so clicking "열린 관찰 N" actually shows
-   *  them instead of leaving the section collapsed and scoped to the
-   *  whole work. Any new value (not the initial one) re-triggers this;
-   *  undefined/null never does. */
+   *  Workspace) to scope this section to the current scene and switch to
+   *  the open tab, so clicking "열린 관찰 N" shows them whatever was
+   *  chosen here before. Any new value re-triggers this; undefined/null
+   *  never does. */
   impactTarget?: import("../lib/writerTools").ImpactTarget;
   impactBusy?: boolean;
   focusRequest?: number | null;
+  /** Only the work's open contradictions, without the controls. */
+  contradictionsOnly?: boolean;
 }
 
 type Scope = "scene" | "work";
@@ -101,36 +103,29 @@ export function ContinuitySection({
   impactTarget,
   impactBusy,
   focusRequest,
+  contradictionsOnly = false,
 }: Readonly<Props>) {
   const { t } = useI18n();
-  const [scope, setScope] = useState<Scope>(nodeId ? "scene" : "work");
+  const [scope, setScope] = useState<Scope>(nodeId && !contradictionsOnly ? "scene" : "work");
   const [status, setStatus] = useState<SelectableStatus>("open");
   const [checks, setChecks] = useState<ContinuityCheck[] | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [sampleStatus, setSampleStatus] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
-  const [open, setOpen] = useState(false);
 
-  // A new focusRequest value (the badge click) pulls the section open,
-  // scopes it to the current scene (when one is open) and switches to the
-  // open tab, the same reset-on-switch pattern the inspector-slot panels
-  // follow in Workspace.tsx. The ref starts at a sentinel distinct from
-  // every real focusRequest value on purpose, not at focusRequest itself:
-  // Workspace bumps the counter and mounts this component (via CanonPanel's
-  // key) in the very same render, so on first mount focusRequest already
-  // holds its "new" value — seeding the ref with that same value would make
-  // the check below see no change and silently skip the open.
+  // A new focusRequest value (the badge click) scopes the section to the
+  // current scene (when one is open) and switches to the open tab. The ref
+  // starts at a sentinel distinct from every real value on purpose: Workspace
+  // bumps the counter and mounts this component in the same render, so on
+  // first mount focusRequest already holds its "new" value.
   const [onlyImpact, setOnlyImpact] = useState(Boolean(impactTarget));
-  const section = useRef<HTMLDetailsElement>(null);
   const lastFocusRequestRef = useRef<number | null | undefined>(undefined);
   useEffect(() => {
     if (focusRequest === lastFocusRequestRef.current) return;
     lastFocusRequestRef.current = focusRequest;
     if (focusRequest == null) return;
-    setOpen(true);
     setStatus("open");
-    section.current?.scrollIntoView?.({ block: "start" });
     setOnlyImpact(Boolean(impactTarget));
     setScope(impactTarget || !nodeId ? "work" : "scene");
     setRevision(n => n + 1);
@@ -164,8 +159,13 @@ export function ContinuitySection({
   const filtered = onlyImpact && impactTarget;
   const groups = useMemo(() => {
     const rows = checks ?? [];
+    if (contradictionsOnly) {
+      return groupByScene(rows)
+        .map((g) => ({ ...g, observations: g.observations.filter(isOpenContradiction) }))
+        .filter((g) => g.observations.length > 0);
+    }
     return groupByScene(filtered ? rows.filter(c => c.checked_at >= filtered.since && c.note?.endsWith(` [${filtered.key}]`)) : rows);
-  }, [checks, filtered]);
+  }, [checks, filtered, contradictionsOnly]);
 
   const setObservationStatus = useCallback(
     async (observationId: string, next: ContinuityStatus) => {
@@ -216,17 +216,12 @@ export function ContinuitySection({
   };
 
   return (
-    <details
-      ref={section}
-      className="sec es-field continuity-section"
-      open={open}
-      onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}
-    >
-      <summary>{t("continuity.title")}</summary>
+    <section className="sec es-field continuity-section">
       {impactBusy && <p className="style-hint" role="status">{t("writer.started")}</p>}
       {impactTarget && <label className="style-hint"><input type="checkbox" checked={onlyImpact}
         onChange={e => setOnlyImpact(e.target.checked)} /> {t("writer.filter")}</label>}
       {error != null && <p role="alert">{rpcErrorMessage(error, t)}</p>}
+      {!contradictionsOnly && <>
       <div className="continuity-sample">
         <button type="button" className="btn ghost sm" onClick={() => void sampleCheck()}>{t("continuity.sampleCheck")}</button>
         <span className="style-hint">{sampleStatus ?? t("continuity.sampleCheckHint")}</span>
@@ -266,9 +261,10 @@ export function ContinuitySection({
           ))}
         </div>
       </div>
+      </>}
 
       {checks === null && error == null && <p className="continuity-hint">{t("common.loading")}</p>}
-      {checks !== null && !impactBusy && groups.length === 0 && <p className="continuity-hint">
+      {checks !== null && !impactBusy && !contradictionsOnly && groups.length === 0 && <p className="continuity-hint">
         {t(filtered ? "writer.noFindings" : "continuity.emptyWork")}
       </p>}
 
@@ -286,7 +282,7 @@ export function ContinuitySection({
           onDelete={deleteObservation}
         />
       ))}
-    </details>
+    </section>
   );
 }
 

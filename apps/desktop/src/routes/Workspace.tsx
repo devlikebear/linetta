@@ -29,7 +29,9 @@ import { ZenMode } from "../components/ZenMode";
 import { ContextPanel, SaveStatusPill, type SaveStatus } from "../components/ContextPanel";
 import { ViewPopover } from "../components/ViewPopover";
 import { BrandMark } from "../components/BrandMark";
-import { CanonPanel } from "../components/CanonPanel";
+import { CanonPanel, type CanonMemory } from "../components/CanonPanel";
+import { StylePanel } from "../components/StylePanel";
+import { useHeldSlot } from "../hooks/useHeldSlot";
 import { ProposalInbox } from "../components/ProposalInbox";
 import { ForecastSheet } from "../components/ForecastSheet";
 import { ForeshadowMap } from "../components/ForeshadowMap";
@@ -132,6 +134,19 @@ function seedRailCollapsed(): boolean {
 
 
 
+/** What decides which panel the right-hand slot shows. */
+interface RightSlot {
+  factBookOpen: boolean;
+  contextualEditOpen: boolean;
+  entitySheetId: string | null;
+  threadSheetId: string | null;
+  canonOpen: boolean;
+  proposalInboxOpen: boolean;
+  forecastSheetOpen: boolean;
+  agentOpen: boolean;
+  stylePanelOpen: boolean;
+}
+
 interface LoadState {
   project: Project;
   node: NodeRow;
@@ -208,6 +223,10 @@ export function Workspace() {
   const [factBookOpen, setFactBookOpen] = useState(false);
   const [contextualEditOpen, setContextualEditOpen] = useState(false);
   const [canonOpen, setCanonOpen] = useState(false);
+  // Where the writer was in Story World, across the sheets that take its slot.
+  const canonMemory = useRef<CanonMemory | null>(null);
+  // The work's style, on a screen of its own over the work tab.
+  const [stylePanelOpen, setStylePanelOpen] = useState(false);
   // Bumped by openContinuityForScene (ContextPanel's open-observations
   // badge) so CanonPanel/ContinuitySection pull the continuity section
   // open and scope it to the current scene instead of landing collapsed
@@ -223,7 +242,7 @@ export function Workspace() {
   const [agentInitialDraft] = useState(() => (location.state as { fillStoryWorldPrompt?: string } | null)?.fillStoryWorldPrompt ?? "");
   const wide = useMediaQuery(THREE_COLUMN_QUERY) && sizeClass === "desktop";
   const paneWidths = usePaneWidths(
-    (factBookOpen || contextualEditOpen || canonOpen || agentOpen) ? "wide" : "context",
+    (factBookOpen || contextualEditOpen || canonOpen || agentOpen || stylePanelOpen) ? "wide" : "context",
     railCollapsed,
     sidePane !== null && wide,
   );
@@ -1283,6 +1302,19 @@ export function Workspace() {
     await sceneSaveQueue.idle();
   }, [debouncedSave, sceneSaveQueue]);
 
+  // A panel with unsaved writing in it stays until the writer has answered.
+  const panelDirtyRef = useRef(false);
+  const setPanelDirty = useCallback((dirty: boolean) => { panelDirtyRef.current = dirty; }, []);
+  const askDiscard = useCallback(() => confirmDialog(t("common.discardConfirm")), [confirmDialog, t]);
+  /** Leaves this screen for another route, asking first about unsaved writing
+   *  in the panel; the manuscript itself is flushed, never asked about. */
+  const leaveTo = useCallback(async (go: () => void) => {
+    if (panelDirtyRef.current && !(await askDiscard())) return;
+    panelDirtyRef.current = false;
+    await flushPendingSave();
+    go();
+  }, [askDiscard, flushPendingSave]);
+
   // A restart into an update ends the process, so it goes ahead only once
   // every scene is saved.
   useEffect(
@@ -1431,10 +1463,9 @@ export function Workspace() {
       }
       // Different project: this Workspace instance unmounts, so any pending
       // autosave must land first (#104).
-      await flushPendingSave();
-      navigate(`/workspace/${result.project_id}`, { state: { jumpToNodeId: result.node_id } });
+      await leaveTo(() => navigate(`/workspace/${result.project_id}`, { state: { jumpToNodeId: result.node_id } }));
     },
-    [flushPendingSave, load?.project.id, navigate, navigateToNode],
+    [leaveTo, load?.project.id, navigate, navigateToNode],
   );
 
   const handleManualSave = useCallback(
@@ -1788,15 +1819,37 @@ export function Workspace() {
   }, [projectId]);
 
   // Keep the mounted pane and its scroll position behind a narrow inspector.
-  const rightPanel = factBookOpen ? "factBook"
-    : contextualEditOpen ? "contextual"
-    : entitySheetId ? "entity"
-    : threadSheetId ? "thread"
-    : canonOpen ? "canon"
-    : proposalInboxOpen ? "proposals"
-    : forecastSheetOpen ? "forecast"
-    : agentOpen && agentAvailable ? "agent"
+  const rightPanelOf = (s: RightSlot) => s.factBookOpen ? "factBook"
+    : s.contextualEditOpen ? "contextual"
+    : s.entitySheetId ? "entity"
+    : s.threadSheetId ? "thread"
+    : s.canonOpen ? "canon"
+    : s.proposalInboxOpen ? "proposals"
+    : s.forecastSheetOpen ? "forecast"
+    : s.agentOpen && agentAvailable ? "agent"
+    : s.stylePanelOpen ? "style"
     : null;
+  const slot = useHeldSlot<RightSlot>(
+    { factBookOpen, contextualEditOpen, entitySheetId, threadSheetId, canonOpen, proposalInboxOpen, forecastSheetOpen, agentOpen, stylePanelOpen },
+    (s) => `${rightPanelOf(s)}:${s.entitySheetId ?? ""}`,
+    panelDirtyRef,
+    askDiscard,
+    (s) => {
+      setFactBookOpen(s.factBookOpen);
+      setContextualEditOpen(s.contextualEditOpen);
+      setEntitySheetId(s.entitySheetId);
+      setThreadSheetId(s.threadSheetId);
+      setCanonOpen(s.canonOpen);
+      setProposalInboxOpen(s.proposalInboxOpen);
+      setForecastSheetOpen(s.forecastSheetOpen);
+      setAgentOpen(s.agentOpen);
+      setStylePanelOpen(s.stylePanelOpen);
+    },
+  );
+  const rightPanel = rightPanelOf(slot);
+  // Another panel over the style screen ends it: closing that one leads to the
+  // editor or its own list, not back to a screen opened long before.
+  useEffect(() => { if (rightPanel && rightPanel !== "style") setStylePanelOpen(false); }, [rightPanel]);
   // On desktop the existing side-split CSS can also bring the pane
   // forward again without unmounting the inspector behind it.
   useEffect(() => { setSideFirst(false); }, [rightPanel]);
@@ -1835,6 +1888,7 @@ export function Workspace() {
     setProposalInboxOpen(false);
     setForecastSheetOpen(false);
     setAgentOpen(false);
+    setStylePanelOpen(false);
     setSidePane(null);
     showContext(true);
   };
@@ -1893,9 +1947,11 @@ export function Workspace() {
   const openImageSettings = useCallback(() => {
     setIllustrationDialog(null);
     setGalleryOpen(false);
-    rememberSettingsCategory("images");
-    void flushPendingSave().then(() => navigate("/settings"));
-  }, [flushPendingSave, navigate]);
+    void leaveTo(() => {
+      rememberSettingsCategory("images");
+      navigate("/settings");
+    });
+  }, [leaveTo, navigate]);
 
   // The work whose pictures the state below describes; an answer for a work
   // the writer has since left is dropped.
@@ -2101,8 +2157,8 @@ export function Workspace() {
         if (!trimmed) return;
         try {
           const t = await threadsApi.create({ project_id: load.project.id, name: trimmed, color: "#666" });
-          // 곧바로 현재 씬에 바인딩된 첫 마디를 만들어두지 않으면, 사용자가
-          // ThreadSheet 안에서 직접 "+ 새 마디 추가"로 만든 마디는 unbound라
+          // 곧바로 현재 씬에 바인딩된 첫 비트를 만들어두지 않으면, 사용자가
+          // ThreadSheet 안에서 직접 "+ 새 비트 추가"로 만든 비트는 unbound라
           // 이 씬의 활성 Thread 패널에 표시되지 않는다. seed 책임을 시트에서
           // 명령으로 옮겨 이 함정을 제거한다.
           await beatsApi.create({ thread_id: t.id, node_id: load.node.id, label: "" });
@@ -2159,7 +2215,7 @@ export function Workspace() {
       id: "view-threads",
       section: sectionView,
       label: t("workspace.command.flowThreadView"),
-      run: async () => { await flushPendingSave(); navigate(`/workspace/${load.project.id}/threads`); },
+      run: () => leaveTo(() => navigate(`/workspace/${load.project.id}/threads`)),
     });
     cmds.push({
       id: "version-restore",
@@ -2263,7 +2319,7 @@ export function Workspace() {
       id: "go-settings",
       section: sectionProject,
       label: t("workspace.command.openSettings"),
-      run: async () => { await flushPendingSave(); navigate("/settings"); },
+      run: () => leaveTo(() => navigate("/settings")),
     });
     if (gitSyncAvailable) {
       cmds.push({
@@ -2368,7 +2424,7 @@ export function Workspace() {
       run: () => setShortcutsOpen(true),
     });
     return cmds;
-  }, [load, navigateToNode, navigate, promptDialog, enterZen, reading, toggleReading, focus, railCollapsed, outlinePreset, handleCreateSceneFromOutline, handleCreateChapterFromOutline, requestInlineRenameNode, handleMoveSceneFromOutline, handleDeleteSceneFromOutline, copyNodeText, showToast, language, t, toggleFactBook, toggleContextualEdit, toggleCanon, gitSyncAvailable, toggleAgent, agentAvailable, flushPendingSave, publishAvailable, openPublish, vaultAvailable, openVault, organizeOpenEpisode, openHistory, openSidePane]);
+  }, [load, navigateToNode, navigate, promptDialog, enterZen, reading, toggleReading, focus, railCollapsed, outlinePreset, handleCreateSceneFromOutline, handleCreateChapterFromOutline, requestInlineRenameNode, handleMoveSceneFromOutline, handleDeleteSceneFromOutline, copyNodeText, showToast, language, t, toggleFactBook, toggleContextualEdit, toggleCanon, gitSyncAvailable, toggleAgent, agentAvailable, publishAvailable, openPublish, vaultAvailable, openVault, organizeOpenEpisode, openHistory, openSidePane, leaveTo]);
 
   // Breadcrumb chain: ancestor container labels + the current scene label.
   const crumbChain = useMemo(() => {
@@ -2558,7 +2614,7 @@ export function Workspace() {
               // This unmounts Workspace, so pending autosave must land first
               // (#104) — let flushPendingSave run before the route changes.
               e.preventDefault();
-              void flushPendingSave().finally(() => navigate("/"));
+              void leaveTo(() => navigate("/"));
             }}
           >
             <BrandMark size={24} />
@@ -2661,7 +2717,7 @@ export function Workspace() {
       </header>
 
       <div className={`ws-body${railCollapsed ? " rail-collapsed" : ""}${
-        (factBookOpen || contextualEditOpen || canonOpen || agentOpen) ? " right-wide" : ""
+        (factBookOpen || contextualEditOpen || canonOpen || agentOpen || stylePanelOpen) ? " right-wide" : ""
       }${parked ? " side-parked" : ""}${sidePane && !parked && sizeClass === "desktop" ? ` side-split${rightPanel ? " with-right" : ""}` : ""}${
         !rightPanel && !contextShown && !sidePane ? " no-right" : ""}`}
         style={{ ...paneWidths.style, "--side-main": `${100 - sideShare * 100}fr`, "--side": `${sideShare * 100}fr` } as CSSProperties}
@@ -2988,7 +3044,7 @@ export function Workspace() {
             )}
           </SidePane>
         )}
-        {factBookOpen && load ? (
+        {slot.factBookOpen && load ? (
           <FactBookPanel
             projectId={load.project.id}
             nodeId={load.node.id}
@@ -3012,7 +3068,7 @@ export function Workspace() {
               refreshTreeKeepNode(load.node.id);
             }}
           />
-        ) : contextualEditOpen && load ? (
+        ) : slot.contextualEditOpen && load ? (
           <ContextualEditPanel
             open={contextualEditOpen}
             projectId={load.project.id}
@@ -3034,9 +3090,12 @@ export function Workspace() {
               focusEditor();
             }}
           />
-        ) : entitySheetId ? (
+        ) : slot.entitySheetId ? (
           <EntitySheet
-            entityId={entitySheetId}
+            key={slot.entitySheetId}
+            entityId={slot.entitySheetId}
+            onDirtyChange={setPanelDirty}
+            onOpenEntity={(entityId) => setEntitySheetId(entityId)}
             onClose={() => {
               setEntitySheetId(null);
               if (load) refreshMentioned(load.node.id);
@@ -3072,9 +3131,9 @@ export function Workspace() {
               else void navigateToNode({ id: nodeId } as NodeRow);
             }}
           />
-        ) : threadSheetId ? (
+        ) : slot.threadSheetId ? (
           <ThreadSheet
-            threadId={threadSheetId}
+            threadId={slot.threadSheetId}
             onClose={() => {
               setThreadSheetId(null);
               focusEditor();
@@ -3083,7 +3142,7 @@ export function Workspace() {
               /* PlotPanel self-reloads */
             }}
           />
-        ) : canonOpen && load ? (
+        ) : slot.canonOpen && load ? (
           // Below the sheets on purpose: opening a record from the list hands
           // the slot to EntitySheet, and closing the sheet lands back here
           // instead of dumping the writer in the editor.
@@ -3092,25 +3151,18 @@ export function Workspace() {
             refreshKey={canonRefreshKey}
             nodeId={load.node.id}
             onOpenNode={(nodeId) => { void navigateToNode({ id: nodeId } as NodeRow); }}
-            onBeforeStyleCheck={flushPendingSave}
+            memory={canonMemory}
             onFindImpact={impactBusy ? undefined : findImpact}
             impactTarget={continuityFocusRequest == null ? undefined : impactTarget}
             impactBusy={impactBusy}
-            reviewOptions={<div className="writer-review-options">
-              {agentAvailable && settingsRow && <>
-                <span className="style-hint">{t("writer.auto")}</span>
-                <label title={t("settings.skills.settlement.description")}><input type="checkbox"
-                  checked={!!settingsRow.agent_settlement_enabled}
-                  onChange={e => applyViewSettings({ agent_settlement_enabled: e.target.checked })} /> {t("writer.settle")}</label>
-                <label title={t("settings.skills.episodeReview.description")}><input type="checkbox"
-                  checked={!!settingsRow.agent_episode_review_enabled}
-                  onChange={e => applyViewSettings({ agent_episode_review_enabled: e.target.checked })} /> {t("writer.review")}</label>
-              </>}
-            </div>}
-            onOpenWriterStyle={() => {
-              rememberSettingsCategory("writing");
-              void flushPendingSave().then(() => navigate("/settings"));
-            }}
+            autoReview={agentAvailable && settingsRow ? {
+              settlement: Boolean(settingsRow.agent_settlement_enabled),
+              review: Boolean(settingsRow.agent_episode_review_enabled),
+              onOpenSettings: () => void leaveTo(() => {
+                rememberSettingsCategory("agent");
+                navigate("/settings");
+              }),
+            } : undefined}
             onOpenEntity={(entityId) => setEntitySheetId(entityId)}
             onOpenFact={openFactFromContinuity}
             onRevealPassage={(target) => {
@@ -3126,10 +3178,11 @@ export function Workspace() {
             }}
             onClose={() => {
               setCanonOpen(false);
+              canonMemory.current = null;
               focusEditor();
             }}
           />
-        ) : proposalInboxOpen && load ? (
+        ) : slot.proposalInboxOpen && load ? (
           <ProposalInbox
             projectId={load.project.id}
             onOpenNode={(nodeId) => { void navigateToNode({ id: nodeId } as NodeRow); }}
@@ -3138,7 +3191,7 @@ export function Workspace() {
               focusEditor();
             }}
           />
-        ) : forecastSheetOpen && load ? (
+        ) : slot.forecastSheetOpen && load ? (
           <ForecastSheet
             projectId={load.project.id}
             onOpenEntity={(entityId) => setEntitySheetId(entityId)}
@@ -3150,7 +3203,7 @@ export function Workspace() {
               focusEditor();
             }}
           />
-        ) : agentOpen && agentAvailable && load ? (
+        ) : slot.agentOpen && agentAvailable && load ? (
           <AgentPanel
             projectId={load.project.id}
             nodeId={load.node.id}
@@ -3167,6 +3220,24 @@ export function Workspace() {
             onShowChanges={(nodeId, snapshotId) => { void openHistory(nodeId, snapshotId); }}
             onClose={() => {
               setAgentOpen(false);
+              focusEditor();
+            }}
+          />
+        ) : slot.stylePanelOpen && load ? (
+          <StylePanel
+            projectId={load.project.id}
+            nodeId={load.node.id}
+            onDirtyChange={setPanelDirty}
+            onOpenNode={(nodeId) => { void navigateToNode({ id: nodeId } as NodeRow); }}
+            onBeforeCheck={flushPendingSave}
+            onOpenWriterStyle={() => void leaveTo(() => {
+              rememberSettingsCategory("writing");
+              navigate("/settings");
+            })}
+            onBack={() => setStylePanelOpen(false)}
+            onClose={() => {
+              setStylePanelOpen(false);
+              showContext(false);
               focusEditor();
             }}
           />
@@ -3191,6 +3262,7 @@ export function Workspace() {
             onProjectChanged={handleProjectChanged}
             tourTarget="workspace-context"
             onOpenContinuity={() => openContinuityForScene()}
+            onOpenStyle={() => setStylePanelOpen(true)}
             onOpenScene={(id) => void navigateToNode({ id } as NodeRow)}
             onClose={() => {
               showContext(false);
@@ -3457,8 +3529,10 @@ export function Workspace() {
           onClose={closePublish}
           onOpenSettings={() => {
             setPublishTarget(null);
-            rememberSettingsCategory("publish");
-            void flushPendingSave().then(() => navigate("/settings"));
+            void leaveTo(() => {
+              rememberSettingsCategory("publish");
+              navigate("/settings");
+            });
           }}
           onChanged={setPublishStatus}
         />
@@ -3478,8 +3552,10 @@ export function Workspace() {
           onClose={() => setVaultOpen(false)}
           onOpenSettings={() => {
             setVaultOpen(false);
-            rememberSettingsCategory("sync");
-            navigate("/settings");
+            void leaveTo(() => {
+              rememberSettingsCategory("sync");
+              navigate("/settings");
+            });
           }}
           onStatus={setVaultState}
           // A full load, not a state update: every panel holds its own copy of

@@ -56,7 +56,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 5px;
-  margin: -2px 0 9px;
+  margin: 2px 0;
 }
 
 .es-attr-chip {
@@ -82,25 +82,28 @@
   color: var(--ink-soft);
 }
 
-.es-context-action {
-  width: 100%;
-  min-height: 32px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-  background: var(--surface);
-  color: var(--ink-soft);
-  font-size: var(--text-xs);
-  margin-bottom: 12px;
+/* Text that turns into its field when pressed. */
+.es-read {
+  display: block; width: calc(100% + 12px); margin: 0 -6px; padding: 3px 6px;
+  border: 0; border-radius: var(--r-sm); background: transparent;
+  color: inherit; font: inherit; text-align: start; overflow-wrap: anywhere; cursor: text;
 }
-
-.es-context-action:hover {
-  border-color: var(--accent);
-  color: var(--accent);
-}
+.es-read:hover { background: var(--hover-wash); }
+.es-read:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+.es-read.is-empty { color: var(--muted-2); }
+h2.es-name { margin: 0; font-weight: 400; }
+.es-kindrow .es-read { width: auto; margin: 0; font-size: var(--text-sm); color: var(--ink-soft); }
+.es-kindrow .es-read.is-empty { color: var(--muted-2); }
+.es-aliases { margin: 6px 0 0; font-size: var(--text-xs); color: var(--muted); }
+.es-summary { margin-top: 10px; font-size: var(--text-md); line-height: 1.7; white-space: pre-wrap; }
+.es-top textarea { margin-top: 10px; }
+.attr-read { display: grid; grid-template-columns: 88px 1fr; gap: 7px; font-size: var(--text-sm); line-height: 1.5; }
+.attr-read .attr-k { color: var(--muted); }
+.es-facts { margin: 0; display: grid; gap: 6px; font-size: var(--text-sm); line-height: 1.5; }
+.es-facts > div { display: grid; grid-template-columns: 88px 1fr; gap: 7px; }
+.es-facts dt { color: var(--muted); }
+.es-facts dd { margin: 0; overflow-wrap: anywhere; }
+.es-fact-from { margin-inline-start: 6px; font-size: var(--text-2xs); color: var(--muted-2); }
 
 /* "Show on Linetta Works" (SheetPublishToggle). */
 .es-publish-row {
