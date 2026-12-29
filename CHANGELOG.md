@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.39.0 - 2026-12-29
 
 - Changed: Story World opens as a plain list, so far more of it fits on screen.
   Suggestions and contradictions are under To review; the ledger, continuity
