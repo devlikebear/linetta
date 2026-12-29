@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.39.1 - 2026-12-29
 
 - Fixed: a place or item the agent suggests no longer sometimes arrives as a
   character. When a new element comes without a kind, the agent is asked for one
