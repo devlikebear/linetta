@@ -1824,7 +1824,7 @@ dependencies = [
 
 [[package]]
 name = "linetta-desktop"
-version = "1.39.0"
+version = "1.39.1"
 dependencies = [
  "cc",
  "libc",
