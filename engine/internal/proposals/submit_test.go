@@ -404,7 +404,7 @@ func TestSubmit_rejectsInvalidPurpose(t *testing.T) {
 	_, problems, err := env.svc.Submit(context.Background(), now(), SubmitInput{
 		ProjectID: env.project.ID,
 		Purpose:   "bogus",
-		Items:     []ItemInput{{Op: storyops.Op{Type: "create_entity", Name: "x"}}},
+		Items:     []ItemInput{{Op: storyops.Op{Type: "create_entity", Kind: "character", Name: "x"}}},
 	}, SourceAgent)
 	if err != nil {
 		t.Fatalf("Submit error: %v", err)
@@ -419,8 +419,8 @@ func TestSubmit_resolvesRefDependencyWithinBatch(t *testing.T) {
 	res, problems, err := env.svc.Submit(context.Background(), now(), SubmitInput{
 		ProjectID: env.project.ID,
 		Items: []ItemInput{
-			{Op: storyops.Op{Type: "create_entity", Ref: "e1", Name: "하린"}},
-			{Op: storyops.Op{Type: "create_entity", Ref: "e2", Name: "유나"}},
+			{Op: storyops.Op{Type: "create_entity", Kind: "character", Ref: "e1", Name: "하린"}},
+			{Op: storyops.Op{Type: "create_entity", Kind: "character", Ref: "e2", Name: "유나"}},
 			{Op: storyops.Op{Type: "create_relationship", FromRef: "e1", ToRef: "e2", Label: "스승"}},
 		},
 	}, SourceAgent)
@@ -441,7 +441,7 @@ func TestSubmit_rejectsUndeclaredRef(t *testing.T) {
 	_, problems, err := env.svc.Submit(context.Background(), now(), SubmitInput{
 		ProjectID: env.project.ID,
 		Items: []ItemInput{
-			{Op: storyops.Op{Type: "create_entity", Ref: "e1", Name: "하린"}},
+			{Op: storyops.Op{Type: "create_entity", Kind: "character", Ref: "e1", Name: "하린"}},
 			{Op: storyops.Op{Type: "create_relationship", FromRef: "e1", ToRef: "ghost", Label: "스승"}},
 		},
 	}, SourceAgent)
@@ -472,7 +472,7 @@ func TestSubmit_verifiesEvidenceQuote(t *testing.T) {
 	_, problems, err := env.svc.Submit(context.Background(), now(), SubmitInput{
 		ProjectID: env.project.ID,
 		Items: []ItemInput{{
-			Op:       storyops.Op{Type: "create_entity", Name: "하린"},
+			Op:       storyops.Op{Type: "create_entity", Kind: "character", Name: "하린"},
 			Evidence: []EvidenceInput{{NodeID: env.sceneID, Paragraph: 1, Quote: "이런 문장은 본문에 없다"}},
 		}},
 	}, SourceAgent)
@@ -490,7 +490,7 @@ func TestSubmit_acceptsVerifiedEvidence(t *testing.T) {
 		ProjectID: env.project.ID,
 		Purpose:   PurposeImportExtraction,
 		Items: []ItemInput{{
-			Op:          storyops.Op{Type: "create_entity", Name: "하린"},
+			Op:          storyops.Op{Type: "create_entity", Kind: "character", Name: "하린"},
 			Evidence:    []EvidenceInput{{NodeID: env.sceneID, Paragraph: 1, Quote: "오른손으로 검을"}},
 			FromNodeIDs: []string{env.sceneID},
 		}},
@@ -508,7 +508,7 @@ func TestSubmit_rejectsNonLeafFromNodeID(t *testing.T) {
 	_, problems, err := env.svc.Submit(context.Background(), now(), SubmitInput{
 		ProjectID: env.project.ID,
 		Items: []ItemInput{{
-			Op:          storyops.Op{Type: "create_entity", Name: "하린"},
+			Op:          storyops.Op{Type: "create_entity", Kind: "character", Name: "하린"},
 			FromNodeIDs: []string{"no-such-node"},
 		}},
 	}, SourceAgent)
@@ -524,7 +524,7 @@ func TestSubmit_rejectsTooManyItems(t *testing.T) {
 	env := newTestEnv(t)
 	items := make([]ItemInput, MaxItemsPerBatch+1)
 	for i := range items {
-		items[i] = ItemInput{Op: storyops.Op{Type: "create_entity", Name: "x"}}
+		items[i] = ItemInput{Op: storyops.Op{Type: "create_entity", Kind: "character", Name: "x"}}
 	}
 	_, problems, err := env.svc.Submit(context.Background(), now(), SubmitInput{
 		ProjectID: env.project.ID, Items: items,
@@ -545,7 +545,7 @@ func TestSubmit_rejectsTooManyEvidencePerItem(t *testing.T) {
 	}
 	_, problems, err := env.svc.Submit(context.Background(), now(), SubmitInput{
 		ProjectID: env.project.ID,
-		Items:     []ItemInput{{Op: storyops.Op{Type: "create_entity", Name: "x"}, Evidence: ev}},
+		Items:     []ItemInput{{Op: storyops.Op{Type: "create_entity", Kind: "character", Name: "x"}, Evidence: ev}},
 	}, SourceAgent)
 	if err != nil {
 		t.Fatalf("Submit error: %v", err)
@@ -560,7 +560,7 @@ func TestSubmit_nothingStoredWhenAnyItemHasAProblem(t *testing.T) {
 	_, problems, err := env.svc.Submit(context.Background(), now(), SubmitInput{
 		ProjectID: env.project.ID,
 		Items: []ItemInput{
-			{Op: storyops.Op{Type: "create_entity", Ref: "e1", Name: "하린"}},
+			{Op: storyops.Op{Type: "create_entity", Kind: "character", Ref: "e1", Name: "하린"}},
 			{Op: storyops.Op{Type: "update_entity", EntityID: "nope"}},
 		},
 	}, SourceAgent)

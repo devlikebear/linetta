@@ -90,3 +90,45 @@ func TestRoleSchemaTagNamesEveryCorePreset(t *testing.T) {
 		}
 	}
 }
+
+// A create_entity with no kind used to become a character without a word, so
+// a place or an item whose kind a model wrote under category reached the
+// writer as a person.
+func TestCreateEntityKindIsNeverGuessed(t *testing.T) {
+	for category, want := range map[string]string{"place": "place", "item": "item", "장소": "place", "character": "character"} {
+		p := Proposal{Ops: []Op{{Type: "create_entity", Name: "유리탑 기록원", Category: category}}}
+		if err := ValidateProposal(p); err != nil {
+			t.Fatalf("category %q: %v", category, err)
+		}
+		if p.Ops[0].Kind != want || p.Ops[0].Category != "" {
+			t.Errorf("category %q: kind = %q, category = %q; want kind %q and no category", category, p.Ops[0].Kind, p.Ops[0].Category, want)
+		}
+	}
+
+	both := Proposal{Ops: []Op{{Type: "create_entity", Name: "은빛 깃펜", Kind: "item", Category: "place"}}}
+	if err := ValidateProposal(both); err != nil || both.Ops[0].Kind != "item" {
+		t.Errorf("kind must win over category: kind = %q, err = %v", both.Ops[0].Kind, err)
+	}
+
+	for _, category := range []string{"", "setting"} {
+		err := ValidateProposal(Proposal{Ops: []Op{{Type: "create_entity", Name: "유리탑 기록원", Category: category}}})
+		if err == nil {
+			t.Fatalf("category %q: a create_entity without a kind must be refused", category)
+		}
+		for _, want := range []string{"유리탑 기록원", "kind", "character", "place", "item", "concept"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("category %q: error does not say %q: %v", category, want, err)
+			}
+		}
+	}
+}
+
+func TestKindSchemaTagNamesEveryEntityKind(t *testing.T) {
+	field, _ := reflect.TypeOf(Op{}).FieldByName("Kind")
+	tag := field.Tag.Get("jsonschema")
+	for _, want := range []string{"create_entity", "needs", "character", "place", "item", "concept"} {
+		if !strings.Contains(tag, want) {
+			t.Errorf("Op.Kind's jsonschema tag does not say %q: %q", want, tag)
+		}
+	}
+}

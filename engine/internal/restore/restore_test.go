@@ -692,7 +692,7 @@ func TestMergeProjectExcludesStoryProposals(t *testing.T) {
 	propSvc := proposals.New(st, so, entities, threads, beats, facts, nodes, projects, nil)
 	sub, problems, err := propSvc.Submit(ctx, 1000, proposals.SubmitInput{
 		ProjectID: p.ID,
-		Items:     []proposals.ItemInput{{Op: storyops.Op{Type: "create_entity", Name: "하린"}}},
+		Items:     []proposals.ItemInput{{Op: storyops.Op{Type: "create_entity", Kind: "character", Name: "하린"}}},
 	}, proposals.SourceAgent)
 	if err != nil || len(problems) != 0 {
 		t.Fatalf("Submit() problems=%+v err=%v", problems, err)

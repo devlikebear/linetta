@@ -179,9 +179,10 @@ func TestThreeTrimmedToolsStayUnderTheirSharedCeiling(t *testing.T) {
 	// description regrowth. The world's update and delete ops brought the
 	// three to 7,726B through the storyops.Op schema and the deleted output.
 	// #386's change_relationship (the op name and a quote field) took them
-	// to 7,773B.
-	if sum > 7800 {
-		t.Errorf("linetta_apply_story_ops + linetta_edit_skill + linetta_read_skill = %dB, want <= 7800B "+
+	// to 7,773B, and saying what create_entity's kind may be, which a smaller
+	// model otherwise wrote under category, to 7,842B.
+	if sum > 7870 {
+		t.Errorf("linetta_apply_story_ops + linetta_edit_skill + linetta_read_skill = %dB, want <= 7870B "+
 			"(#132 trimmed them from 8282B to 7120B)", sum)
 	}
 
@@ -291,9 +292,10 @@ func TestThreeTrimmedToolsStayUnderTheirSharedCeiling(t *testing.T) {
 	// or change one, e.g. mark it paid) and the organize purpose took it to 9,917B: the item's ten
 	// fields appear in the input and again on each returned item.
 	// #386's change_relationship took it to 10,011B: the op name and its
-	// quote field appear in both of those places too.
-	if propose := sizes["linetta_propose_story_ops"]; propose > 10050 {
-		t.Errorf("linetta_propose_story_ops costs %dB, want <= 10050B", propose)
+	// quote field appear in both of those places too. Describing kind took it
+	// to 10,094B.
+	if propose := sizes["linetta_propose_story_ops"]; propose > 10120 {
+		t.Errorf("linetta_propose_story_ops costs %dB, want <= 10120B", propose)
 	}
 	// story-assist Phase 4's save-forecast tool measured 3,701B: branches[]
 	// nests beats[], decisions[], changes{} and risks[] — one schema
@@ -381,9 +383,10 @@ func TestThreeTrimmedToolsStayUnderTheirSharedCeiling(t *testing.T) {
 	// Reading a long scene in pages (linetta_read_scene's cursor, the five
 	// fields that say which page came back, and the clause saying to follow
 	// them) took it to 30,119B. Paging linetta_get_fact_cards, which stopped at
-	// its limit without saying so, took it to 30,271B.
-	if total > 30300 {
-		t.Errorf("the original tool budget (excluding linetta_report_continuity) is %dB, want <= 30300B "+
+	// its limit without saying so, took it to 30,271B. Describing kind in
+	// linetta_apply_story_ops' op schema took it to 30,363B.
+	if total > 30390 {
+		t.Errorf("the original tool budget (excluding linetta_report_continuity) is %dB, want <= 30390B "+
 			"(#132 trimmed it from 27687B to 26525B; story-assist raised it to 27100B, 27400B, then 27500B)", total)
 	}
 }

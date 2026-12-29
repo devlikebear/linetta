@@ -55,7 +55,7 @@ type Op struct {
 	Category   string `json:"category,omitempty"`
 
 	// create_entity / update_entity
-	Kind       string            `json:"kind,omitempty"`
+	Kind       string            `json:"kind,omitempty" jsonschema:"create_entity needs it: character, place, item, concept"`
 	Role       string            `json:"role,omitempty" jsonschema:"create_entity preset role (in every brief): characters 주인공, 공동 주인공, 조연, 빌런, 라이벌, 멘토, 조력자; places 메인 무대, 특별한 장소, 일상 거점, 위험 구역, 금지된 장소, 기억의 장소, 권력의 중심; other/empty only where mentioned"`
 	EntityID   string            `json:"entity_id,omitempty"`
 	Attributes map[string]string `json:"attributes,omitempty"`
@@ -140,12 +140,13 @@ var knownOps = map[string]bool{
 
 // normalizeEntityKind maps a raw create_entity kind to one of the canonical
 // values (character|place|item|concept). It is lenient because the model does
-// not always emit the exact token: an empty kind defaults to "character" (the
-// dominant entity type), and common English/Korean synonyms are accepted.
-// Returns (canonical, true) on success, or ("", false) for an unknown value.
+// not always emit the exact token: common English/Korean synonyms are
+// accepted. An empty kind is not one of them: guessing "character" filed
+// places and items as people. Returns (canonical, true) on success, or
+// ("", false) for an empty or unknown value.
 func normalizeEntityKind(raw string) (string, bool) {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case "", "character", "char", "person", "people", "인물", "캐릭터", "등장인물":
+	case "character", "char", "person", "people", "인물", "캐릭터", "등장인물":
 		return "character", true
 	case "place", "location", "장소", "공간", "위치":
 		return "place", true
@@ -308,9 +309,16 @@ func ValidateProposal(p Proposal) error {
 			if strings.TrimSpace(op.Name) == "" {
 				return fmt.Errorf("op[%d] create_entity: name required", i)
 			}
-			kind, ok := normalizeEntityKind(op.Kind)
+			raw := op.Kind
+			if strings.TrimSpace(raw) == "" {
+				// Smaller models write the kind under category, a field
+				// create_entity has no other use for.
+				raw = op.Category
+				p.Ops[i].Category = ""
+			}
+			kind, ok := normalizeEntityKind(raw)
 			if !ok {
-				return fmt.Errorf("op[%d] create_entity: kind must be character|place|item|concept", i)
+				return fmt.Errorf("op[%d] create_entity %q: kind is required and must be character|place|item|concept", i, op.Name)
 			}
 			p.Ops[i].Kind = kind
 		case "update_entity":

@@ -74,7 +74,7 @@ func TestProposeStoryOps_success(t *testing.T) {
 	ctx, f := newProposalsFixture(t)
 	_, out, err := f.d.proposeStoryOps(ctx, nil, proposeStoryOpsInput{
 		ProjectID: f.p.ID,
-		Items:     []proposals.ItemInput{{Op: storyops.Op{Type: "create_entity", Name: "하린"}}},
+		Items:     []proposals.ItemInput{{Op: storyops.Op{Type: "create_entity", Kind: "character", Name: "하린"}}},
 	})
 	if err != nil {
 		t.Fatalf("proposeStoryOps error: %v", err)
@@ -112,7 +112,7 @@ func TestProposeStoryOps_refusesWithoutProposalsDeps(t *testing.T) {
 	f.d.Proposals = nil
 	res, _, err := f.d.proposeStoryOps(ctx, nil, proposeStoryOpsInput{
 		ProjectID: f.p.ID,
-		Items:     []proposals.ItemInput{{Op: storyops.Op{Type: "create_entity", Name: "x"}}},
+		Items:     []proposals.ItemInput{{Op: storyops.Op{Type: "create_entity", Kind: "character", Name: "x"}}},
 	})
 	if err != nil {
 		t.Fatalf("proposeStoryOps error: %v", err)
@@ -129,7 +129,7 @@ func TestProposeStoryOps_includesProgressForImportExtraction(t *testing.T) {
 		ProjectID: f.p.ID,
 		Purpose:   proposals.PurposeImportExtraction,
 		Items: []proposals.ItemInput{{
-			Op:          storyops.Op{Type: "create_entity", Name: "하린"},
+			Op:          storyops.Op{Type: "create_entity", Kind: "character", Name: "하린"},
 			FromNodeIDs: []string{leaf},
 		}},
 	})
