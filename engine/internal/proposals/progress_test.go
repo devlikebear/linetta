@@ -30,7 +30,7 @@ func TestExtractionProgress_tracksCoverageAndNextEpisode(t *testing.T) {
 		ProjectID: env.project.ID,
 		Purpose:   PurposeImportExtraction,
 		Items: []ItemInput{{
-			Op:          storyops.Op{Type: "create_entity", Name: "하린"},
+			Op:          storyops.Op{Type: "create_entity", Kind: "character", Name: "하린"},
 			FromNodeIDs: []string{env.sceneID},
 		}},
 	})
@@ -59,7 +59,7 @@ func TestExtractionProgress_ignoresGeneralPurposeItems(t *testing.T) {
 	mustSubmit(t, env, SubmitInput{
 		ProjectID: env.project.ID,
 		Items: []ItemInput{{
-			Op:          storyops.Op{Type: "create_entity", Name: "하린"},
+			Op:          storyops.Op{Type: "create_entity", Kind: "character", Name: "하린"},
 			FromNodeIDs: []string{env.sceneID},
 		}},
 	})
@@ -147,7 +147,7 @@ func TestExtractionProgress_evidenceAloneCountsAsCoverage(t *testing.T) {
 		ProjectID: env.project.ID,
 		Purpose:   PurposeImportExtraction,
 		Items: []ItemInput{{
-			Op:       storyops.Op{Type: "create_entity", Name: "하린"},
+			Op:       storyops.Op{Type: "create_entity", Kind: "character", Name: "하린"},
 			Evidence: []EvidenceInput{{NodeID: env.sceneID, Paragraph: 1, Quote: "오른손으로 검을"}},
 			// Deliberately no FromNodeIDs: the agent cited evidence but
 			// did not also fill the progress hint.

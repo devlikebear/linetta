@@ -42,8 +42,8 @@ func TestAccept_withDependencyAcceptedTogether(t *testing.T) {
 	sub := mustSubmit(t, env, SubmitInput{
 		ProjectID: env.project.ID,
 		Items: []ItemInput{
-			{Op: storyops.Op{Type: "create_entity", Ref: "e1", Name: "하린"}},
-			{Op: storyops.Op{Type: "create_entity", Ref: "e2", Name: "유나"}},
+			{Op: storyops.Op{Type: "create_entity", Kind: "character", Ref: "e1", Name: "하린"}},
+			{Op: storyops.Op{Type: "create_entity", Kind: "character", Ref: "e2", Name: "유나"}},
 			{Op: storyops.Op{Type: "create_relationship", FromRef: "e1", ToRef: "e2", Label: "스승"}},
 		},
 	})
@@ -64,7 +64,7 @@ func TestAccept_refusedWhenDependencyMissing(t *testing.T) {
 	sub := mustSubmit(t, env, SubmitInput{
 		ProjectID: env.project.ID,
 		Items: []ItemInput{
-			{Op: storyops.Op{Type: "create_entity", Ref: "e1", Name: "하린"}},
+			{Op: storyops.Op{Type: "create_entity", Kind: "character", Ref: "e1", Name: "하린"}},
 			{Op: storyops.Op{Type: "create_relationship", FromRef: "e1", ToRef: "e1", Label: "자기자신"}},
 		},
 	})
@@ -83,8 +83,8 @@ func TestAccept_usesPreviouslyAcceptedRef(t *testing.T) {
 	sub := mustSubmit(t, env, SubmitInput{
 		ProjectID: env.project.ID,
 		Items: []ItemInput{
-			{Op: storyops.Op{Type: "create_entity", Ref: "e1", Name: "하린"}},
-			{Op: storyops.Op{Type: "create_entity", Ref: "e2", Name: "유나"}},
+			{Op: storyops.Op{Type: "create_entity", Kind: "character", Ref: "e1", Name: "하린"}},
+			{Op: storyops.Op{Type: "create_entity", Kind: "character", Ref: "e2", Name: "유나"}},
 			{Op: storyops.Op{Type: "create_relationship", FromRef: "e1", ToRef: "e2", Label: "스승"}},
 		},
 	})
@@ -114,10 +114,10 @@ func TestAccept_withEditedOp(t *testing.T) {
 	env := newTestEnv(t)
 	sub := mustSubmit(t, env, SubmitInput{
 		ProjectID: env.project.ID,
-		Items:     []ItemInput{{Op: storyops.Op{Type: "create_entity", Name: "하린", Summary: "원래 요약"}}},
+		Items:     []ItemInput{{Op: storyops.Op{Type: "create_entity", Kind: "character", Name: "하린", Summary: "원래 요약"}}},
 	})
 	edits := map[string]storyops.Op{
-		sub.Items[0].ID: {Type: "create_entity", Name: "하린", Summary: "고친 요약"},
+		sub.Items[0].ID: {Type: "create_entity", Kind: "character", Name: "하린", Summary: "고친 요약"},
 	}
 	res, err := env.svc.Accept(context.Background(), now(), env.project.ID, []string{sub.Items[0].ID}, edits)
 	if err != nil {
@@ -178,14 +178,14 @@ func TestAccept_partialFailureStillAppliesTheRest(t *testing.T) {
 	sub := mustSubmit(t, env, SubmitInput{
 		ProjectID: env.project.ID,
 		Items: []ItemInput{
-			{Op: storyops.Op{Type: "create_entity", Name: "하린"}},
-			{Op: storyops.Op{Type: "create_entity", Name: "유나"}},
+			{Op: storyops.Op{Type: "create_entity", Kind: "character", Name: "하린"}},
+			{Op: storyops.Op{Type: "create_entity", Kind: "character", Name: "유나"}},
 		},
 	})
 	// Edit the second item into something that fails storyops validation
 	// (missing required name) while the first stays untouched.
 	edits := map[string]storyops.Op{
-		sub.Items[1].ID: {Type: "create_entity", Name: ""},
+		sub.Items[1].ID: {Type: "create_entity", Kind: "character", Name: ""},
 	}
 	res, err := env.svc.Accept(context.Background(), now(), env.project.ID,
 		[]string{sub.Items[0].ID, sub.Items[1].ID}, edits)
@@ -204,7 +204,7 @@ func TestReject_marksPendingItemsRejected(t *testing.T) {
 	env := newTestEnv(t)
 	sub := mustSubmit(t, env, SubmitInput{
 		ProjectID: env.project.ID,
-		Items:     []ItemInput{{Op: storyops.Op{Type: "create_entity", Name: "하린"}}},
+		Items:     []ItemInput{{Op: storyops.Op{Type: "create_entity", Kind: "character", Name: "하린"}}},
 	})
 	if _, err := env.svc.Reject(context.Background(), now(), env.project.ID, []string{sub.Items[0].ID}); err != nil {
 		t.Fatalf("Reject error: %v", err)
@@ -220,7 +220,7 @@ func TestReject_doesNotCascadeToDependents(t *testing.T) {
 	sub := mustSubmit(t, env, SubmitInput{
 		ProjectID: env.project.ID,
 		Items: []ItemInput{
-			{Op: storyops.Op{Type: "create_entity", Ref: "e1", Name: "하린"}},
+			{Op: storyops.Op{Type: "create_entity", Kind: "character", Ref: "e1", Name: "하린"}},
 			{Op: storyops.Op{Type: "create_relationship", FromRef: "e1", ToRef: "e1", Label: "자기자신"}},
 		},
 	})
@@ -262,7 +262,7 @@ func TestAccept_editDroppingARefDependencyIsNotBlockedByTheStaleDependency(t *te
 	sub := mustSubmit(t, env, SubmitInput{
 		ProjectID: env.project.ID,
 		Items: []ItemInput{
-			{Op: storyops.Op{Type: "create_entity", Ref: "e1", Name: "하린"}},
+			{Op: storyops.Op{Type: "create_entity", Kind: "character", Ref: "e1", Name: "하린"}},
 			{Op: storyops.Op{Type: "create_relationship", FromRef: "e1", ToRef: "e1", Label: "자기자신"}},
 		},
 	})
@@ -294,7 +294,7 @@ func TestAccept_retriesAPreviouslyFailedItem(t *testing.T) {
 	sub := mustSubmit(t, env, SubmitInput{
 		ProjectID: env.project.ID,
 		Items: []ItemInput{
-			{Op: storyops.Op{Type: "create_entity", Ref: "e1", Name: "하린"}},
+			{Op: storyops.Op{Type: "create_entity", Kind: "character", Ref: "e1", Name: "하린"}},
 			{Op: storyops.Op{Type: "create_relationship", FromRef: "e1", ToRef: "e1", Label: "자기자신"}},
 		},
 	})
@@ -545,8 +545,8 @@ func TestAccept_relationshipListedBeforeItsEntity(t *testing.T) {
 		ProjectID: env.project.ID,
 		Items: []ItemInput{
 			{Op: storyops.Op{Type: "create_relationship", FromRef: "e1", ToRef: "e2", Label: "스승"}},
-			{Op: storyops.Op{Type: "create_entity", Ref: "e1", Name: "하린"}},
-			{Op: storyops.Op{Type: "create_entity", Ref: "e2", Name: "유나"}},
+			{Op: storyops.Op{Type: "create_entity", Kind: "character", Ref: "e1", Name: "하린"}},
+			{Op: storyops.Op{Type: "create_entity", Kind: "character", Ref: "e2", Name: "유나"}},
 		},
 	})
 	ids := []string{sub.Items[0].ID, sub.Items[1].ID, sub.Items[2].ID}
@@ -568,7 +568,7 @@ func TestReject_clearsAFailedItem(t *testing.T) {
 	ctx := context.Background()
 	sub := mustSubmit(t, env, SubmitInput{
 		ProjectID: env.project.ID,
-		Items:     []ItemInput{{Op: storyops.Op{Type: "create_entity", Name: "하린"}}},
+		Items:     []ItemInput{{Op: storyops.Op{Type: "create_entity", Kind: "character", Name: "하린"}}},
 	})
 	if err := env.svc.updateItemStatus(ctx, env.svc.store.DB(), sub.Items[0].ID, StatusFailed, ItemResult{Error: "x"}, now()); err != nil {
 		t.Fatalf("mark failed: %v", err)

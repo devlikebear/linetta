@@ -181,7 +181,7 @@ func TestApplyOpsRememberWithoutMemory(t *testing.T) {
 func TestApplyOpsCreateEntitySetsAliases(t *testing.T) {
 	svc, _, _, projectID, _ := newTestService(t)
 	res := svc.ApplyOps(context.Background(), projectID, "", Proposal{
-		Ops: []Op{{Type: "create_entity", Ref: "e1", Name: "하린", Aliases: []string{"Ha-rin", " 하린 "}}},
+		Ops: []Op{{Type: "create_entity", Kind: "character", Ref: "e1", Name: "하린", Aliases: []string{"Ha-rin", " 하린 "}}},
 	}, now())
 	if res.IsError() {
 		t.Fatalf("failures = %+v", res.Failures)
@@ -203,7 +203,7 @@ func TestApplyOpsUpdateEntityAddsAliasesWithoutDroppingExisting(t *testing.T) {
 	svc, _, _, projectID, _ := newTestService(t)
 	ctx := context.Background()
 	create := svc.ApplyOps(ctx, projectID, "", Proposal{
-		Ops: []Op{{Type: "create_entity", Ref: "e1", Name: "하린", Aliases: []string{"Ha-rin"}}},
+		Ops: []Op{{Type: "create_entity", Kind: "character", Ref: "e1", Name: "하린", Aliases: []string{"Ha-rin"}}},
 	}, now())
 	if create.IsError() {
 		t.Fatalf("create failures = %+v", create.Failures)
@@ -255,7 +255,7 @@ func TestApplyOpsWithRefsSeedResolvesRelationship(t *testing.T) {
 
 	res, refs := svc.ApplyOpsWithRefs(ctx, projectID, "", Proposal{
 		Ops: []Op{
-			{Type: "create_entity", Ref: "e2", Name: "유나"},
+			{Type: "create_entity", Kind: "character", Ref: "e2", Name: "유나"},
 			{Type: "create_relationship", FromRef: "e1", ToRef: "e2", Label: "스승"},
 		},
 	}, Refs{Entities: map[string]string{"e1": ent.ID}}, now())
@@ -455,11 +455,11 @@ func TestDeletingAPlannedEpisodeReportsItsPlan(t *testing.T) {
 func TestApplyOpsRenameKeepsTheOldNameAndRefusesATakenAlias(t *testing.T) {
 	svc, _, _, projectID, _ := newTestService(t)
 	ctx := context.Background()
-	made := svc.ApplyOps(ctx, projectID, "", Proposal{Ops: []Op{{Type: "create_entity", Ref: "e1", Name: "하린"}}}, now())
+	made := svc.ApplyOps(ctx, projectID, "", Proposal{Ops: []Op{{Type: "create_entity", Kind: "character", Ref: "e1", Name: "하린"}}}, now())
 	id := made.Created["entity:e1"]
 	res := svc.ApplyOps(ctx, projectID, "", Proposal{Ops: []Op{
 		{Type: "update_entity", EntityID: id, Name: "서하린"},
-		{Type: "create_entity", Ref: "e2", Name: "도윤", Aliases: []string{"하린"}},
+		{Type: "create_entity", Kind: "character", Ref: "e2", Name: "도윤", Aliases: []string{"하린"}},
 	}}, now())
 	if len(res.Failures) != 1 || !strings.Contains(res.Failures[0].Error, "서하린") {
 		t.Fatalf("failures = %+v", res.Failures)

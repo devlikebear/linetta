@@ -98,7 +98,7 @@ func TestListProposals_flagsBlockedByRejected(t *testing.T) {
 	sub := mustSubmitRPC(t, f, proposals.SubmitInput{
 		ProjectID: f.pID,
 		Items: []proposals.ItemInput{
-			{Op: storyops.Op{Type: "create_entity", Ref: "e1", Name: "하린"}},
+			{Op: storyops.Op{Type: "create_entity", Kind: "character", Ref: "e1", Name: "하린"}},
 			{Op: storyops.Op{Type: "create_relationship", FromRef: "e1", ToRef: "e1", Label: "자기자신"}},
 		},
 	})
@@ -133,7 +133,7 @@ func TestAcceptProposals_appliesAndReturnsCreatedID(t *testing.T) {
 	f := newProposalsHandlerFixture(t)
 	sub := mustSubmitRPC(t, f, proposals.SubmitInput{
 		ProjectID: f.pID,
-		Items:     []proposals.ItemInput{{Op: storyops.Op{Type: "create_entity", Name: "하린"}}},
+		Items:     []proposals.ItemInput{{Op: storyops.Op{Type: "create_entity", Kind: "character", Name: "하린"}}},
 	})
 
 	h := AcceptProposals(f.svc, f.now)
@@ -155,7 +155,7 @@ func TestRejectProposals_marksRejected(t *testing.T) {
 	f := newProposalsHandlerFixture(t)
 	sub := mustSubmitRPC(t, f, proposals.SubmitInput{
 		ProjectID: f.pID,
-		Items:     []proposals.ItemInput{{Op: storyops.Op{Type: "create_entity", Name: "하린"}}},
+		Items:     []proposals.ItemInput{{Op: storyops.Op{Type: "create_entity", Kind: "character", Name: "하린"}}},
 	})
 
 	h := RejectProposals(f.svc, f.now)
@@ -174,7 +174,7 @@ func TestProposalsPendingCount(t *testing.T) {
 	f := newProposalsHandlerFixture(t)
 	mustSubmitRPC(t, f, proposals.SubmitInput{
 		ProjectID: f.pID,
-		Items:     []proposals.ItemInput{{Op: storyops.Op{Type: "create_entity", Name: "하린"}}},
+		Items:     []proposals.ItemInput{{Op: storyops.Op{Type: "create_entity", Kind: "character", Name: "하린"}}},
 	})
 
 	h := ProposalsPendingCount(f.svc)
