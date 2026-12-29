@@ -175,6 +175,7 @@ func (a *App) register(ctx context.Context, home string, st *store.Store, secret
 	if err := mentions.RebuildAll(ctx); err != nil {
 		fmt.Fprintf(os.Stderr, "mention rebuild: %v\n", err)
 	}
+	recountLinkedNames(ctx, st, home, clock, projects)
 
 	settingsStore, err := settings.NewForHomeWithSecretStore(home, secrets)
 	if err != nil {

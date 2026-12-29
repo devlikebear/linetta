@@ -61,6 +61,11 @@ type vaultSetup struct {
 // a folder with.
 const syncRunnerTakesExports = true
 
+// rederiveWork keeps a work in step with the vault across change (vault.Rederive).
+func rederiveWork(ctx context.Context, st *store.Store, home, projectID string, now int64, change func() error) error {
+	return vault.Rederive(ctx, st, home, projectID, time.UnixMilli(now), change)
+}
+
 func setupVault(ctx context.Context, deps vaultDeps) vaultSetup {
 	notifier := deps.server.Notifier()
 	newService := func(target string, open func() (vault.Store, error), progress func(vault.Progress)) *vault.Service {

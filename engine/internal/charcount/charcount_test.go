@@ -94,3 +94,14 @@ func TestGroup(t *testing.T) {
 		}
 	}
 }
+
+// charCount.test.ts holds the same doc, so the editor and the engine agree.
+func TestDocCountsLinkedNames(t *testing.T) {
+	doc := []byte(`{"type":"doc","content":[{"type":"paragraph","content":[{"type":"mention","attrs":{"id":"e1","label":"한 서윤"}},{"type":"text","text":"은 웃었다."},{"type":"mention","attrs":{"id":"e2"}}]}]}`)
+	if got := Doc(doc, WithSpaces); got != 10 {
+		t.Errorf("with spaces = %d, want 10", got)
+	}
+	if got := Doc(doc, WithoutSpaces); got != 8 {
+		t.Errorf("without spaces = %d, want 8", got)
+	}
+}

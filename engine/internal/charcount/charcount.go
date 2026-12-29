@@ -49,8 +49,9 @@ func Text(s, basis string) int {
 	return n
 }
 
-// Doc walks a Tiptap doc (raw JSON) and counts the text of its text nodes
-// under basis. Returns 0 for any malformed or empty input.
+// Doc walks a Tiptap doc (raw JSON) and counts the text a reader reads under
+// basis: its text nodes and the names in its links, without the '@' the editor
+// shows before them. Returns 0 for any malformed or empty input.
 func Doc(rawDoc []byte, basis string) int {
 	if len(rawDoc) == 0 {
 		return 0
@@ -65,12 +66,8 @@ func Doc(rawDoc []byte, basis string) int {
 func walk(v any, basis string) int {
 	switch t := v.(type) {
 	case map[string]any:
-		// A text node is {"type":"text","text":"..."}.
-		if kind, _ := t["type"].(string); kind == "text" {
-			if s, ok := t["text"].(string); ok {
-				return Text(s, basis)
-			}
-			return 0
+		if s, ok := inlineText(t); ok {
+			return Text(s, basis)
 		}
 		if content, ok := t["content"].([]any); ok {
 			return walk(content, basis)
@@ -84,6 +81,22 @@ func walk(v any, basis string) int {
 		return n
 	}
 	return 0
+}
+
+// inlineText is what a reader reads of a text node ({"type":"text",
+// "text":"..."}) or a linked name ({"type":"mention","attrs":{"label":"..."}}).
+// ok is false for every other node.
+func inlineText(m map[string]any) (text string, ok bool) {
+	switch m["type"] {
+	case "text":
+		text, _ = m["text"].(string)
+		return text, true
+	case "mention":
+		attrs, _ := m["attrs"].(map[string]any)
+		text, _ = attrs["label"].(string)
+		return text, true
+	}
+	return "", false
 }
 
 // ValidEpisodeRange reports whether an episode length rule holds together:

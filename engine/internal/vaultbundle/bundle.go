@@ -36,6 +36,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/devlikebear/linetta/engine/internal/project"
 )
 
 // FormatVersion is the layout this package writes and the newest it reads.
@@ -446,6 +448,9 @@ func ApplyWith(ctx context.Context, tx *sql.Tx, bundle *Bundle, opts ApplyOption
 		if err := splitConversation(ctx, tx, projectID); err != nil {
 			return fmt.Errorf("split conversation: %w", err)
 		}
+	}
+	if err := project.RecountLinkedNamesTx(ctx, tx, projectID); err != nil {
+		return fmt.Errorf("recount linked names: %w", err)
 	}
 	return placeOpenedNode(ctx, tx, projectID)
 }

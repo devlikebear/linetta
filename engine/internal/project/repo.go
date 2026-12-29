@@ -381,12 +381,17 @@ func recountWork(ctx context.Context, tx *sql.Tx, projectID, basis string) error
 	if err := rows.Close(); err != nil {
 		return err
 	}
+	return storeCounts(ctx, tx, projectID, counts)
+}
+
+// storeCounts writes scene counts and sets the work's total to the sum.
+func storeCounts(ctx context.Context, tx queryExecer, projectID string, counts map[string]int) error {
 	for id, n := range counts {
 		if _, err := tx.ExecContext(ctx, `UPDATE nodes SET word_count = ? WHERE id = ?`, n, id); err != nil {
 			return err
 		}
 	}
-	_, err = tx.ExecContext(ctx, `
+	_, err := tx.ExecContext(ctx, `
 UPDATE projects
    SET word_count = COALESCE((SELECT SUM(word_count) FROM nodes WHERE project_id = ? AND kind = 'leaf'), 0)
  WHERE id = ?`, projectID, projectID)

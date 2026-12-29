@@ -33,11 +33,12 @@ export function countTextChars(text: string, basis: CharCountBasis): number {
   return n;
 }
 
-/** Counts a Tiptap doc's text nodes under basis (engine charcount.Doc). */
+/** Counts a Tiptap doc's text and linked names, without the '@', under basis (engine charcount.Doc). */
 export function countDocChars(node: unknown, basis: CharCountBasis): number {
   if (!node || typeof node !== "object") return 0;
-  const n = node as { type?: unknown; text?: unknown; content?: unknown };
+  const n = node as { type?: unknown; text?: unknown; attrs?: { label?: unknown } | null; content?: unknown };
   if (n.type === "text" && typeof n.text === "string") return countTextChars(n.text, basis);
+  if (n.type === "mention") return typeof n.attrs?.label === "string" ? countTextChars(n.attrs.label, basis) : 0;
   if (Array.isArray(n.content)) {
     let total = 0;
     for (const c of n.content) total += countDocChars(c, basis);

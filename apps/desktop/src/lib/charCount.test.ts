@@ -23,6 +23,25 @@ describe("charCount", () => {
     expect(countDocChars(doc, "without_spaces")).toBe(5);
   });
 
+  // charcount_test.go holds the same doc, so the editor and the engine agree.
+  it("counts linked names without the @", () => {
+    const doc = {
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            { type: "mention", attrs: { id: "e1", label: "한 서윤" } },
+            { type: "text", text: "은 웃었다." },
+            { type: "mention", attrs: { id: "e2" } },
+          ],
+        },
+      ],
+    };
+    expect(countDocChars(doc, "with_spaces")).toBe(10);
+    expect(countDocChars(doc, "without_spaces")).toBe(8);
+  });
+
   it("reads a missing basis as with spaces", () => {
     expect(charCountBasisOf({})).toBe("with_spaces");
     expect(charCountBasisOf(null)).toBe("with_spaces");

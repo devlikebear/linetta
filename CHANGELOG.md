@@ -5,6 +5,10 @@
 - Fixed: a place or item the agent suggests no longer sometimes arrives as a
   character. When a new element comes without a kind, the agent is asked for one
   instead of it being filed as a character.
+- Changed: linked names now count toward a scene's length, and toward the
+  estimated manuscript pages. Works that already have linked names are recounted
+  the first time the app starts, so their counts go up a little. Rebuilding the
+  appearance index no longer changes a work's length.
 
 ## v1.39.0 - 2026-12-29
 
