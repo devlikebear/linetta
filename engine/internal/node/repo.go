@@ -104,14 +104,14 @@ func (r *Repo) updateContent(ctx context.Context, id string, doc string, expecte
 	var (
 		kind           string
 		projectID      string
-		previousCount  int
 		currentVersion int
 		basis          string
+		previousDoc    []byte
 	)
 	if err := tx.QueryRowContext(ctx, `
-SELECT n.kind, n.project_id, n.word_count, n.content_version, p.char_count_basis
+SELECT n.kind, n.project_id, n.content_doc, n.content_version, p.char_count_basis
   FROM nodes n JOIN projects p ON p.id = n.project_id
- WHERE n.id = ?`, id).Scan(&kind, &projectID, &previousCount, &currentVersion, &basis); err != nil {
+ WHERE n.id = ?`, id).Scan(&kind, &projectID, &previousDoc, &currentVersion, &basis); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -123,6 +123,9 @@ SELECT n.kind, n.project_id, n.word_count, n.content_version, p.char_count_basis
 	if expectedVersion != nil && currentVersion != *expectedVersion {
 		return ErrContentConflict
 	}
+	// Both sides are counted the same way now, so a stored count from an older
+	// rule cannot pass for characters written today.
+	previousCount := charcount.Doc(previousDoc, basis)
 	count := charcount.Doc([]byte(doc), basis)
 
 	updateSQL := `

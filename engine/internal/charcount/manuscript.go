@@ -18,7 +18,8 @@ const (
 // starts one cell in, a line break starts a new line without the indent, and
 // every character takes one cell, spaces included whatever the work's count
 // basis. Punctuation and dialogue rules are left out. An empty paragraph is
-// not counted, nor is anything but text, the same as Doc.
+// not counted, nor is anything but text and linked names, the same as
+// Doc.
 func ManuscriptLines(rawDoc []byte) int {
 	if len(rawDoc) == 0 {
 		return 0
@@ -71,13 +72,11 @@ func paragraphLines(content any) int {
 	}
 	for _, item := range items {
 		m, _ := item.(map[string]any)
-		switch m["type"] {
-		case "text":
-			s, _ := m["text"].(string)
+		if s, ok := inlineText(m); ok {
 			n := utf8.RuneCountInString(s)
 			cells += n
 			written += n
-		case "hardBreak":
+		} else if m["type"] == "hardBreak" {
 			endLine()
 		}
 	}

@@ -44,6 +44,11 @@ type vaultSetup struct {
 	stop          func() error
 }
 
+// rederiveWork just runs change: without a vault there is nothing to keep in step.
+func rederiveWork(_ context.Context, _ *store.Store, _, _ string, _ int64, change func() error) error {
+	return change()
+}
+
 func setupVault(_ context.Context, deps vaultDeps) vaultSetup {
 	unavailable := func(context.Context, json.RawMessage) (json.RawMessage, error) {
 		return nil, &rpc.MethodError{

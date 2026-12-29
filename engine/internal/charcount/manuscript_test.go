@@ -48,9 +48,9 @@ func TestManuscriptLines(t *testing.T) {
 			map[string]any{"type": "text", "text": strings.Repeat("가", 10)},
 			map[string]any{"type": "text", "text": strings.Repeat("나", 10), "marks": []any{map[string]any{"type": "bold"}}},
 		}}), 2},
-		{"a mention is not text, the same as Doc", doc(t, map[string]any{"type": "paragraph", "content": []any{
-			map[string]any{"type": "mention", "attrs": map[string]any{"label": "리네타"}},
-		}}), 0},
+		{"a linked name is text, the same as Doc", doc(t, map[string]any{"type": "paragraph", "content": []any{
+			map[string]any{"type": "mention", "attrs": map[string]any{"label": strings.Repeat("가", 20)}},
+		}}), 2},
 		{"a horizontal rule is not counted", doc(t, para("가"), map[string]any{"type": "horizontalRule"}, para("나")), 2},
 		{"empty input", nil, 0},
 		{"malformed input", []byte("{"), 0},

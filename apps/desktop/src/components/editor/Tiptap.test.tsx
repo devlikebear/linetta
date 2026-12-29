@@ -105,7 +105,7 @@ describe("TiptapEditor", () => {
     expect(editor.isEditable).toBe(false);
     expect(getByRole("alert")).toHaveTextContent("읽지 못하는 내용");
     expect(ref.current!.getDoc()).toBe(mentionDoc);
-    expect(onCharCount).toHaveBeenLastCalledWith("그날 는 웃었다.".length);
+    expect(onCharCount).toHaveBeenLastCalledWith("그날 민호는 웃었다.".length);
 
     act(() => {
       editor.commands.insertContent("!");

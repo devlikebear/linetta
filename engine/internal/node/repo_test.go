@@ -1103,3 +1103,51 @@ func TestCharCountBasisSwitchLeavesWritingRecordAlone(t *testing.T) {
 		t.Fatalf("chars_added = %d, want the 3 written that day", got.CharsAdded)
 	}
 }
+
+// A scene stored when linked names were left out, saved again unchanged.
+func TestSavingAnOlderCountAddsNothingToTheDay(t *testing.T) {
+	s, p := newStoreAndProject(t)
+	ctx := context.Background()
+	r, pr := NewRepo(s), project.NewRepo(s)
+	statRepo := stats.NewRepoWithLocation(s, time.UTC)
+	leaf := *p.LastOpenedNodeID
+	doc := `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"mention","attrs":{"id":"e1","label":"한서윤"}},{"type":"text","text":"은 웃었다."}]}]}`
+	if err := r.UpdateContent(ctx, leaf, doc, 2000); err != nil {
+		t.Fatal(err)
+	}
+	old := func() {
+		t.Helper()
+		if _, err := s.DB().Exec(`UPDATE nodes SET word_count = 6; UPDATE projects SET word_count = 6`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old()
+	before, _ := r.Get(ctx, leaf)
+
+	if ids, err := pr.StaleLinkedNameWorks(ctx); err != nil || len(ids) != 1 || ids[0] != p.ID {
+		t.Fatalf("stale works = %v, %v", ids, err)
+	}
+	if err := pr.RecountLinkedNames(ctx, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	after, _ := r.Get(ctx, leaf)
+	if after.WordCount != 9 || after.UpdatedAt != before.UpdatedAt || after.ContentVersion != before.ContentVersion {
+		t.Fatalf("recounted scene = %+v, was %+v; only the count may change, to 9", after, before)
+	}
+	if got, _ := pr.Get(ctx, p.ID); got.WordCount != 9 {
+		t.Fatalf("work total = %d, want 9", got.WordCount)
+	}
+	if ids, err := pr.StaleLinkedNameWorks(ctx); err != nil || len(ids) != 0 {
+		t.Fatalf("still stale: %v, %v", ids, err)
+	}
+
+	old()
+	r.SetWritingStatsRecorder(statRepo)
+	day := millisUTC(2026, 11, 5)
+	if err := r.UpdateContent(ctx, leaf, doc, day); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := statRepo.GetDay(ctx, p.ID, "2026-11-05"); err != nil || got.CharsAdded != 0 {
+		t.Fatalf("chars_added = %d (%v), want 0: nothing was written", got.CharsAdded, err)
+	}
+}
